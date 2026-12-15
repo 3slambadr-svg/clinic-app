@@ -1,0 +1,1729 @@
+/* ==========================================================================
+   عيادة دكتور محمود سعيد بدر — تطبيق إدارة العيادة
+   Vanilla JS · local-first · PWA
+   ========================================================================== */
+'use strict';
+
+const DB_KEY = 'clinic_app_db_v1';
+const SESSION_KEY = 'clinic_app_session_v1';
+const APP_VERSION = '1.0.0';
+
+/* ---------------------------- helpers ---------------------------- */
+const $  = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const uid = (p = 'id') => p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+const num = (v) => { const n = Number(String(v == null ? '' : v).replace(/[^\d.-]/g, '')); return isFinite(n) ? n : 0; };
+const sum = (arr, f) => arr.reduce((t, x) => t + num(f(x)), 0);
+
+function todayISO(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
+function addDays(iso, n) { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return todayISO(d); }
+function daysBetween(a, b) { // whole days from a to b
+  const d1 = new Date(a + 'T00:00:00'), d2 = new Date(b + 'T00:00:00');
+  return Math.round((d2 - d1) / 86400000);
+}
+function fmtDate(iso, opts) {
+  if (!iso) return '—';
+  const d = new Date(String(iso).slice(0, 10) + 'T00:00:00');
+  if (isNaN(d)) return '—';
+  return d.toLocaleDateString('ar-EG-u-nu-latn', opts || { weekday: 'short', day: 'numeric', month: 'long' });
+}
+function fmtDateShort(iso) {
+  if (!iso) return '—';
+  const d = new Date(String(iso).slice(0, 10) + 'T00:00:00');
+  return isNaN(d) ? '—' : d.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' });
+}
+function fmtTime(t) { return t ? String(t).slice(0, 5) : '—'; }
+function money(n) {
+  const v = Math.round(num(n) * 100) / 100;
+  return '<span class="money" dir="ltr">' + v.toLocaleString('en-US') + '</span> <small class="muted">ج.م</small>';
+}
+function waNumber(phone) {
+  let d = String(phone || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('0')) d = '20' + d.slice(1);
+  else if (d.length === 10 && d.startsWith('1')) d = '20' + d;
+  return d;
+}
+function waLink(phone, text) {
+  const n = waNumber(phone);
+  if (!n) return '';
+  return 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '');
+}
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg; el.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { el.hidden = true; }, 2600);
+}
+async function sha256(text) {
+  const enc = new TextEncoder().encode(text);
+  const buf = await crypto.subtle.digest('SHA-256', enc);
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function hashPass(pass, salt) { return sha256(salt + '::' + pass); }
+function initials(name) { return String(name || '؟').trim().charAt(0); }
+
+
+/* ---------------------------- icons ---------------------------- */
+const ICON_PATHS = {
+  home: '<path d="M3 10.6 12 3l9 7.6V21H3z"/><path d="M9.5 21v-6h5v6"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3 10h18"/>',
+  tooth: '<path d="M12 3.2c-2 0-3.1.9-4.6.9-1 0-2.1 0-2.9 1.4-.9 1.6-.2 4.2.4 6.5.4 1.7.6 3 1.2 4.6.4 1.1.8 2 1.6 2 .9 0 1.1-1.2 1.5-2.6.3-1.2.6-2.4 1.6-2.4h2.4c1 0 1.3 1.2 1.6 2.4.4 1.4.6 2.6 1.5 2.6.8 0 1.2-.9 1.6-2 .6-1.6.8-2.9 1.2-4.6.6-2.3 1.3-4.9.4-6.5-.8-1.4-1.9-1.4-2.9-1.4-1.5 0-2.6-.9-4.6-.9z"/>',
+  wallet: '<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M16.5 14.5h1.5"/>',
+  receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/>',
+  pill: '<path d="M10.6 3.6a5 5 0 0 1 7 7l-7 7a5 5 0 0 1-7-7z"/><path d="M8.5 8.5l7 7"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M2 20h20"/>',
+  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M4.6 7.4l2 1.2M17.4 15.4l2 1.2M4.6 16.6l2-1.2M17.4 8.6l2-1.2"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  bell: '<path d="M18 8.5a6 6 0 1 0-12 0c0 6.5-3 6.5-3 8.5h18c0-2-3-2-3-8.5"/><path d="M10.3 20.5a2 2 0 0 0 3.4 0"/>',
+  moon: '<path d="M20.5 13.2A8.6 8.6 0 1 1 10.8 3.5a6.8 6.8 0 0 0 9.7 9.7z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M2.5 12h2M19.5 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/>',
+  chat: '<path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.9-5.2A8.5 8.5 0 1 1 21 11.5z"/>',
+  print: '<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+  check: '<path d="M20 6.5 9.5 17 4 11.5"/>',
+  alert: '<path d="M12 3.5 21 20H3z"/><path d="M12 9.5v5M12 17.4v.1"/>',
+  user: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 21c.7-3.6 3.7-5.5 7.5-5.5s6.8 1.9 7.5 5.5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.4l3.4 2"/>',
+  edit: '<path d="M4 20h4l10-10-4-4L4 16z"/><path d="M14.5 5.5l4 4"/>',
+  trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>',
+  money: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5c0-1 1.1-1.7 2.5-1.7s2.5.7 2.5 1.7-1.1 1.6-2.5 1.6-2.5.7-2.5 1.7 1.1 1.7 2.5 1.7 2.5-.7 2.5-1.7"/>'
+};
+function icon(name, size) {
+  const s = size || 18;
+  const p = ICON_PATHS[name] || ICON_PATHS.home;
+  return '<svg class="ic-svg" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
+}
+
+/* ---------------------------- data ---------------------------- */
+const SEED_SERVICES = [
+  { name: 'كشف', price: 50 },
+  { name: 'تنظيف جير (الجلسة)', price: 250 },
+  { name: 'حشو أطفال', price: 600 },
+  { name: 'خلع أطفال', price: 100 },
+  { name: 'مادة حافظ أسنان', price: 400 },
+  { name: 'دعامة تفصيل', price: 800 },
+  { name: 'حافظ مسافة', price: 800 },
+  { name: 'إعادة معالجة', price: 1500 }
+];
+
+const ALL_PERMS = [
+  { key: 'book', label: 'الحجز وتعديل المواعيد' },
+  { key: 'checkin', label: 'تسجيل الحضور والانتظار' },
+  { key: 'patients', label: 'عرض المرضى وملفاتهم' },
+  { key: 'accounts', label: 'الحسابات والمدفوعات والمديونيات' },
+  { key: 'reports', label: 'التقارير والأرباح' },
+  { key: 'prices', label: 'تعديل الخدمات والأسعار' },
+  { key: 'expenses', label: 'المصروفات' },
+  { key: 'prescribe', label: 'كتابة الروشتات' },
+  { key: 'delete', label: 'حذف البيانات' },
+  { key: 'settings', label: 'الإعدادات والمستخدمين' }
+];
+const ADMIN_PERMS = ALL_PERMS.reduce((o, p) => (o[p.key] = true, o), {});
+const ASSISTANT_PERMS = { book: true, checkin: true, patients: true, accounts: false, reports: false, prices: false, expenses: false, prescribe: true, delete: false, settings: false };
+
+function defaultDB() {
+  return {
+    version: 1,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    clinic: {
+      name: 'دكتور محمود سعيد بدر',
+      subtitle: 'عيادة أسنان',
+      address: 'ابودره شارع مدرسه الاعدادي بجوار صيدلية د/امل عصام',
+      phone: '01500771404',
+      hours: 'كل يوم من 3 العصر لـ 12 بالليل'
+    },
+    settings: { theme: 'light', driveClientId: '', driveSync: false, lastBackupAt: null, lastSyncAt: null, overdueDays: 7 },
+    users: [],
+    services: SEED_SERVICES.map((s, i) => ({ id: uid('svc'), name: s.name, price: s.price, active: true, order: i })),
+    patients: [], bookings: [], visits: [], payments: [], expenses: [],
+    drugs: [], prescriptions: [], followups: []
+  };
+}
+
+let db = null;
+let me = null;
+
+function loadDB() {
+  try {
+    const raw = localStorage.getItem(DB_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const base = defaultDB();
+    return Object.assign(base, parsed, {
+      clinic: Object.assign(base.clinic, parsed.clinic || {}),
+      settings: Object.assign(base.settings, parsed.settings || {})
+    });
+  } catch (e) { console.error('load failed', e); return null; }
+}
+let saveTimer = null;
+function saveDB(immediate) {
+  db.updatedAt = new Date().toISOString();
+  const write = () => {
+    try { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+    catch (e) { toast('مش قادر أحفظ على الجهاز — المساحة مليانة؟'); console.error(e); }
+  };
+  clearTimeout(saveTimer);
+  if (immediate) write(); else saveTimer = setTimeout(write, 120);
+  if (window.DriveSync) window.DriveSync.onLocalChange();
+}
+
+/* ---------------------------- auth ---------------------------- */
+function sessionGet() {
+  try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { return null; }
+}
+function sessionSet(userId) {
+  localStorage.setItem(SESSION_KEY, JSON.stringify({ userId, at: Date.now() }));
+}
+function sessionClear() { localStorage.removeItem(SESSION_KEY); }
+
+function currentUser() {
+  if (!me) return null;
+  return db.users.find(u => u.id === me.userId && u.active !== false) || null;
+}
+function can(perm) {
+  const u = currentUser();
+  if (!u) return false;
+  if (u.role === 'admin') return true;
+  return !!(u.perms && u.perms[perm]);
+}
+
+function applyTheme() {
+  const t = (db && db.settings.theme) || 'light';
+  document.documentElement.setAttribute('data-theme', t);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', t === 'dark' ? '#0b1117' : '#0d9488');
+}
+
+function showLock() {
+  $('#lock').hidden = false; $('#app').hidden = true;
+  const body = $('#lock-body');
+  if (!db || !db.users.length) {
+    body.innerHTML = setupWizardHTML();
+  } else {
+    body.innerHTML = loginHTML();
+  }
+}
+
+function setupWizardHTML() {
+  return `
+  <p class="muted small" style="margin-bottom:14px">أول مرة تفتح التطبيق. اعمل حساب المدير (الدكتور) بكلمة سر خاصة بالتطبيق.</p>
+  <form data-form="setup">
+    <label class="field"><span>اسم العيادة</span>
+      <input name="clinicName" value="${esc(db ? db.clinic.name : 'دكتور محمود سعيد بدر')}" required></label>
+    <label class="field"><span>اسمك</span>
+      <input name="name" placeholder="د. محمود سعيد بدر" required></label>
+    <label class="field"><span>بريد جوجل (الإيميل)</span>
+      <input name="email" type="email" inputmode="email" placeholder="name@gmail.com" required></label>
+    <div class="field-row">
+      <label class="field"><span>كلمة السر</span>
+        <input name="pass" type="password" minlength="4" required autocomplete="new-password"></label>
+      <label class="field"><span>تأكيد كلمة السر</span>
+        <input name="pass2" type="password" minlength="4" required autocomplete="new-password"></label>
+    </div>
+    <button class="btn block" type="submit">إنشاء الحساب وفتح التطبيق</button>
+    <p class="hint" style="margin-top:10px">كلمة السر دي بتفتح التطبيق على الأجهزة. مفيش استرجاع تلقائي — سجّلها في مكان آمن.</p>
+  </form>`;
+}
+
+function loginHTML() {
+  return `
+  <form data-form="login">
+    <label class="field"><span>البريد الإلكتروني</span>
+      <input name="email" type="email" inputmode="email" required autocomplete="username"></label>
+    <label class="field"><span>كلمة السر</span>
+      <input name="pass" type="password" required autocomplete="current-password"></label>
+    <button class="btn block" type="submit">دخول</button>
+  </form>
+  <p class="hint" style="margin-top:12px">المساعدين بيدخلوا بنفس الطريقة بعد ما الأدمن يضيفهم من الإعدادات.</p>`;
+}
+
+async function handleSetup(form) {
+  const f = new FormData(form);
+  const name = String(f.get('name') || '').trim();
+  const email = String(f.get('email') || '').trim().toLowerCase();
+  const pass = String(f.get('pass') || '');
+  if (String(f.get('pass2') || '') !== pass) return toast('كلمتين السر مش زي بعض');
+  if (pass.length < 4) return toast('كلمة السر قصيرة');
+  const salt = uid('s');
+  const hash = await hashPass(pass, salt);
+  db.clinic.name = String(f.get('clinicName') || db.clinic.name).trim() || db.clinic.name;
+  db.users.push({ id: uid('u'), name, email, role: 'admin', perms: Object.assign({}, ADMIN_PERMS), salt, hash, active: true, createdAt: new Date().toISOString() });
+  saveDB(true);
+  sessionSet(db.users[0].id);
+  await startApp();
+}
+
+async function handleLogin(form) {
+  const f = new FormData(form);
+  const email = String(f.get('email') || '').trim().toLowerCase();
+  const pass = String(f.get('pass') || '');
+  const user = db.users.find(u => (u.email || '').toLowerCase() === email && u.active !== false);
+  if (!user) return toast('الإيميل مش موجود');
+  const h = await hashPass(pass, user.salt);
+  if (h !== user.hash) return toast('كلمة السر غلط');
+  sessionSet(user.id);
+  await startApp();
+}
+
+async function startApp() {
+  me = sessionGet();
+  const user = currentUser();
+  if (!user) { showLock(); return; }
+  $('#lock').hidden = true; $('#app').hidden = false;
+  $('#brandName').textContent = db.clinic.name;
+  $('#avatar').textContent = initials(user.name);
+  render();
+  checkNotifications();
+}
+
+function logout() {
+  sessionClear(); me = null;
+  $('#app').hidden = true;
+  showLock();
+}
+
+/* ---------------------------- router / nav ---------------------------- */
+const ROUTES = [
+  { id: 'dashboard', label: 'الرئيسية', icon: 'home' },
+  { id: 'bookings', label: 'الحجوزات', icon: 'calendar', perm: 'book' },
+  { id: 'patients', label: 'المرضى', icon: 'tooth', perm: 'patients' },
+  { id: 'accounts', label: 'الحسابات', icon: 'wallet', perm: 'accounts' },
+  { id: 'expenses', label: 'المصروفات', icon: 'receipt', perm: 'expenses' },
+  { id: 'prescriptions', label: 'الروشتات', icon: 'pill', perm: 'prescribe' },
+  { id: 'reports', label: 'التقارير', icon: 'chart', perm: 'reports' },
+  { id: 'settings', label: 'الإعدادات', icon: 'gear', perm: 'settings' }
+];
+const BOTTOM = ['dashboard', 'bookings', 'patients', 'reports'];
+
+const state = {
+  route: 'dashboard', param: null,
+  bookingDate: todayISO(), bookingFilter: 'today',
+  reportPeriod: 'month', reportFrom: todayISO(), reportTo: todayISO(),
+  expenseMonth: todayISO().slice(0, 7),
+  patientTab: 'visits'
+};
+
+function nav(route, param) {
+  state.route = route; state.param = param || null;
+  closeDrawer();
+  render();
+  $('#view').scrollIntoView({ block: 'start' });
+  window.scrollTo(0, 0);
+}
+
+function render() {
+  const u = currentUser();
+  if (!u) return showLock();
+  $('#brandName').textContent = db.clinic.name;
+  $('#avatar').textContent = initials(u.name);
+  $('#userChip').innerHTML = `<span class="avatar">${esc(initials(u.name))}</span>
+    <span><b>${esc(u.name)}</b><br><small>${u.role === 'admin' ? 'مدير' : 'مساعد'}</small></span>`;
+
+  const navItems = ROUTES.filter(r => !r.perm || can(r.perm));
+  $('#nav').innerHTML = navItems.map(r =>
+    `<button class="nav-item ${state.route === r.id ? 'active' : ''}" data-act="nav" data-route="${r.id}">
+      <span class="ic">${icon(r.icon, 19)}</span><span>${r.label}</span>
+      ${r.id === 'accounts' ? overdueBadgeHTML() : ''}
+    </button>`).join('');
+  $('#bottomNav').innerHTML = BOTTOM.filter(id => navItems.some(r => r.id === id)).map(id => {
+    const r = ROUTES.find(x => x.id === id);
+    return `<button class="${state.route === id ? 'active' : ''}" data-act="nav" data-route="${id}">
+      <span class="ic">${icon(r.icon, 19)}</span><span>${r.label}</span></button>`;
+  }).join('') + `<button data-act="drawer"><span class="ic">${icon('menu', 20)}</span><span>المزيد</span></button>`;
+
+  const views = {
+    dashboard: viewDashboard, bookings: viewBookings, patients: viewPatients,
+    patient: viewPatient, accounts: viewAccounts, expenses: viewExpenses,
+    prescriptions: viewPrescriptions, prescription: viewPrescription,
+    reports: viewReports, settings: viewSettings
+  };
+  const fn = views[state.route] || viewDashboard;
+  try {
+    $('#view').innerHTML = fn();
+  } catch (e) {
+    console.error(e);
+    $('#view').innerHTML = `<div class="card"><h2>حصل خطأ في عرض الصفحة</h2><p class="muted small">${esc(e.message)}</p></div>`;
+  }
+  updateBell();
+}
+
+function overdueBadgeHTML() {
+  const list = overdueList();
+  return list.length ? `<span class="badge">${list.length}</span>` : '';
+}
+
+function openDrawer() { $('#sidebar').classList.add('open'); $('#drawerScrim').hidden = false; }
+function closeDrawer() { $('#sidebar').classList.remove('open'); $('#drawerScrim').hidden = true; }
+
+/* ---------------------------- domain helpers ---------------------------- */
+function serviceById(id) { return db.services.find(s => s.id === id); }
+function patientById(id) { return db.patients.find(p => p.id === id); }
+function patientName(id) { const p = patientById(id); return p ? p.name : 'مريض محذوف'; }
+function activeServices() { return db.services.filter(s => s.active !== false); }
+
+function patientCharges(pid) { return sum(db.visits.filter(v => v.patientId === pid), v => v.price); }
+function patientPaid(pid) { return sum(db.payments.filter(p => p.patientId === pid), p => p.amount); }
+function patientBalance(pid) { return Math.round((patientCharges(pid) - patientPaid(pid)) * 100) / 100; }
+function lastActivity(pid) {
+  const dates = [];
+  db.visits.filter(v => v.patientId === pid).forEach(v => dates.push(v.date));
+  db.payments.filter(p => p.patientId === pid).forEach(p => dates.push(p.date));
+  return dates.sort().pop() || null;
+}
+function overdueList() {
+  const today = todayISO();
+  const win = num(db.settings.overdueDays) || 7;
+  const out = [];
+  db.patients.forEach(p => {
+    const bal = patientBalance(p.id);
+    if (bal <= 0.001) return;
+    const last = lastActivity(p.id);
+    const days = last ? daysBetween(last, today) : 0;
+    if (days >= win) out.push({ patient: p, balance: bal, days, last, nextReminder: addDays(last || today, win * (Math.floor(days / win) + 1)) });
+  });
+  return out.sort((a, b) => b.days - a.days);
+}
+function todayBookings() { return db.bookings.filter(b => b.date === todayISO() && b.status !== 'cancelled'); }
+function patientBookings(pid) { return db.bookings.filter(b => b.patientId === pid).sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || ''))); }
+function patientVisits(pid) { return db.visits.filter(v => v.patientId === pid).sort((a, b) => b.date.localeCompare(a.date)); }
+function patientPayments(pid) { return db.payments.filter(p => p.patientId === pid).sort((a, b) => b.date.localeCompare(a.date)); }
+
+const STATUS = {
+  booked: { label: 'محجوز', cls: 'info' },
+  arrived: { label: 'وصل / مستني', cls: 'warn' },
+  inchair: { label: 'في الكرسي', cls: 'warn' },
+  done: { label: 'خلص', cls: 'ok' },
+  cancelled: { label: 'ملغي', cls: 'danger' }
+};
+
+/* ---------------------------- DASHBOARD ---------------------------- */
+function viewDashboard() {
+  const u = currentUser();
+  const today = todayISO();
+  const tBookings = todayBookings().sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  const arrived = tBookings.filter(b => b.status === 'arrived' || b.status === 'inchair');
+  const doneToday = tBookings.filter(b => b.status === 'done');
+  const collected = sum(db.payments.filter(p => p.date === today), p => p.amount);
+  const debts = db.patients.reduce((t, p) => t + Math.max(0, patientBalance(p.id)), 0);
+  const over = overdueList();
+  const followups = db.followups.filter(f => !f.done && f.date <= addDays(today, 7)).sort((a, b) => a.date.localeCompare(b.date));
+
+  const hour = new Date().getHours();
+  const greet = hour < 12 ? 'صباح الخير' : hour < 17 ? 'نهارك سعيد' : 'مساء الخير';
+  const nm = String(u.name || '').replace(/^(د\.?|دكتور|دكتورة)\s*/, '').trim();
+  const first = nm.split(/\s+/)[0] || 'دكتور';
+
+  return `
+  <div class="hero">
+    <div>
+      <h2>${greet} يا ${esc(first)}</h2>
+      <p>${fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${esc(db.clinic.hours || '')}</p>
+    </div>
+    <div class="right row wrap" style="gap:8px">
+      <button class="btn" data-act="newBooking">+ حجز جديد</button>
+      <button class="btn" data-act="newPatient">+ مريض جديد</button>
+    </div>
+  </div>
+
+  <div class="grid k4" style="margin-top:14px">
+    <div class="stat"><div class="lbl">حجوزات النهاردة</div><div class="val">${tBookings.length}</div><div class="hint">${doneToday.length} خلصوا</div></div>
+    <div class="stat ${arrived.length ? 'warn' : ''}"><div class="lbl">مستنيين الدكتور</div><div class="val">${arrived.length}</div><div class="hint">${tBookings.filter(b => b.status === 'arrived').length} في الانتظار · ${tBookings.filter(b => b.status === 'inchair').length} في الكرسي</div></div>
+    <div class="stat ok"><div class="lbl">محصّل النهاردة</div><div class="val">${money(collected)}</div><div class="hint">${db.payments.filter(p => p.date === today).length} دفعة</div></div>
+    <div class="stat ${debts > 0 ? 'danger' : ''}"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(debts)}</div><div class="hint">${over.length} مريض متأخر ${num(db.settings.overdueDays) || 7} يوم+</div></div>
+  </div>
+
+  ${over.length ? `<div class="card" style="margin-top:14px;border-color:var(--danger)">
+    <div class="row wrap"><h3 style="margin:0">${icon('alert', 18)} مديونيات متأخرة (${over.length})</h3>
+      <button class="btn ghost sm right" data-act="nav" data-route="accounts">عرض الكل</button></div>
+    <div class="wrap" style="margin-top:10px;gap:8px">
+      ${over.slice(0, 6).map(o => `<button class="pill danger" data-act="openPatient" data-id="${o.patient.id}" style="font-size:.8rem;padding:6px 10px">
+        ${esc(o.patient.name)} · ${money(o.balance)} · متأخر ${o.days} يوم</button>`).join('')}
+    </div>
+  </div>` : ''}
+
+  <div class="card" style="margin-top:14px">
+    <div class="row"><h3 style="margin:0">طابور النهاردة</h3>
+      <button class="btn ghost sm right" data-act="nav" data-route="bookings">كل الحجوزات</button></div>
+    ${tBookings.length ? `<div class="queue" style="margin-top:10px">
+      ${tBookings.map(b => queueItem(b)).join('')}
+    </div>` : `<div class="empty"><span class="big">${icon('calendar', 34)}</span>مفيش حجوزات النهاردة لسه.<br>
+      <button class="btn soft sm" data-act="newBooking" style="margin-top:10px">ضيف حجز</button></div>`}
+  </div>
+
+  <div class="grid k2" style="margin-top:14px">
+    <div class="card">
+      <h3>متابعات قريبة</h3>
+      ${followups.length ? followups.slice(0, 6).map(f => `
+        <div class="list-item" style="margin-top:8px">
+          <span class="avatar-lg">${esc(initials(patientName(f.patientId)))}</span>
+          <div class="who"><b>${esc(patientName(f.patientId))}</b><small>${fmtDate(f.date)} ${f.note ? '· ' + esc(f.note) : ''}</small></div>
+          <button class="btn ghost sm right" data-act="openPatient" data-id="${f.patientId}">فتح</button>
+        </div>`).join('') : `<p class="muted small" style="margin-top:8px">مفيش متابعات مسجلة.</p>`}
+    </div>
+    <div class="card">
+      <h3>اختصارات</h3>
+      <div class="quick">
+        <button data-act="newBooking"><span class="ic">${icon('calendar', 20)}</span>حجز جديد</button>
+        <button data-act="newPatient"><span class="ic">${icon('tooth', 20)}</span>مريض جديد</button>
+        <button data-act="newPrescription"><span class="ic">${icon('pill', 20)}</span>روشتة</button>
+        <button data-act="newExpense"><span class="ic">${icon('receipt', 20)}</span>مصروف</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function queueItem(b) {
+  const st = STATUS[b.status] || STATUS.booked;
+  return `<div class="q-item ${b.status === 'done' ? 'done' : ''}">
+    <span class="t">${fmtTime(b.time)}</span>
+    <div class="who" style="min-width:0;flex:1">
+      <b>${esc(b.patientName)}</b>
+      <small class="muted">${esc(b.serviceName || '')} ${b.price ? '· ' + money(b.price) : ''} ${b.notes ? '· ' + esc(b.notes) : ''}</small>
+    </div>
+    <span class="pill ${st.cls}">${st.label}</span>
+    ${b.status === 'booked' ? `<button class="btn sm" data-act="checkin" data-id="${b.id}">وصل</button>` : ''}
+    ${b.status === 'arrived' ? `<button class="btn sm" data-act="inchair" data-id="${b.id}">دخل</button>` : ''}
+    ${b.status === 'inchair' ? `<button class="btn sm" data-act="checkoutBooking" data-id="${b.id}">خلص</button>` : ''}
+    ${b.phone ? `<a class="icon-btn" title="واتساب" target="_blank" rel="noopener" href="${waLink(b.phone, 'أهلاً ' + b.patientName + '، عيادة ' + db.clinic.name + ' 👋')}">${icon('chat', 17)}</a>` : ''}
+  </div>`;
+}
+
+/* ---------------------------- BOOKINGS ---------------------------- */
+function viewBookings() {
+  const date = state.bookingDate;
+  const list = db.bookings.filter(b => b.date === date).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  const counts = { booked: 0, arrived: 0, inchair: 0, done: 0, cancelled: 0 };
+  list.forEach(b => counts[b.status] = (counts[b.status] || 0) + 1);
+  return `
+  <div class="page-head">
+    <h1>الحجوزات</h1>
+    <div class="spacer"></div>
+    <button class="btn" data-act="newBooking">+ حجز جديد</button>
+  </div>
+
+  <div class="card">
+    <div class="row wrap" style="gap:8px">
+      <button class="btn ghost sm" data-act="bookDay" data-delta="-1">‹ اليوم السابق</button>
+      <input type="date" id="bookDate" value="${date}" data-act="bookDate" style="padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--text)">
+      <button class="btn ghost sm" data-act="bookDay" data-delta="1">اليوم التالي ›</button>
+      <button class="btn soft sm" data-act="bookToday">النهاردة</button>
+      <span class="right muted small">${fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+    </div>
+    <div class="row wrap" style="gap:6px;margin-top:10px">
+      <span class="pill info">${counts.booked} محجوز</span>
+      <span class="pill warn">${counts.arrived + counts.inchair} في الانتظار</span>
+      <span class="pill ok">${counts.done} خلص</span>
+      ${counts.cancelled ? `<span class="pill danger">${counts.cancelled} ملغي</span>` : ''}
+    </div>
+  </div>
+
+  <div class="card">
+    ${list.length ? `<div class="table-wrap"><table>
+      <thead><tr><th>الوقت</th><th>المريض</th><th>الخدمة</th><th>السعر</th><th>الحالة</th><th></th></tr></thead>
+      <tbody>${list.map(b => {
+        const st = STATUS[b.status] || STATUS.booked;
+        return `<tr>
+          <td class="money" dir="ltr">${fmtTime(b.time)}</td>
+          <td><b>${esc(b.patientName)}</b>${b.phone ? `<br><small class="muted" dir="ltr">${esc(b.phone)}</small>` : ''}${b.notes ? `<br><small class="muted">${esc(b.notes)}</small>` : ''}</td>
+          <td>${esc(b.serviceName || '—')}</td>
+          <td>${b.price ? money(b.price) : '—'}</td>
+          <td><span class="pill ${st.cls}">${st.label}</span></td>
+          <td class="actions">
+            ${b.status === 'booked' ? `<button class="btn sm" data-act="checkin" data-id="${b.id}">وصل</button>` : ''}
+            ${b.status === 'arrived' ? `<button class="btn sm" data-act="inchair" data-id="${b.id}">دخل</button>` : ''}
+            ${b.status === 'inchair' ? `<button class="btn sm" data-act="checkoutBooking" data-id="${b.id}">خلص وحساب</button>` : ''}
+            <button class="icon-btn" title="تعديل" data-act="editBooking" data-id="${b.id}">${icon('edit', 16)}</button>
+            ${can('delete') ? `<button class="icon-btn" title="حذف" data-act="delBooking" data-id="${b.id}">${icon('trash', 16)}</button>` : ''}
+          </td></tr>`;
+      }).join('')}</tbody></table></div>` : `<div class="empty"><span class="big">${icon('calendar', 34)}</span>مفيش حجوزات في اليوم ده.</div>`}
+  </div>`;
+}
+
+/* ---------------------------- PATIENTS ---------------------------- */
+function patientQuery() { return state.patientQuery || ''; }
+function filteredPatients() {
+  const q = patientQuery().trim().toLowerCase();
+  let list = db.patients.slice();
+  if (q) list = list.filter(p => (p.name || '').toLowerCase().includes(q) || String(p.phone || '').includes(q));
+  return list.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+}
+
+function viewPatients() {
+  const list = filteredPatients();
+  return `
+  <div class="page-head">
+    <h1>المرضى</h1><span class="pill info">${db.patients.length} مريض</span>
+    <div class="spacer"></div>
+    <button class="btn" data-act="newPatient">+ مريض جديد</button>
+  </div>
+  <div class="card">
+    <label class="field" style="margin-bottom:10px"><span>بحث بالاسم أو الرقم</span>
+      <input id="patientSearch" value="${esc(patientQuery())}" placeholder="اكتب اسم المريض أو رقم الموبايل" data-act="patientSearch" autocomplete="off"></label>
+    ${list.length ? list.map(p => {
+      const bal = patientBalance(p.id);
+      const visits = patientVisits(p.id);
+      return `<div class="list-item">
+        <span class="avatar-lg">${esc(initials(p.name))}</span>
+        <div class="who" style="flex:1;min-width:0">
+          <b>${esc(p.name)}</b>
+          <small>${p.phone ? `<span dir="ltr">${esc(p.phone)}</span> · ` : ''}${visits.length} زيارة${visits[0] ? ' · آخر زيارة ' + fmtDateShort(visits[0].date) : ''}</small>
+        </div>
+        ${bal > 0 ? `<span class="pill danger">عليه ${money(bal)}</span>` : bal < 0 ? `<span class="pill ok">له ${money(-bal)}</span>` : `<span class="pill">مسدد</span>`}
+        <button class="btn ghost sm" data-act="openPatient" data-id="${p.id}">فتح</button>
+      </div>`;
+    }).join('') : `<div class="empty"><span class="big">${icon('tooth', 34)}</span>مفيش مرضى ${patientQuery() ? 'بالاسم ده' : 'لسه'}.<br>
+      <button class="btn soft sm" data-act="newPatient" style="margin-top:10px">ضيف مريض</button></div>`}
+  </div>`;
+}
+
+function viewPatient() {
+  const p = patientById(state.param);
+  if (!p) return `<div class="card empty">المريض مش موجود. <button class="btn soft sm" data-act="nav" data-route="patients">رجوع</button></div>`;
+  const bal = patientBalance(p.id);
+  const charges = patientCharges(p.id), paid = patientPaid(p.id);
+  const visits = patientVisits(p.id), pays = patientPayments(p.id);
+  const rxs = db.prescriptions.filter(r => r.patientId === p.id).sort((a, b) => b.date.localeCompare(a.date));
+  const fus = db.followups.filter(f => f.patientId === p.id).sort((a, b) => b.date.localeCompare(a.date));
+  const tab = state.patientTab;
+
+  return `
+  <div class="page-head">
+    <button class="btn ghost sm" data-act="nav" data-route="patients">‹ المرضى</button>
+    <h1 style="margin:0">${esc(p.name)}</h1>
+    <div class="spacer"></div>
+    ${p.phone ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="${waLink(p.phone, 'أهلاً ' + p.name + '، معاك عيادة ' + db.clinic.name)}">${icon('chat', 16)} واتساب</a>` : ''}
+    <button class="btn ghost sm" data-act="editPatient" data-id="${p.id}">تعديل البيانات</button>
+  </div>
+
+  <div class="grid k3">
+    <div class="stat"><div class="lbl">إجمالي الخدمات</div><div class="val">${money(charges)}</div><div class="hint">${visits.length} زيارة</div></div>
+    <div class="stat ok"><div class="lbl">المدفوع</div><div class="val">${money(paid)}</div><div class="hint">${pays.length} دفعة</div></div>
+    <div class="stat ${bal > 0 ? 'danger' : ''}"><div class="lbl">${bal >= 0 ? 'المتبقي عليه' : 'رصيد له'}</div><div class="val">${money(Math.abs(bal))}</div><div class="hint">${bal > 0 ? 'مطلوب تحصيله' : 'مسدد'}</div></div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <div class="row wrap" style="gap:8px">
+      <button class="btn" data-act="addVisit" data-id="${p.id}">+ زيارة / خدمة</button>
+      <button class="btn soft" data-act="addPayment" data-id="${p.id}">+ دفعة</button>
+      <button class="btn ghost" data-act="addFollowup" data-id="${p.id}">+ متابعة</button>
+      <button class="btn ghost" data-act="newPrescriptionFor" data-id="${p.id}">+ روشتة</button>
+    </div>
+    ${p.notes ? `<p class="small muted" style="margin-top:10px">📝 ${esc(p.notes)}</p>` : ''}
+  </div>
+
+  <div class="card">
+    <div class="seg" style="margin-bottom:12px">
+      ${[['visits', 'الزيارات (' + visits.length + ')'], ['payments', 'المدفوعات (' + pays.length + ')'], ['followups', 'المتابعات (' + fus.length + ')'], ['rx', 'الروشتات (' + rxs.length + ')']]
+        .map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="patientTab" data-tab="${k}">${l}</button>`).join('')}
+    </div>
+
+    ${tab === 'visits' ? (visits.length ? `<div class="table-wrap"><table>
+      <thead><tr><th>التاريخ</th><th>الخدمة</th><th>السعر</th><th>ملاحظات</th><th></th></tr></thead>
+      <tbody>${visits.map(v => `<tr>
+        <td>${fmtDateShort(v.date)}</td><td>${esc(v.serviceName || '—')}</td><td>${money(v.price)}</td>
+        <td class="small muted">${esc(v.notes || '')}</td>
+        <td class="actions">${can('delete') ? `<button class="icon-btn" data-act="delVisit" data-id="${v.id}">${icon('trash', 15)}</button>` : ''}</td></tr>`).join('')}
+      </tbody></table></div>` : `<p class="muted small">مفيش زيارات مسجلة.</p>`) : ''}
+
+    ${tab === 'payments' ? (pays.length ? `<div class="table-wrap"><table>
+      <thead><tr><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>ملاحظات</th><th></th></tr></thead>
+      <tbody>${pays.map(x => `<tr>
+        <td>${fmtDateShort(x.date)}</td><td>${money(x.amount)}</td><td>${esc(x.method || 'كاش')}</td>
+        <td class="small muted">${esc(x.note || '')}</td>
+        <td class="actions">${can('delete') ? `<button class="icon-btn" data-act="delPayment" data-id="${x.id}">${icon('trash', 15)}</button>` : ''}</td></tr>`).join('')}
+      </tbody></table></div>` : `<p class="muted small">مفيش مدفوعات مسجلة.</p>`) : ''}
+
+    ${tab === 'followups' ? (fus.length ? fus.map(f => `<div class="list-item">
+        <div class="who" style="flex:1"><b>${fmtDate(f.date)}</b><small>${esc(f.note || 'متابعة')}</small></div>
+        <span class="pill ${f.done ? 'ok' : 'warn'}">${f.done ? 'اتعملت' : 'مستنية'}</span>
+        ${!f.done ? `<button class="btn ghost sm" data-act="doneFollowup" data-id="${f.id}">تم</button>` : ''}
+      </div>`).join('') : `<p class="muted small">مفيش متابعات.</p>`) : ''}
+
+    ${tab === 'rx' ? (rxs.length ? rxs.map(r => `<div class="list-item">
+        <div class="who" style="flex:1"><b>${fmtDate(r.date)}</b><small>${r.items.map(i => esc(i.name)).join(' · ')}</small></div>
+        <button class="btn ghost sm" data-act="printRx" data-id="${r.id}">طباعة</button>
+        <button class="btn ghost sm" data-act="openPrescription" data-id="${r.id}">فتح</button>
+      </div>`).join('') : `<p class="muted small">مفيش روشتات.</p>`) : ''}
+  </div>`;
+}
+
+/* ---------------------------- ACCOUNTS ---------------------------- */
+function viewAccounts() {
+  const rows = db.patients.map(p => ({ p, bal: patientBalance(p.id), last: lastActivity(p.id) }))
+    .filter(r => Math.abs(r.bal) > 0.001)
+    .sort((a, b) => b.bal - a.bal);
+  const totalDebt = rows.filter(r => r.bal > 0).reduce((t, r) => t + r.bal, 0);
+  const over = overdueList();
+  const today = todayISO();
+
+  return `
+  <div class="page-head"><h1>الحسابات والمديونيات</h1><div class="spacer"></div>
+    <button class="btn" data-act="newPaymentQuick">+ تسجيل دفعة</button></div>
+
+  <div class="grid k3">
+    <div class="stat danger"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(totalDebt)}</div><div class="hint">${rows.filter(r => r.bal > 0).length} مريض عليه فلوس</div></div>
+    <div class="stat warn"><div class="lbl">متأخرين ${num(db.settings.overdueDays) || 7} يوم+</div><div class="val">${over.length}</div><div class="hint">محتاجين تنبيه</div></div>
+    <div class="stat ok"><div class="lbl">محصّل الشهر ده</div><div class="val">${money(sum(db.payments.filter(p => p.date.slice(0, 7) === today.slice(0, 7)), p => p.amount))}</div><div class="hint">${db.payments.filter(p => p.date.slice(0, 7) === today.slice(0, 7)).length} دفعة</div></div>
+  </div>
+
+  ${over.length ? `<div class="card" style="margin-top:14px;border-color:var(--danger)">
+    <h3>${icon('alert', 18)} تنبيه المتأخرين</h3>
+    <p class="small muted">دي مديونيات عدّى عليها ${num(db.settings.overdueDays) || 7} يوم من غير سداد. التنبيه بيتكرر كل ${num(db.settings.overdueDays) || 7} يوم لحد السداد.</p>
+    ${over.map(o => `<div class="list-item">
+      <span class="avatar-lg">${esc(initials(o.patient.name))}</span>
+      <div class="who" style="flex:1"><b>${esc(o.patient.name)}</b><small>عليه ${money(o.balance)} · آخر حركة ${fmtDateShort(o.last)} · متأخر ${o.days} يوم</small></div>
+      ${o.patient.phone ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="${waLink(o.patient.phone, 'أهلاً ' + o.patient.name + '، تذكير من ' + db.clinic.name + ': فيه مبلغ ' + o.balance + ' ج.م متبقي. لو حابب تحجز أو تسدد كلمنا. شكراً 🙏')}">${icon('chat', 16)} تذكير واتساب</a>` : ''}
+      <button class="btn sm" data-act="addPayment" data-id="${o.patient.id}">سداد</button>
+    </div>`).join('')}
+  </div>` : ''}
+
+  <div class="card" style="margin-top:14px">
+    <h3>كل الأرصدة</h3>
+    ${rows.length ? `<div class="table-wrap"><table>
+      <thead><tr><th>المريض</th><th>المطلوب</th><th>آخر حركة</th><th></th></tr></thead>
+      <tbody>${rows.map(r => `<tr>
+        <td><b>${esc(r.p.name)}</b>${r.p.phone ? `<br><small class="muted" dir="ltr">${esc(r.p.phone)}</small>` : ''}</td>
+        <td>${r.bal > 0 ? `<span class="pill danger">${money(r.bal)}</span>` : `<span class="pill ok">له ${money(-r.bal)}</span>`}</td>
+        <td class="small muted">${r.last ? fmtDateShort(r.last) : '—'}</td>
+        <td class="actions">
+          <button class="btn sm" data-act="addPayment" data-id="${r.p.id}">دفعة</button>
+          <button class="btn ghost sm" data-act="openPatient" data-id="${r.p.id}">ملف</button>
+        </td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="empty"><span class="big">${icon('check', 34)}</span>مفيش أرصدة مفتوحة. كل المرضى مسددين.</div>`}
+  </div>`;
+}
+
+/* ---------------------------- EXPENSES ---------------------------- */
+const EXPENSE_CATS = ['خامات ومستلزمات', 'رواتب', 'إيجار', 'كهربا ومياه', 'صيانة أجهزة', 'إنترنت وتليفون', 'مواصلات', 'أخرى'];
+function viewExpenses() {
+  const m = state.expenseMonth;
+  const list = db.expenses.filter(e => e.date.slice(0, 7) === m).sort((a, b) => b.date.localeCompare(a.date));
+  const total = sum(list, e => e.amount);
+  const byCat = {};
+  list.forEach(e => { byCat[e.category || 'أخرى'] = (byCat[e.category || 'أخرى'] || 0) + num(e.amount); });
+  const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  return `
+  <div class="page-head"><h1>المصروفات</h1><div class="spacer"></div>
+    <button class="btn" data-act="newExpense">+ مصروف جديد</button></div>
+  <div class="card">
+    <div class="row wrap" style="gap:8px">
+      <label class="field" style="margin:0"><span>الشهر</span>
+        <input type="month" value="${m}" data-act="expenseMonth" style="padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--text)"></label>
+      <div class="right stat" style="padding:8px 14px"><div class="lbl">إجمالي الشهر</div><div class="val" style="font-size:1.15rem">${money(total)}</div></div>
+    </div>
+  </div>
+  <div class="grid k2" style="margin-top:14px">
+    <div class="card">
+      <h3>حسب النوع</h3>
+      ${cats.length ? cats.map(([c, v]) => `<div class="row" style="margin-top:8px">
+        <span class="small" style="flex:1">${esc(c)}</span><span class="small money">${money(v)}</span></div>
+        <div style="height:6px;background:var(--surface-2);border-radius:99px;overflow:hidden;margin-top:4px">
+          <div style="height:100%;width:${total ? Math.round(v / total * 100) : 0}%;background:var(--accent)"></div></div>`).join('')
+      : `<p class="muted small">مفيش مصروفات الشهر ده.</p>`}
+    </div>
+    <div class="card">
+      <h3>آخر المصروفات</h3>
+      ${list.length ? list.slice(0, 12).map(e => `<div class="list-item">
+        <div class="who" style="flex:1"><b>${esc(e.category || 'أخرى')}</b><small>${fmtDateShort(e.date)}${e.note ? ' · ' + esc(e.note) : ''}</small></div>
+        <span class="money">${money(e.amount)}</span>
+        ${can('delete') ? `<button class="icon-btn" data-act="delExpense" data-id="${e.id}">${icon('trash', 15)}</button>` : ''}
+      </div>`).join('') : `<p class="muted small">مفيش مصروفات مسجلة.</p>`}
+    </div>
+  </div>`;
+}
+
+/* ---------------------------- PRESCRIPTIONS ---------------------------- */
+function viewPrescriptions() {
+  const list = db.prescriptions.slice().sort((a, b) => b.date.localeCompare(a.date));
+  return `
+  <div class="page-head"><h1>الروشتات</h1><div class="spacer"></div>
+    <button class="btn" data-act="newPrescription">+ روشتة جديدة</button></div>
+  <div class="card">
+    ${list.length ? list.map(r => `<div class="list-item">
+      <span class="avatar-lg">💊</span>
+      <div class="who" style="flex:1"><b>${esc(r.patientName)}</b><small>${fmtDateShort(r.date)} · ${r.items.length} دواء${r.items[0] ? ' · ' + esc(r.items[0].name) : ''}</small></div>
+      <button class="btn ghost sm" data-act="openPrescription" data-id="${r.id}">فتح</button>
+      <button class="btn ghost sm" data-act="printRx" data-id="${r.id}">طباعة</button>
+      ${can('delete') ? `<button class="icon-btn" data-act="delPrescription" data-id="${r.id}">${icon('trash', 15)}</button>` : ''}
+    </div>`).join('') : `<div class="empty"><span class="big">${icon('pill', 34)}</span>مفيش روشتات لسه.</div>`}
+  </div>`;
+}
+
+function viewPrescription() {
+  const isNew = !state.param || state.param === 'new';
+  const rx = isNew ? { id: null, patientId: state.patientId || '', patientName: '', date: todayISO(), items: [{ name: '', dose: '' }], notes: '' } : db.prescriptions.find(r => r.id === state.param);
+  if (!rx) return `<div class="card empty">الروشتة مش موجودة.</div>`;
+  const patients = db.patients.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+  return `
+  <div class="page-head">
+    <button class="btn ghost sm" data-act="nav" data-route="prescriptions">‹ الروشتات</button>
+    <h1 style="margin:0">${isNew ? 'روشتة جديدة' : 'روشتة ' + esc(rx.patientName)}</h1>
+  </div>
+  <form class="card" data-form="rx" data-id="${rx.id || ''}">
+    <div class="field-row">
+      <label class="field"><span>المريض</span>
+        <select name="patientId" required>
+          <option value="">اختر المريض</option>
+          ${patients.map(p => `<option value="${p.id}" ${rx.patientId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+        </select></label>
+      <label class="field"><span>التاريخ</span>
+        <input type="date" name="date" value="${rx.date}" required></label>
+    </div>
+
+    <div class="row" style="margin-bottom:6px"><b class="small">الأدوية</b>
+      <button type="button" class="btn ghost sm right" data-act="rxAddItem">+ دواء</button></div>
+    <div id="rxItems">
+      ${(rx.items.length ? rx.items : [{ name: '', dose: '' }]).map(it => rxItemRow(it)).join('')}
+    </div>
+    <label class="field" style="margin-top:12px"><span>ملاحظات / تعليمات</span>
+      <textarea name="notes" placeholder="مثال: المضاد الحيوي بعد الأكل">${esc(rx.notes || '')}</textarea></label>
+
+    <div class="row wrap" style="gap:8px;margin-top:6px">
+      <button class="btn" type="submit">حفظ الروشتة</button>
+      ${!isNew ? `<button class="btn ghost" type="button" data-act="printRx" data-id="${rx.id}">${icon('print', 16)} طباعة</button>
+      <button class="btn ghost" type="button" data-act="waRx" data-id="${rx.id}">${icon('chat', 16)} واتساب</button>` : ''}
+    </div>
+    <p class="hint" style="margin-top:8px">الطباعة بتطلع على شكل روشتة العيادة بالاسم والعنوان والتليفون.</p>
+  </form>`;
+}
+function rxItemRow(it) {
+  return `<div class="row rx-item" style="gap:8px;margin-bottom:8px">
+    <input name="drug" list="drugList" value="${esc(it.name || '')}" placeholder="اسم الدواء" style="flex:2;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--text)">
+    <input name="dose" value="${esc(it.dose || '')}" placeholder="الجرعة (مثال: قرص كل 8 ساعات)" style="flex:3;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--text)">
+    <button type="button" class="icon-btn" data-act="rxDelItem">✕</button>
+  </div>`;
+}
+
+function printRx(rxId) {
+  const rx = db.prescriptions.find(r => r.id === rxId);
+  if (!rx) return toast('الروشتة مش موجودة');
+  const c = db.clinic;
+  const area = $('#printArea');
+  area.innerHTML = `
+  <div class="rx">
+    <div class="rx-head">
+      <div>
+        <h2>${esc(c.name)}</h2>
+        <div style="font-size:.8rem;color:#555">${esc(c.subtitle || 'عيادة أسنان')}</div>
+      </div>
+      <div class="cl">
+        ${esc(c.address || '')}<br>
+        ت: <span dir="ltr">${esc(c.phone || '')}</span><br>
+        ${esc(c.hours || '')}
+      </div>
+    </div>
+    <div class="rx-meta">
+      <div><b>المريض:</b> ${esc(rx.patientName)}</div>
+      <div><b>التاريخ:</b> <span dir="ltr">${rx.date.split('-').reverse().join('/')}</span></div>
+    </div>
+    <table>
+      <thead><tr><th style="width:36px">#</th><th>الدواء</th><th>الجرعة</th></tr></thead>
+      <tbody>${rx.items.map((it, i) => `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td>${esc(it.dose || '')}</td></tr>`).join('')}</tbody>
+    </table>
+    ${rx.notes ? `<p style="margin-top:12px;font-size:.9rem"><b>ملاحظات:</b> ${esc(rx.notes)}</p>` : ''}
+    <div class="rx-foot">
+      <div>${esc(c.name)}</div>
+      <div class="rx-sign">التوقيع</div>
+    </div>
+  </div>`;
+  area.setAttribute('aria-hidden', 'false');
+  setTimeout(() => { window.print(); }, 60);
+}
+
+function rxText(rx) {
+  const c = db.clinic;
+  return 'روشتة ' + c.name + '\n' +
+    'المريض: ' + rx.patientName + '\n' +
+    'التاريخ: ' + rx.date.split('-').reverse().join('/') + '\n' +
+    '— — — — —\n' +
+    rx.items.map((it, i) => (i + 1) + '. ' + it.name + (it.dose ? ' — ' + it.dose : '')).join('\n') +
+    (rx.notes ? '\n\nملاحظات: ' + rx.notes : '') +
+    '\n\n' + (c.phone ? 'ت: ' + c.phone : '');
+}
+
+/* ---------------------------- REPORTS ---------------------------- */
+function reportRange() {
+  const today = todayISO();
+  switch (state.reportPeriod) {
+    case 'today': return { from: today, to: today, label: 'النهاردة' };
+    case 'week': return { from: addDays(today, -6), to: today, label: 'آخر 7 أيام' };
+    case 'month': return { from: today.slice(0, 8) + '01', to: today, label: 'الشهر ده' };
+    default: return { from: state.reportFrom, to: state.reportTo, label: 'فترة مخصصة' };
+  }
+}
+
+function viewReports() {
+  const { from, to, label } = reportRange();
+  const inRange = (d) => d >= from && d <= to;
+  const visits = db.visits.filter(v => inRange(v.date));
+  const payments = db.payments.filter(p => inRange(p.date));
+  const expenses = db.expenses.filter(e => inRange(e.date));
+  const servicesTotal = sum(visits, v => v.price);
+  const collected = sum(payments, p => p.amount);
+  const expTotal = sum(expenses, e => e.amount);
+  const netAccrual = servicesTotal - expTotal;
+  const netCash = collected - expTotal;
+
+  const days = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) { days.push(d); if (days.length > 62) break; }
+  const revSeries = days.map(d => sum(payments.filter(p => p.date === d), p => p.amount));
+  const expSeries = days.map(d => sum(expenses.filter(e => e.date === d), e => e.amount));
+
+  const patientsIn = {};
+  visits.forEach(v => { patientsIn[v.patientId] = (patientsIn[v.patientId] || 0) + 1; });
+
+  return `
+  <div class="page-head"><h1>التقارير</h1><div class="spacer"></div>
+    <div class="seg">
+      ${[['today', 'النهاردة'], ['week', 'أسبوع'], ['month', 'شهر'], ['custom', 'مخصص']].map(([k, l]) =>
+        `<button class="${state.reportPeriod === k ? 'on' : ''}" data-act="reportPeriod" data-p="${k}">${l}</button>`).join('')}
+    </div>
+  </div>
+  ${state.reportPeriod === 'custom' ? `<div class="card" style="margin-bottom:14px"><div class="row wrap" style="gap:8px">
+    <label class="field" style="margin:0"><span>من</span><input type="date" value="${state.reportFrom}" data-act="reportFrom"></label>
+    <label class="field" style="margin:0"><span>لـ</span><input type="date" value="${state.reportTo}" data-act="reportTo"></label>
+  </div></div>` : ''}
+  <p class="muted small" style="margin-bottom:12px">${esc(label)} · ${fmtDate(from)} → ${fmtDate(to)}</p>
+
+  <div class="grid k4">
+    <div class="stat"><div class="lbl">حالات</div><div class="val">${visits.length}</div><div class="hint">${Object.keys(patientsIn).length} مريض</div></div>
+    <div class="stat"><div class="lbl">قيمة الخدمات</div><div class="val">${money(servicesTotal)}</div><div class="hint">إجمالي الأسعار</div></div>
+    <div class="stat ok"><div class="lbl">المحصّل</div><div class="val">${money(collected)}</div><div class="hint">${payments.length} دفعة</div></div>
+    <div class="stat"><div class="lbl">المصروفات</div><div class="val">${money(expTotal)}</div><div class="hint">${expenses.length} مصروف</div></div>
+  </div>
+  <div class="grid k2" style="margin-top:14px">
+    <div class="stat ${netAccrual >= 0 ? 'ok' : 'danger'}"><div class="lbl">صافي الربح (بالخدمات)</div><div class="val">${money(netAccrual)}</div><div class="hint">قيمة الخدمات − المصروفات</div></div>
+    <div class="stat ${netCash >= 0 ? 'ok' : 'danger'}"><div class="lbl">صافي الكاش</div><div class="val">${money(netCash)}</div><div class="hint">المحصّل − المصروفات</div></div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h3>الحركة اليومية</h3>
+    ${barChart(days, revSeries, expSeries)}
+    <div class="legend"><span><i style="background:var(--primary)"></i>تحصيل</span><span><i style="background:var(--accent)"></i>مصروفات</span></div>
+  </div>
+
+  <div class="grid k2" style="margin-top:14px">
+    <div class="card">
+      <h3>المرضى اللي دخلوا (${visits.length})</h3>
+      ${visits.length ? `<div class="table-wrap"><table><thead><tr><th>المريض</th><th>الخدمة</th><th>السعر</th><th>التاريخ</th></tr></thead>
+        <tbody>${visits.slice().sort((a, b) => b.date.localeCompare(a.date)).map(v => `<tr>
+          <td>${esc(patientName(v.patientId))}</td><td>${esc(v.serviceName || '—')}</td><td>${money(v.price)}</td><td>${fmtDateShort(v.date)}</td></tr>`).join('')}
+        </tbody></table></div>` : `<p class="muted small">مفيش حالات في الفترة دي.</p>`}
+    </div>
+    <div class="card">
+      <h3>اللي دفعوا (${payments.length})</h3>
+      ${payments.length ? `<div class="table-wrap"><table><thead><tr><th>المريض</th><th>المبلغ</th><th>التاريخ</th></tr></thead>
+        <tbody>${payments.slice().sort((a, b) => b.date.localeCompare(a.date)).map(p => `<tr>
+          <td>${esc(patientName(p.patientId))}</td><td>${money(p.amount)}</td><td>${fmtDateShort(p.date)}</td></tr>`).join('')}
+        </tbody></table></div>` : `<p class="muted small">مفيش مدفوعات في الفترة دي.</p>`}
+      <div class="divider"></div>
+      <h3>مصروفات الفترة</h3>
+      ${expenses.length ? expenses.slice().sort((a, b) => b.date.localeCompare(a.date)).map(e => `<div class="row" style="margin-top:6px">
+        <span class="small" style="flex:1">${esc(e.category)} <span class="muted">· ${fmtDateShort(e.date)}</span></span><span class="money">${money(e.amount)}</span></div>`).join('')
+        : `<p class="muted small">مفيش مصروفات.</p>`}
+    </div>
+  </div>`;
+}
+
+function barChart(days, rev, exp) {
+  if (!days.length) return '<p class="muted small">مفيش بيانات.</p>';
+  const w = Math.max(320, days.length * 34), h = 180, pad = 26;
+  const max = Math.max(1, ...rev, ...exp);
+  const bw = (w - pad * 2) / days.length;
+  const y = (v) => h - pad - (v / max) * (h - pad * 2);
+  const bars = days.map((d, i) => {
+    const x = pad + i * bw;
+    const rw = Math.max(2, bw * 0.36), ew = Math.max(2, bw * 0.36);
+    return `<rect class="bar" x="${x + bw * 0.12}" y="${y(rev[i])}" width="${rw}" height="${Math.max(0, h - pad - y(rev[i]))}" rx="2"><title>${d}: ${rev[i]}</title></rect>
+      <rect class="bar exp" x="${x + bw * 0.12 + rw + 1}" y="${y(exp[i])}" width="${ew}" height="${Math.max(0, h - pad - y(exp[i]))}" rx="2"><title>${d}: ${exp[i]}</title></rect>`;
+  }).join('');
+  const labels = days.map((d, i) => (days.length <= 14 || i % Math.ceil(days.length / 10) === 0)
+    ? `<text x="${pad + i * bw + bw / 2}" y="${h - 8}" text-anchor="middle">${d.slice(8)}</text>` : '').join('');
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="رسم بياني للتحصيل والمصروفات">
+    <line x1="${pad}" y1="${h - pad}" x2="${w - pad}" y2="${h - pad}" stroke="currentColor" stroke-opacity=".2"/>
+    ${bars}${labels}</svg>`;
+}
+
+/* ---------------------------- SETTINGS ---------------------------- */
+function viewSettings() {
+  const u = currentUser();
+  const isAdmin = u.role === 'admin';
+  const drive = (window.DriveSync && window.DriveSync.status) ? window.DriveSync.status() : { configured: false, connected: false, message: 'مش متاح' };
+  return `
+  <div class="page-head"><h1>الإعدادات</h1></div>
+
+  ${isAdmin ? `<div class="card">
+    <h3>بيانات العيادة</h3>
+    <form data-form="clinic">
+      <div class="field-row">
+        <label class="field"><span>اسم العيادة</span><input name="name" value="${esc(db.clinic.name)}" required></label>
+        <label class="field"><span>التليفون</span><input name="phone" value="${esc(db.clinic.phone)}" dir="ltr"></label>
+      </div>
+      <label class="field"><span>العنوان</span><input name="address" value="${esc(db.clinic.address)}"></label>
+      <label class="field"><span>المواعيد</span><input name="hours" value="${esc(db.clinic.hours)}"></label>
+      <button class="btn" type="submit">حفظ بيانات العيادة</button>
+    </form>
+  </div>` : ''}
+
+  <div class="card">
+    <h3>المظهر</h3>
+    <div class="seg">
+      <button class="${db.settings.theme !== 'dark' ? 'on' : ''}" data-act="setTheme" data-t="light">☀️ فاتح</button>
+      <button class="${db.settings.theme === 'dark' ? 'on' : ''}" data-act="setTheme" data-t="dark">🌙 ليلي</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>كلمة السر</h3>
+    <form data-form="password">
+      <div class="field-row">
+        <label class="field"><span>كلمة السر الحالية</span><input name="old" type="password" required autocomplete="current-password"></label>
+        <label class="field"><span>الجديدة</span><input name="new1" type="password" minlength="4" required autocomplete="new-password"></label>
+      </div>
+      <label class="field"><span>تأكيد الجديدة</span><input name="new2" type="password" minlength="4" required autocomplete="new-password"></label>
+      <button class="btn" type="submit">تغيير كلمة السر</button>
+    </form>
+  </div>
+
+  ${isAdmin ? `<div class="card">
+    <div class="row"><h3 style="margin:0">المستخدمين والصلاحيات</h3>
+      <button class="btn soft sm right" data-act="addUser">+ مساعد</button></div>
+    ${db.users.map(x => `<div class="list-item">
+      <span class="avatar-lg">${esc(initials(x.name))}</span>
+      <div class="who" style="flex:1"><b>${esc(x.name)} ${x.active === false ? '<span class="pill danger">موقوف</span>' : ''}</b><small dir="ltr">${esc(x.email)}</small></div>
+      <span class="pill ${x.role === 'admin' ? 'info' : ''}">${x.role === 'admin' ? 'مدير' : 'مساعد'}</span>
+      ${x.role !== 'admin' ? `<button class="btn ghost sm" data-act="editPerms" data-id="${x.id}">الصلاحيات</button>
+        <button class="btn ghost sm" data-act="toggleUser" data-id="${x.id}">${x.active === false ? 'تفعيل' : 'إيقاف'}</button>` : ''}
+    </div>`).join('')}
+    <p class="hint" style="margin-top:8px">المساعد بيدخل بإيميله وكلمة السر اللي هتحددها. الصلاحيات بتتحكم في اللي بيشوفه ويعمله.</p>
+  </div>` : ''}
+
+  ${isAdmin || can('prices') ? `<div class="card">
+    <div class="row"><h3 style="margin:0">الخدمات والأسعار</h3>
+      <button class="btn soft sm right" data-act="addService">+ خدمة</button></div>
+    <div class="table-wrap" style="margin-top:10px"><table>
+      <thead><tr><th>الخدمة</th><th>السعر</th><th></th></tr></thead>
+      <tbody>${db.services.map(s => `<tr>
+        <td>${esc(s.name)}${s.active === false ? ' <span class="pill">متوقف</span>' : ''}</td>
+        <td>${money(s.price)}</td>
+        <td class="actions"><button class="icon-btn" data-act="editService" data-id="${s.id}">${icon('edit', 15)}</button>
+          <button class="icon-btn" data-act="delService" data-id="${s.id}">${icon('trash', 15)}</button></td></tr>`).join('')}
+      </tbody></table></div>
+    <p class="hint">تقدر تضيف خدمة بسعر مخصص وقت الحجز أو الزيارة من غير ما تحفظها هنا.</p>
+  </div>` : ''}
+
+  <div class="card">
+    <div class="row"><h3 style="margin:0">قائمة الأدوية</h3>
+      <button class="btn soft sm right" data-act="addDrug">+ دواء</button></div>
+    ${db.drugs.length ? `<div class="wrap" style="gap:6px;margin-top:10px">
+      ${db.drugs.map(d => `<span class="pill info">${esc(d.name)}${d.dose ? ' · ' + esc(d.dose) : ''}
+        <button class="icon-btn" style="font-size:.75rem;padding:0 2px" data-act="delDrug" data-id="${d.id}">✕</button></span>`).join('')}
+    </div>` : `<p class="muted small" style="margin-top:8px">ضيف الأدوية والجرعات اللي بتستخدمها كتير عشان تختارها بسرعة في الروشتة.</p>`}
+  </div>
+
+  <div class="card">
+    <h3>النسخ الاحتياطي</h3>
+    <p class="small muted">البيانات محفوظة على الجهاز ده. نزّل نسخة كل فترة، وارفعها على Google Drive بنفسك لو عايز.</p>
+    <div class="row wrap" style="gap:8px;margin-top:8px">
+      <button class="btn" data-act="exportJSON">تنزيل نسخة (JSON)</button>
+      <button class="btn ghost" data-act="importPick">استيراد نسخة</button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden data-act="importFile">
+    </div>
+    <p class="hint" style="margin-top:8px">آخر نسخة: ${db.settings.lastBackupAt ? fmtDate(db.settings.lastBackupAt.slice(0, 10)) + ' · ' + new Date(db.settings.lastBackupAt).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : 'مفيش'}</p>
+  </div>
+
+  <div class="card">
+    <h3>Google Drive (مزامنة)</h3>
+    <p class="small ${drive.connected ? 'muted' : 'muted'}">${esc(drive.message || '')}</p>
+    <form data-form="drive" style="margin-top:8px">
+      <label class="field"><span>OAuth Client ID</span>
+        <input name="clientId" dir="ltr" value="${esc(db.settings.driveClientId || '')}" placeholder="xxxxx.apps.googleusercontent.com"></label>
+      <div class="row wrap" style="gap:8px">
+        <button class="btn" type="submit">حفظ</button>
+        <button class="btn ghost" type="button" data-act="driveConnect">${drive.connected ? 'إعادة ربط' : 'ربط الحساب'}</button>
+        <button class="btn ghost" type="button" data-act="driveNow" ${drive.connected ? '' : 'disabled'}>مزامنة دلوقتي</button>
+      </div>
+    </form>
+    <p class="hint" style="margin-top:8px">المزامنة الحقيقية مع Drive محتاجة Client ID من مشروع Google Cloud بتاعك. لحد ما تعمله، استخدم النسخ الاحتياطي فوق.</p>
+  </div>
+
+  ${isAdmin ? `<div class="card" style="border-color:var(--danger)">
+    <h3>منطقة خطر</h3>
+    <p class="small muted">مسح كل البيانات من الجهاز ده (المرضى، الحجوزات، الحسابات). مش هينفع ترجعها.</p>
+    <button class="btn danger sm" data-act="resetAll" style="margin-top:8px">مسح كل البيانات</button>
+  </div>` : ''}
+
+  <p class="hint" style="text-align:center;margin-top:18px">${esc(db.clinic.name)} · الإصدار ${APP_VERSION}</p>`;
+}
+
+/* ---------------------------- MODAL ---------------------------- */
+function openModal(title, bodyHTML, opts) {
+  opts = opts || {};
+  $('#modalTitle').textContent = title;
+  $('#modalBody').innerHTML = bodyHTML;
+  $('#modal').hidden = false;
+  document.body.style.overflow = 'hidden';
+  const first = $('#modalBody input:not([type=hidden]), #modalBody select, #modalBody textarea');
+  if (first && opts.focus !== false) setTimeout(() => first.focus(), 60);
+}
+function closeModal() {
+  $('#modal').hidden = true;
+  $('#modalBody').innerHTML = '';
+  document.body.style.overflow = '';
+}
+
+function patientOptions(selected) {
+  const list = db.patients.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+  return `<option value="">— اختر المريض —</option>` + list.map(p =>
+    `<option value="${p.id}" ${selected === p.id ? 'selected' : ''}>${esc(p.name)}${p.phone ? ' — ' + esc(p.phone) : ''}</option>`).join('');
+}
+function serviceOptions(selected) {
+  return activeServices().map(s => `<option value="${s.id}" data-price="${s.price}" ${selected === s.id ? 'selected' : ''}>${esc(s.name)} — ${s.price}</option>`).join('');
+}
+
+/* ---------- booking ---------- */
+function bookingModal(id) {
+  const b = id ? db.bookings.find(x => x.id === id) : null;
+  const date = b ? b.date : state.bookingDate;
+  openModal(b ? 'تعديل الحجز' : 'حجز جديد', `
+  <form data-form="booking" data-id="${b ? b.id : ''}">
+    <label class="field"><span>مريض موجود</span>
+      <select name="patientId">${patientOptions(b ? b.patientId : '')}</select></label>
+    <div class="field-row">
+      <label class="field"><span>أو اسم مريض جديد</span><input name="newName" placeholder="اسم المريض"></label>
+      <label class="field"><span>رقم الواتساب</span><input name="newPhone" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx"></label>
+    </div>
+    <div class="field-row">
+      <label class="field"><span>الخدمة</span>
+        <select name="serviceId" data-act="svcPick">
+          <option value="">— خدمة / سعر مخصص —</option>
+          ${serviceOptions(b ? b.serviceId : '')}
+        </select></label>
+      <label class="field"><span>السعر</span><input name="price" type="number" step="1" min="0" value="${b ? b.price : ''}" placeholder="0"></label>
+    </div>
+    <div class="field-row">
+      <label class="field"><span>التاريخ</span><input name="date" type="date" value="${date}" required></label>
+      <label class="field"><span>الوقت</span><input name="time" type="time" value="${b ? b.time : '16:00'}"></label>
+    </div>
+    <label class="field"><span>ملاحظات</span><input name="notes" value="${b ? esc(b.notes || '') : ''}" placeholder="مثال: حشو ضرس، عنده حساسية…"></label>
+    <div class="modal-foot"><button class="btn" type="submit">${b ? 'حفظ التعديل' : 'حفظ الحجز'}</button>
+      <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+  </form>`);
+}
+
+/* ---------- patient ---------- */
+function patientModal(id) {
+  const p = id ? patientById(id) : null;
+  openModal(p ? 'تعديل بيانات المريض' : 'مريض جديد', `
+  <form data-form="patient" data-id="${p ? p.id : ''}">
+    <label class="field"><span>الاسم</span><input name="name" value="${p ? esc(p.name) : ''}" required></label>
+    <label class="field"><span>رقم الموبايل / واتساب</span><input name="phone" inputmode="tel" dir="ltr" value="${p ? esc(p.phone || '') : ''}" placeholder="01xxxxxxxxx"></label>
+    <label class="field"><span>ملاحظات طبية</span><textarea name="notes" placeholder="حساسية، أمراض مزمنة، ملاحظات">${p ? esc(p.notes || '') : ''}</textarea></label>
+    <div class="modal-foot"><button class="btn" type="submit">حفظ</button>
+      <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+  </form>`);
+}
+
+/* ---------- visit ---------- */
+function visitModal(pid) {
+  const bal = patientBalance(pid);
+  openModal('زيارة / خدمة جديدة', `
+  <form data-form="visit" data-id="${pid}">
+    <div class="field-row">
+      <label class="field"><span>الخدمة</span>
+        <select name="serviceId" data-act="svcPick"><option value="">— خدمة مخصصة —</option>${serviceOptions('')}</select></label>
+      <label class="field"><span>السعر</span><input name="price" type="number" step="1" min="0" required></label>
+    </div>
+    <div class="field-row">
+      <label class="field"><span>التاريخ</span><input name="date" type="date" value="${todayISO()}" required></label>
+      <label class="field"><span>دفع الآن (اختياري)</span><input name="paid" type="number" step="1" min="0" placeholder="0"></label>
+    </div>
+    <label class="field"><span>ملاحظات</span><input name="notes" placeholder="تفاصيل العلاج"></label>
+    <p class="hint">الرصيد الحالي على المريض: ${bal > 0 ? money(bal) : 'مسدد'}</p>
+    <div class="modal-foot"><button class="btn" type="submit">حفظ الزيارة</button>
+      <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+  </form>`);
+}
+
+/* ---------- payment ---------- */
+function paymentModal(pid) {
+  const bal = pid ? Math.max(0, patientBalance(pid)) : 0;
+  openModal('تسجيل دفعة', `
+  <form data-form="payment" data-id="${pid || ''}">
+    <label class="field"><span>المريض</span>
+      <select name="patientId" required>${patientOptions(pid || '')}</select></label>
+    <div class="field-row">
+      <label class="field"><span>المبلغ</span><input name="amount" type="number" step="1" min="1" value="${bal ? bal : ''}" required></label>
+      <label class="field"><span>التاريخ</span><input name="date" type="date" value="${todayISO()}" required></label>
+    </div>
+    <div class="field-row">
+      <label class="field"><span>طريقة الدفع</span>
+        <select name="method"><option>كاش</option><option>إنستاباي</option><option>فودافون كاش</option><option>تحويل بنكي</option></select></label>
+      <label class="field"><span>ملاحظات</span><input name="note" placeholder="اختياري"></label>
+    </div>
+    <div class="modal-foot"><button class="btn" type="submit">حفظ الدفعة</button>
+      <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+  </form>`);
+}
+
+/* ---------- checkout a booking ---------- */
+function checkoutModal(bid) {
+  const b = db.bookings.find(x => x.id === bid);
+  if (!b) return;
+  openModal('خلص الحساب — ' + b.patientName, `
+  <form data-form="checkout" data-id="${b.id}">
+    <div class="field-row">
+      <label class="field"><span>الخدمة</span><input name="serviceName" value="${esc(b.serviceName || '')}"></label>
+      <label class="field"><span>السعر</span><input name="price" type="number" step="1" min="0" value="${b.price || ''}" required></label>
+    </div>
+    <div class="field-row">
+      <label class="field"><span>دفع الآن</span><input name="paid" type="number" step="1" min="0" value="${b.price || ''}"></label>
+      <label class="field"><span>طريقة الدفع</span>
+        <select name="method"><option>كاش</option><option>إنستاباي</option><option>فودافون كاش</option><option>تحويل بنكي</option></select></label>
+    </div>
+    <p class="hint">لو دفع أقل من السعر، الباقي هيتسجل مديونية على المريض.</p>
+    <div class="modal-foot"><button class="btn" type="submit">تم — سجّل الزيارة</button>
+      <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+  </form>`);
+}
+
+/* ---------- expense ---------- */
+function expenseModal() {
+  openModal('مصروف جديد', `
+  <form data-form="expense">
+    <div class="field-row">
+      <label class="field"><span>النوع</span>
+        <select name="category">${EXPENSE_CATS.map(c => `<option>${c}</option>`).join('')}</select></label>
+      <label class="field"><span>المبلغ</span><input name="amount" type="number" step="1" min="1" required></label>
+    </div>
+    <div class="field-row">
+      <label class="field"><span>التاريخ</span><input name="date" type="date" value="${todayISO()}" required></label>
+      <label class="field"><span>ملاحظات</span><input name="note" placeholder="اختياري"></label>
+    </div>
+    <div class="modal-foot"><button class="btn" type="submit">حفظ</button>
+      <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+  </form>`);
+}
+
+/* ---------- follow-up ---------- */
+function followupModal(pid) {
+  openModal('متابعة جديدة — ' + patientName(pid), `
+  <form data-form="followup" data-id="${pid}">
+    <label class="field"><span>تاريخ المتابعة</span><input name="date" type="date" value="${addDays(todayISO(), 7)}" required></label>
+    <label class="field"><span>ملاحظات</span><input name="note" placeholder="مثال: مراجعة حشو / فك خيوط"></label>
+    <div class="modal-foot"><button class="btn" type="submit">حفظ</button>
+      <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+  </form>`);
+}
+
+/* ---------- users ---------- */
+function userModal() {
+  openModal('إضافة مساعد', `
+  <form data-form="user">
+    <label class="field"><span>الاسم</span><input name="name" required></label>
+    <label class="field"><span>بريد جوجل</span><input name="email" type="email" dir="ltr" required></label>
+    <label class="field"><span>كلمة سر مبدئية</span><input name="pass" type="password" minlength="4" required></label>
+    <b class="small">الصلاحيات</b>
+    ${ALL_PERMS.map(p => `<label class="check"><input type="checkbox" name="perm_${p.key}" ${ASSISTANT_PERMS[p.key] ? 'checked' : ''}><span>${p.label}</span></label>`).join('')}
+    <div class="modal-foot"><button class="btn" type="submit">إضافة المساعد</button>
+      <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+  </form>`);
+}
+function permsModal(uidv) {
+  const u = db.users.find(x => x.id === uidv);
+  if (!u) return;
+  openModal('صلاحيات ' + u.name, `
+  <form data-form="perms" data-id="${u.id}">
+    ${ALL_PERMS.map(p => `<label class="check"><input type="checkbox" name="perm_${p.key}" ${u.perms && u.perms[p.key] ? 'checked' : ''}><span>${p.label}</span></label>`).join('')}
+    <div class="modal-foot"><button class="btn" type="submit">حفظ الصلاحيات</button>
+      <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+  </form>`);
+}
+function serviceModal(id) {
+  const s = id ? serviceById(id) : null;
+  openModal(s ? 'تعديل خدمة' : 'خدمة جديدة', `
+  <form data-form="service" data-id="${s ? s.id : ''}">
+    <label class="field"><span>اسم الخدمة</span><input name="name" value="${s ? esc(s.name) : ''}" required></label>
+    <label class="field"><span>السعر (ج.م)</span><input name="price" type="number" step="1" min="0" value="${s ? s.price : ''}" required></label>
+    <div class="modal-foot"><button class="btn" type="submit">حفظ</button>
+      <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+  </form>`);
+}
+function drugModal() {
+  openModal('دواء جديد', `
+  <form data-form="drug">
+    <label class="field"><span>اسم الدواء</span><input name="name" required placeholder="مثال: Augmentin 1g"></label>
+    <label class="field"><span>الجرعة المعتادة</span><input name="dose" placeholder="مثال: قرص كل 12 ساعة لمدة 5 أيام"></label>
+    <div class="modal-foot"><button class="btn" type="submit">حفظ</button>
+      <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+  </form>`);
+}
+
+/* ---------- notifications panel ---------- */
+function bellModal() {
+  const over = overdueList();
+  const today = todayISO();
+  const fus = db.followups.filter(f => !f.done && f.date <= addDays(today, 3)).sort((a, b) => a.date.localeCompare(b.date));
+  const perm = (typeof Notification !== 'undefined') ? Notification.permission : 'unsupported';
+  openModal('التنبيهات', `
+    <h3 style="margin-top:0">${icon('alert', 18)} مديونيات متأخرة (${over.length})</h3>
+    ${over.length ? over.map(o => `<div class="list-item">
+      <div class="who" style="flex:1"><b>${esc(o.patient.name)}</b><small>${money(o.balance)} · متأخر ${o.days} يوم</small></div>
+      <button class="btn sm" data-act="addPayment" data-id="${o.patient.id}">سداد</button></div>`).join('')
+    : `<p class="muted small">مفيش متأخرات.</p>`}
+    <div class="divider"></div>
+    <h3>متابعات قريبة (${fus.length})</h3>
+    ${fus.length ? fus.map(f => `<div class="list-item">
+      <div class="who" style="flex:1"><b>${esc(patientName(f.patientId))}</b><small>${fmtDate(f.date)} · ${esc(f.note || '')}</small></div>
+      <button class="btn ghost sm" data-act="openPatient" data-id="${f.patientId}">فتح</button></div>`).join('')
+    : `<p class="muted small">مفيش متابعات.</p>`}
+    <div class="divider"></div>
+    <div class="row wrap">
+      <button class="btn ghost sm" data-act="askNotif" ${perm === 'granted' ? 'disabled' : ''}>
+        ${perm === 'granted' ? '✅ تنبيهات المتصفح مفعّلة' : perm === 'denied' ? 'التنبيهات مرفوضة من إعدادات المتصفح' : '🔔 فعّل تنبيهات المتصفح'}</button>
+      <span class="hint">التنبيه بيظهر أول ما تفتح التطبيق لو فيه مديونية عدّت ${num(db.settings.overdueDays) || 7} يوم.</span>
+    </div>`);
+}
+
+function checkNotifications() {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  const over = overdueList();
+  if (!over.length) return;
+  const key = 'clinic_notif_' + todayISO();
+  if (localStorage.getItem(key)) return;
+  localStorage.setItem(key, '1');
+  try {
+    new Notification('مديونيات متأخرة — ' + db.clinic.name, {
+      body: over.length + ' مريض عليهم مديونية عدّت ' + (num(db.settings.overdueDays) || 7) + ' يوم. الإجمالي ' + Math.round(over.reduce((t, o) => t + o.balance, 0)) + ' ج.م',
+      icon: 'icon-192.png'
+    });
+  } catch (e) { /* ignore */ }
+}
+function updateBell() {
+  const dot = $('#bellDot');
+  if (dot) dot.hidden = overdueList().length === 0;
+}
+
+/* ---------------------------- GLOBAL SEARCH ---------------------------- */
+function runSearch(q) {
+  q = q.trim().toLowerCase();
+  if (!q) return [];
+  const out = [];
+  const hit = (s) => String(s || '').toLowerCase().includes(q);
+
+  db.patients.forEach(p => {
+    if (hit(p.name) || hit(p.phone)) {
+      const bal = patientBalance(p.id);
+      out.push({ tag: 'مريض', label: p.name, sub: (p.phone || '') + (bal > 0 ? ' · عليه ' + Math.round(bal) + ' ج.م' : ''), route: 'patient', id: p.id });
+    }
+  });
+  db.bookings.forEach(b => {
+    if (hit(b.patientName) || hit(b.serviceName) || hit(b.notes) || hit(b.phone)) {
+      out.push({ tag: 'حجز', label: b.patientName, sub: fmtDateShort(b.date) + ' · ' + fmtTime(b.time) + ' · ' + (STATUS[b.status] || {}).label, route: 'bookings', id: b.id, date: b.date });
+    }
+  });
+  db.drugs.forEach(d => { if (hit(d.name)) out.push({ tag: 'دواء', label: d.name, sub: d.dose || '', route: 'prescriptions' }); });
+  db.services.forEach(s => { if (hit(s.name)) out.push({ tag: 'خدمة', label: s.name, sub: s.price + ' ج.م', route: 'settings' }); });
+  db.prescriptions.forEach(r => {
+    if (hit(r.patientName) || r.items.some(i => hit(i.name))) {
+      out.push({ tag: 'روشتة', label: r.patientName, sub: fmtDateShort(r.date) + ' · ' + r.items.map(i => i.name).join(', '), route: 'prescription', id: r.id });
+    }
+  });
+  return out.slice(0, 24);
+}
+
+function bindSearch() {
+  const input = $('#globalSearch'), box = $('#searchResults');
+  if (!input) return;
+  let t = null;
+  input.addEventListener('input', () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      const res = runSearch(input.value);
+      if (!input.value.trim()) { box.hidden = true; box.innerHTML = ''; return; }
+      box.hidden = false;
+      box.innerHTML = res.length ? res.map((r, i) => `
+        <div class="sr-item" role="button" tabindex="0" data-sr="${i}">
+          <span class="sr-tag">${r.tag}</span>
+          <span style="flex:1;min-width:0"><b>${esc(r.label)}</b><br><small>${esc(r.sub)}</small></span>
+        </div>`).join('') : `<div class="sr-empty">مفيش نتائج لـ "${esc(input.value)}"</div>`;
+      box.querySelectorAll('[data-sr]').forEach(el => {
+        el.onclick = () => {
+          const r = res[Number(el.dataset.sr)];
+          box.hidden = true; input.value = '';
+          if (r.route === 'patient') nav('patient', r.id);
+          else if (r.route === 'bookings') { state.bookingDate = r.date || todayISO(); nav('bookings'); }
+          else if (r.route === 'prescription') nav('prescription', r.id);
+          else nav(r.route);
+        };
+      });
+    }, 130);
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.search-wrap')) box.hidden = true;
+  });
+}
+
+/* ---------------------------- ACTIONS ---------------------------- */
+const ACTIONS = {
+  nav: (el) => nav(el.dataset.route, el.dataset.id),
+  drawer: () => openDrawer(),
+  closeDrawer: () => closeDrawer(),
+  closeModal: () => closeModal(),
+  theme: () => { db.settings.theme = db.settings.theme === 'dark' ? 'light' : 'dark'; applyTheme(); saveDB(); render(); },
+  setTheme: (el) => { db.settings.theme = el.dataset.t; applyTheme(); saveDB(); render(); },
+  menu: () => { const u = currentUser(); openModal('حسابي', `
+    <div class="list-item"><span class="avatar-lg">${esc(initials(u.name))}</span>
+      <div class="who" style="flex:1"><b>${esc(u.name)}</b><small dir="ltr">${esc(u.email)}</small></div>
+      <span class="pill info">${u.role === 'admin' ? 'مدير' : 'مساعد'}</span></div>
+    <div class="divider"></div>
+    <div class="row wrap" style="gap:8px">
+      <button class="btn ghost" data-act="theme">🌓 تبديل الوضع</button>
+      ${can('settings') ? `<button class="btn ghost" data-act="nav" data-route="settings">⚙️ الإعدادات</button>` : ''}
+      <button class="btn danger" data-act="logout">خروج</button>
+    </div>`); },
+  logout: () => { closeModal(); logout(); },
+  bell: () => bellModal(),
+  askNotif: async () => {
+    if (typeof Notification === 'undefined') return toast('المتصفح ده مش بيدعم التنبيهات');
+    const p = await Notification.requestPermission();
+    toast(p === 'granted' ? 'التنبيهات اتفعّلت' : 'التنبيهات مرفوضة');
+    bellModal();
+  },
+
+  newBooking: () => bookingModal(null),
+  editBooking: (el) => bookingModal(el.dataset.id),
+  delBooking: (el) => { if (!confirm('تحذف الحجز ده؟')) return; db.bookings = db.bookings.filter(b => b.id !== el.dataset.id); saveDB(); render(); toast('الحجز اتحذف'); },
+  checkin: (el) => { const b = db.bookings.find(x => x.id === el.dataset.id); if (!b) return; b.status = 'arrived'; b.arrivedAt = new Date().toISOString(); saveDB(); render(); toast('تم تسجيل حضور ' + b.patientName); },
+  inchair: (el) => { const b = db.bookings.find(x => x.id === el.dataset.id); if (!b) return; b.status = 'inchair'; saveDB(); render(); toast(b.patientName + ' دخل للكرسي'); },
+  checkoutBooking: (el) => checkoutModal(el.dataset.id),
+  bookDay: (el) => { state.bookingDate = addDays(state.bookingDate, Number(el.dataset.delta)); render(); },
+  bookToday: () => { state.bookingDate = todayISO(); render(); },
+
+  newPatient: () => patientModal(null),
+  editPatient: (el) => patientModal(el.dataset.id),
+  openPatient: (el) => { closeModal(); nav('patient', el.dataset.id); },
+  patientTab: (el) => { state.patientTab = el.dataset.tab; render(); },
+
+  addVisit: (el) => visitModal(el.dataset.id),
+  delVisit: (el) => { if (!confirm('تحذف الزيارة دي؟')) return; db.visits = db.visits.filter(v => v.id !== el.dataset.id); saveDB(); render(); },
+  addPayment: (el) => paymentModal(el.dataset.id),
+  newPaymentQuick: () => paymentModal(null),
+  delPayment: (el) => { if (!confirm('تحذف الدفعة دي؟')) return; db.payments = db.payments.filter(p => p.id !== el.dataset.id); saveDB(); render(); },
+  addFollowup: (el) => followupModal(el.dataset.id),
+  doneFollowup: (el) => { const f = db.followups.find(x => x.id === el.dataset.id); if (f) { f.done = true; saveDB(); render(); toast('المتابعة اتسجلت'); } },
+
+  newExpense: () => expenseModal(),
+  delExpense: (el) => { if (!confirm('تحذف المصروف ده؟')) return; db.expenses = db.expenses.filter(e => e.id !== el.dataset.id); saveDB(); render(); },
+
+  newPrescription: () => { state.patientId = ''; nav('prescription', 'new'); },
+  newPrescriptionFor: (el) => { state.patientId = el.dataset.id; nav('prescription', 'new'); },
+  openPrescription: (el) => nav('prescription', el.dataset.id),
+  delPrescription: (el) => { if (!confirm('تحذف الروشتة دي؟')) return; db.prescriptions = db.prescriptions.filter(r => r.id !== el.dataset.id); saveDB(); render(); },
+  printRx: (el) => printRx(el.dataset.id),
+  waRx: (el) => {
+    const rx = db.prescriptions.find(r => r.id === el.dataset.id); if (!rx) return;
+    const p = patientById(rx.patientId);
+    if (!p || !p.phone) return toast('مفيش رقم واتساب للمريض');
+    window.open(waLink(p.phone, rxText(rx)), '_blank');
+  },
+  rxAddItem: () => { $('#rxItems').insertAdjacentHTML('beforeend', rxItemRow({ name: '', dose: '' })); },
+  rxDelItem: (el) => { const row = el.closest('.rx-item'); if (row && $('#rxItems').children.length > 1) row.remove(); },
+
+  reportPeriod: (el) => { state.reportPeriod = el.dataset.p; render(); },
+
+  addUser: () => userModal(),
+  editPerms: (el) => permsModal(el.dataset.id),
+  toggleUser: (el) => { const u = db.users.find(x => x.id === el.dataset.id); if (!u) return; u.active = u.active === false; saveDB(); render(); toast(u.active ? 'الحساب اتفعّل' : 'الحساب اتوقف'); },
+  addService: () => serviceModal(null),
+  editService: (el) => serviceModal(el.dataset.id),
+  delService: (el) => { if (!confirm('تحذف الخدمة دي من القائمة؟')) return; db.services = db.services.filter(s => s.id !== el.dataset.id); saveDB(); render(); },
+  addDrug: () => drugModal(),
+  delDrug: (el) => { db.drugs = db.drugs.filter(d => d.id !== el.dataset.id); saveDB(); render(); },
+
+  exportJSON: () => {
+    const data = JSON.stringify(db, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'clinic-backup-' + todayISO() + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    db.settings.lastBackupAt = new Date().toISOString();
+    saveDB(); render(); toast('النسخة اتنزلت');
+  },
+  importPick: () => $('#importFile').click(),
+  driveConnect: async () => { if (window.DriveSync) await window.DriveSync.connect(); render(); },
+  driveNow: async () => { if (window.DriveSync) { await window.DriveSync.syncNow(); render(); } },
+  resetAll: () => {
+    if (!confirm('ده هيمسح كل بيانات العيادة من الجهاز. متأكد؟')) return;
+    if (!confirm('آخر تأكيد: مسح نهائي؟')) return;
+    localStorage.removeItem(DB_KEY);
+    localStorage.removeItem(SESSION_KEY);
+    location.reload();
+  }
+};
+
+/* ---------------------------- FORMS ---------------------------- */
+function formData(form) {
+  const f = new FormData(form), o = {};
+  f.forEach((v, k) => { o[k] = typeof v === 'string' ? v.trim() : v; });
+  return o;
+}
+
+const FORMS = {
+  setup: async (form) => { await handleSetup(form); },
+  login: async (form) => { await handleLogin(form); },
+
+  booking: (form) => {
+    const d = formData(form), id = form.dataset.id;
+    let patientId = d.patientId;
+    if (!patientId) {
+      if (!d.newName) return toast('اختار مريض أو اكتب اسم مريض جديد');
+      const p = { id: uid('pat'), name: d.newName, phone: d.newPhone || '', notes: '', createdAt: new Date().toISOString() };
+      db.patients.push(p); patientId = p.id;
+    }
+    const svc = d.serviceId ? serviceById(d.serviceId) : null;
+    const rec = {
+      patientId,
+      patientName: patientById(patientId) ? patientById(patientId).name : d.newName,
+      phone: (patientById(patientId) && patientById(patientId).phone) || d.newPhone || '',
+      serviceId: d.serviceId || '', serviceName: svc ? svc.name : '',
+      price: num(d.price), date: d.date, time: d.time || '16:00', notes: d.notes || ''
+    };
+    if (id) {
+      Object.assign(db.bookings.find(b => b.id === id), rec);
+    } else {
+      db.bookings.push(Object.assign({ id: uid('bk'), status: 'booked', createdAt: new Date().toISOString() }, rec));
+    }
+    saveDB(); closeModal(); render(); toast(id ? 'الحجز اتعدل' : 'الحجز اتسجل');
+  },
+
+  patient: (form) => {
+    const d = formData(form), id = form.dataset.id;
+    if (id) { Object.assign(patientById(id), { name: d.name, phone: d.phone || '', notes: d.notes || '' }); }
+    else { db.patients.push({ id: uid('pat'), name: d.name, phone: d.phone || '', notes: d.notes || '', createdAt: new Date().toISOString() }); }
+    saveDB(); closeModal(); render(); toast('بيانات المريض اتحفظت');
+  },
+
+  visit: (form) => {
+    const d = formData(form), pid = form.dataset.id;
+    const svc = d.serviceId ? serviceById(d.serviceId) : null;
+    db.visits.push({ id: uid('v'), patientId: pid, date: d.date, serviceId: d.serviceId || '', serviceName: svc ? svc.name : 'خدمة مخصصة', price: num(d.price), notes: d.notes || '', createdAt: new Date().toISOString() });
+    const paid = num(d.paid);
+    if (paid > 0) db.payments.push({ id: uid('pay'), patientId: pid, amount: paid, date: d.date, method: 'كاش', note: 'مع الزيارة', createdAt: new Date().toISOString() });
+    saveDB(); closeModal(); render(); toast('الزيارة اتسجلت');
+  },
+
+  payment: (form) => {
+    const d = formData(form);
+    if (!d.patientId) return toast('اختار المريض');
+    db.payments.push({ id: uid('pay'), patientId: d.patientId, amount: num(d.amount), date: d.date, method: d.method || 'كاش', note: d.note || '', createdAt: new Date().toISOString() });
+    saveDB(); closeModal(); render(); toast('الدفعة اتسجلت');
+  },
+
+  checkout: (form) => {
+    const d = formData(form), b = db.bookings.find(x => x.id === form.dataset.id);
+    if (!b) return;
+    db.visits.push({ id: uid('v'), patientId: b.patientId, date: b.date, serviceId: b.serviceId || '', serviceName: d.serviceName || b.serviceName, price: num(d.price), notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
+    const paid = num(d.paid);
+    if (paid > 0) db.payments.push({ id: uid('pay'), patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', createdAt: new Date().toISOString() });
+    b.status = 'done'; b.doneAt = new Date().toISOString();
+    saveDB(); closeModal(); render(); toast('الزيارة اتسجلت' + (num(d.price) - paid > 0 ? ' والباقي مديونية' : ''));
+  },
+
+  expense: (form) => {
+    const d = formData(form);
+    db.expenses.push({ id: uid('exp'), date: d.date, category: d.category, amount: num(d.amount), note: d.note || '', createdAt: new Date().toISOString() });
+    saveDB(); closeModal(); render(); toast('المصروف اتسجل');
+  },
+
+  followup: (form) => {
+    const d = formData(form), pid = form.dataset.id;
+    db.followups.push({ id: uid('fu'), patientId: pid, date: d.date, note: d.note || '', done: false });
+    saveDB(); closeModal(); render(); toast('المتابعة اتسجلت');
+  },
+
+  rx: (form) => {
+    const d = formData(form);
+    if (!d.patientId) return toast('اختار المريض');
+    const items = $$('#rxItems .rx-item').map(row => ({
+      name: row.querySelector('[name=drug]').value.trim(),
+      dose: row.querySelector('[name=dose]').value.trim()
+    })).filter(i => i.name);
+    if (!items.length) return toast('ضيف دواء واحد على الأقل');
+    const p = patientById(d.patientId);
+    const rec = { patientId: d.patientId, patientName: p ? p.name : '', date: d.date, items, notes: d.notes || '' };
+    const id = form.dataset.id;
+    if (id) { Object.assign(db.prescriptions.find(r => r.id === id), rec); }
+    else { const nr = Object.assign({ id: uid('rx'), createdAt: new Date().toISOString() }, rec); db.prescriptions.push(nr); }
+    saveDB();
+    toast('الروشتة اتحفظت');
+    nav('prescriptions');
+  },
+
+  user: async (form) => {
+    const d = formData(form);
+    if (db.users.some(u => (u.email || '').toLowerCase() === d.email.toLowerCase())) return toast('الإيميل ده موجود بالفعل');
+    const salt = uid('s');
+    const perms = {};
+    ALL_PERMS.forEach(p => perms[p.key] = !!d['perm_' + p.key]);
+    db.users.push({ id: uid('u'), name: d.name, email: d.email.toLowerCase(), role: 'assistant', perms, salt, hash: await hashPass(d.pass, salt), active: true, createdAt: new Date().toISOString() });
+    saveDB(); closeModal(); render(); toast('المساعد اتضاف');
+  },
+
+  perms: (form) => {
+    const d = formData(form), u = db.users.find(x => x.id === form.dataset.id);
+    if (!u) return;
+    u.perms = {};
+    ALL_PERMS.forEach(p => u.perms[p.key] = !!d['perm_' + p.key]);
+    saveDB(); closeModal(); render(); toast('الصلاحيات اتحفظت');
+  },
+
+  service: (form) => {
+    const d = formData(form), id = form.dataset.id;
+    if (id) Object.assign(serviceById(id), { name: d.name, price: num(d.price) });
+    else db.services.push({ id: uid('svc'), name: d.name, price: num(d.price), active: true });
+    saveDB(); closeModal(); render(); toast('الخدمة اتحفظت');
+  },
+
+  drug: (form) => {
+    const d = formData(form);
+    db.drugs.push({ id: uid('dr'), name: d.name, dose: d.dose || '' });
+    saveDB(); closeModal(); render(); toast('الدواء اتضاف');
+  },
+
+  clinic: (form) => {
+    const d = formData(form);
+    Object.assign(db.clinic, { name: d.name, phone: d.phone, address: d.address, hours: d.hours });
+    saveDB(); render(); toast('بيانات العيادة اتحفظت');
+  },
+
+  password: async (form) => {
+    const d = formData(form), u = currentUser();
+    const old = await hashPass(d.old, u.salt);
+    if (old !== u.hash) return toast('كلمة السر الحالية غلط');
+    if (d.new1 !== d.new2) return toast('الجديدة مش زي التأكيد');
+    if (d.new1.length < 4) return toast('كلمة السر قصيرة');
+    u.salt = uid('s'); u.hash = await hashPass(d.new1, u.salt);
+    saveDB(true); form.reset(); toast('كلمة السر اتغيرت');
+  },
+
+  drive: (form) => {
+    const d = formData(form);
+    db.settings.driveClientId = d.clientId;
+    saveDB(); render(); toast('اتحفظ');
+  }
+};
+
+/* ---------------------------- EVENTS ---------------------------- */
+function bindEvents() {
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    const act = el.dataset.act;
+    if (!ACTIONS[act]) return;
+    if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') return;
+    if (el.tagName === 'A') return;
+    e.preventDefault();
+    ACTIONS[act](el, e);
+  });
+
+  document.addEventListener('submit', async (e) => {
+    const form = e.target.closest('form[data-form]');
+    if (!form) return;
+    e.preventDefault();
+    const fn = FORMS[form.dataset.form];
+    if (!fn) return;
+    try { await fn(form); } catch (err) { console.error(err); toast('حصل خطأ: ' + err.message); }
+  });
+
+  document.addEventListener('change', async (e) => {
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    const act = el.dataset.act;
+    if (act === 'bookDate') { state.bookingDate = el.value || todayISO(); render(); }
+    if (act === 'expenseMonth') { state.expenseMonth = el.value || todayISO().slice(0, 7); render(); }
+    if (act === 'reportFrom') { state.reportFrom = el.value; render(); }
+    if (act === 'reportTo') { state.reportTo = el.value; render(); }
+    if (act === 'importFile') {
+      const file = el.files && el.files[0];
+      if (!file) return;
+      const text = await file.text();
+      try {
+        const incoming = JSON.parse(text);
+        if (!incoming || !Array.isArray(incoming.patients)) throw new Error('الملف مش نسخة صحيحة');
+        if (!confirm('استيراد النسخة دي؟ هتستبدل البيانات الحالية على الجهاز.')) return;
+        const base = defaultDB();
+        db = Object.assign(base, incoming, {
+          clinic: Object.assign(base.clinic, incoming.clinic || {}),
+          settings: Object.assign(base.settings, incoming.settings || {})
+        });
+        saveDB(true); applyTheme(); render(); toast('النسخة اتستوردت');
+      } catch (err) { toast('الملف مش مقروء: ' + err.message); }
+    }
+  });
+
+  document.addEventListener('change', (e) => {
+    if (e.target.matches('[data-act="svcPick"]')) {
+      const opt = e.target.selectedOptions[0];
+      const form = e.target.closest('form');
+      const priceInput = form && form.querySelector('[name=price]');
+      if (opt && priceInput && opt.dataset.price) priceInput.value = opt.dataset.price;
+    }
+  });
+
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'patientSearch') {
+      state.patientQuery = e.target.value;
+      render();
+      const el = $('#patientSearch');
+      if (el) { el.focus(); const v = el.value; el.value = ''; el.value = v; }
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { closeModal(); closeDrawer(); const b = $('#searchResults'); if (b) b.hidden = true; }
+  });
+}
+
+/* ---------------------------- INIT ---------------------------- */
+function init() {
+  db = loadDB();
+  if (!db) { db = defaultDB(); saveDB(true); }
+  applyTheme();
+  me = sessionGet();
+  bindEvents();
+  bindSearch();
+  if (me && currentUser()) startApp(); else showLock();
+  window.ClinicApp = {
+    getDB: () => db,
+    save: () => saveDB(true),
+    render: () => render(),
+    replaceDB: (incoming) => {
+      const base = defaultDB();
+      db = Object.assign(base, incoming, {
+        clinic: Object.assign(base.clinic, incoming.clinic || {}),
+        settings: Object.assign(base.settings, incoming.settings || {})
+      });
+      saveDB(true); applyTheme(); render();
+      if (window.toast) toast('اتحدثت من Drive');
+    }
+  };
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  window.addEventListener('beforeunload', () => { if (db) { try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch (e) {} } });
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
