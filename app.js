@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217T';
+const APP_VERSION = '1.0.0 · 20261217U';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -38,6 +38,20 @@ function fmtDateShort(iso) {
   return isNaN(d) ? '—' : d.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' });
 }
 function fmtTime(t) { return t ? String(t).slice(0, 5) : '—'; }
+// تاريخ بالشكل يوم/شهر/سنة زي ما بيقراه
+function dmy(iso) {
+  const p = String(iso || '').slice(0, 10).split('-');
+  return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : '';
+}
+function parseDMY(txt) {
+  const m = String(txt || '').trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+  if (!m) return null;
+  const d = Number(m[1]), mo = Number(m[2]), y = Number(m[3]);
+  if (d < 1 || d > 31 || mo < 1 || mo > 12 || y < 2000 || y > 2100) return null;
+  const dt = new Date(y, mo - 1, d);
+  if (dt.getDate() !== d || dt.getMonth() !== mo - 1) return null;
+  return todayISO(dt);
+}
 function money(n) {
   const v = Math.round(num(n) * 100) / 100;
   return '<span class="money" dir="ltr">' + v.toLocaleString('en-US') + '</span> <small class="muted">ج.م</small>';
@@ -1426,7 +1440,7 @@ function viewReports() {
       <span class="pill right">${money(servicesTotal)}</span></div>
     <p class="hint" style="margin:5px 0 0">كل مريض دخل في الفترة، الأعلى قيمة الأول. الأرقام بالجنيه، واضغط على أي سطر تفتح ملفه.</p>
     ${patientRows.length ? `<div class="table-wrap" style="margin-top:10px"><table class="dtab"><thead><tr>
-        <th>المريض</th><th>زيارات</th><th>الخدمات</th><th>دفع</th><th>الباقي</th></tr></thead><tbody>
+        <th>المريض</th><th>زيارات</th><th>قيمة الخدمات</th><th>دفع</th><th>الباقي</th></tr></thead><tbody>
       ${patientRows.map(r => `<tr data-act="openPatient" data-id="${r.pid}" style="cursor:pointer">
         <td>${esc(r.name)}</td><td>${r.visits}</td><td>${plainMoney(r.services)}</td>
         <td>${plainMoney(r.paid)}</td><td class="${r.services - r.paid > 0 ? 'neg' : ''}">${plainMoney(r.services - r.paid)}</td></tr>`).join('')}
@@ -1464,7 +1478,7 @@ function viewReports() {
         ? `مريض دخلوا العيادة في ${esc(monthName)}`
         : state.reportPeriod === 'week'
           ? 'مريض دخلوا العيادة في آخر 7 أيام'
-          : 'مريض دخلوا العيادة في الفترة المختارة'}</div>
+          : 'مرضى دخلوا العيادة في الفترة المختارة'}</div>
       <div class="hint">${state.reportPeriod === 'month'
         ? `${monthVisits.length} زيارة من ${fmtDateShort(monthStart)} لحد النهاردة · العدد لمرضى مختلفين`
         : `${visits.length} زيارة · عدد المرضى المختلفين`}</div>
@@ -1480,9 +1494,10 @@ function viewReports() {
     </div>
   </div>
   ${state.reportPeriod === 'custom' ? `<div class="card" style="margin-bottom:14px"><div class="row wrap" style="gap:8px">
-    <label class="field" style="margin:0"><span>من</span><input type="date" value="${state.reportFrom}" data-act="reportFrom"></label>
-    <label class="field" style="margin:0"><span>لـ</span><input type="date" value="${state.reportTo}" data-act="reportTo"></label>
-  </div></div>` : ''}
+    <label class="field" style="margin:0"><span>من</span><input type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="16/12/2026" value="${dmy(state.reportFrom)}" data-act="reportFromTxt"></label>
+    <label class="field" style="margin:0"><span>لـ</span><input type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="16/12/2026" value="${dmy(state.reportTo)}" data-act="reportToTxt"></label>
+  </div>
+  <p class="hint" style="margin:8px 0 0">التاريخ بالشكل: يوم/شهر/سنة</p></div>` : ''}
   <p class="muted small" style="margin-bottom:12px">${esc(label)} · ${fmtDate(from)} → ${fmtDate(to)}</p>
 
   ${counterCard}
@@ -1512,7 +1527,7 @@ function viewReports() {
 
   <h3 style="margin:22px 0 0">ملخص الفترة</h3>
   <div class="grid stats4" style="margin-top:10px">
-    <div class="stat"><div class="lbl">حالات</div><div class="val">${visits.length}</div><div class="hint">${Object.keys(patientsIn).length} مريض</div></div>
+    <div class="stat"><div class="lbl">حالات</div><div class="val">${visits.length}</div><div class="hint">${Object.keys(patientsIn).length} مرضى</div></div>
     <div class="stat"><div class="lbl">قيمة الخدمات</div><div class="val">${money(servicesTotal)}</div><div class="hint">إجمالي الأسعار</div></div>
     <div class="stat ok"><div class="lbl">المحصّل</div><div class="val">${money(collected)}</div><div class="hint">${payments.length} دفعة</div></div>
     <div class="stat"><div class="lbl">المصروفات</div><div class="val">${money(expTotal)}</div><div class="hint">${expenses.length} مصروف</div></div>
@@ -3038,6 +3053,20 @@ function bindEvents() {
     if (act === 'expenseMonth') { state.expenseMonth = el.value || todayISO().slice(0, 7); render(); }
     if (act === 'reportFrom') { state.reportFrom = el.value; render(); }
     if (act === 'reportTo') { state.reportTo = el.value; render(); }
+    if (act === 'reportFromTxt') {
+      const iso = parseDMY(el.value);
+      if (!iso) { toast('التاريخ بالشكل ده: يوم/شهر/سنة مثال 16/12/2026'); el.value = dmy(state.reportFrom); return; }
+      state.reportFrom = iso;
+      if (state.reportTo < iso) state.reportTo = iso;
+      render();
+    }
+    if (act === 'reportToTxt') {
+      const iso = parseDMY(el.value);
+      if (!iso) { toast('التاريخ بالشكل ده: يوم/شهر/سنة مثال 16/12/2026'); el.value = dmy(state.reportTo); return; }
+      state.reportTo = iso;
+      if (iso < state.reportFrom) state.reportFrom = iso;
+      render();
+    }
     if (act === 'importFile') {
       const file = el.files && el.files[0];
       if (!file) return;
