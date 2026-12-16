@@ -146,11 +146,20 @@ th,td{padding:10px 8px; text-align:start; border-bottom:1px solid var(--line); v
 th{color:var(--muted); font-size:.78rem; font-weight:600; white-space:nowrap}
 tbody tr:hover{background:var(--surface-2)}
 td.actions{white-space:nowrap; text-align:end}
-.list-item{display:flex; align-items:center; gap:12px; padding:12px; border:1px solid var(--line); border-radius:14px; background:var(--surface)}
+.list-item{display:flex; align-items:center; gap:12px; padding:12px; border:1px solid var(--line); border-radius:14px; background:var(--surface); flex-wrap:wrap}
 .list-item + .list-item{margin-top:8px}
-.list-item .who{min-width:0}
-.list-item .who b{display:block; font-size:.95rem}
-.list-item .who small{color:var(--muted)}
+.list-item .who{flex:1 1 150px; min-width:0}
+.list-item .who b{display:block; font-size:.95rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.list-item .who small{color:var(--muted); display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.list-item .avatar-lg{flex:0 0 auto}
+.list-item .btn{flex:0 0 auto}
+@media(max-width:560px){
+  /* الاسم الطويل ميزقّش الأزرار: النص في سطر لوحده والأزرار تنزل تحته */
+  .list-item .who{flex:1 1 100%; order:1}
+  .list-item .avatar-lg{order:0}
+  .list-item .btn{order:2}
+  .list-item .who b{white-space:nowrap}
+}
 .avatar-lg{width:40px; height:40px; border-radius:12px; background:var(--primary-weak); color:var(--primary-2); display:inline-flex; align-items:center; justify-content:center; font-weight:800; flex:0 0 auto}
 
 /* forms */
@@ -274,4 +283,26 @@ td.actions{white-space:nowrap; text-align:end}
   .topbar { gap: 4px; padding: 0 8px; }
   #avatar { display: none; }
   .icon-btn { padding: 5px; }
+}
+
+/* كروت الإحصائيات: صف أفقي على الموبايل بدل التكديس */
+.grid.stats3{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.grid.stats4{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.grid.stats3 .stat,.grid.stats4 .stat{padding:10px 9px;min-width:0}
+.grid.stats3 .stat .lbl,.grid.stats4 .stat .lbl{font-size:.66rem;line-height:1.25;margin-bottom:3px}
+.grid.stats3 .stat .val,.grid.stats4 .stat .val{font-size:1.02rem;letter-spacing:-.2px;gap:2px;line-height:1.2}
+.grid.stats3 .stat .val small,.grid.stats4 .stat .val small{font-size:.62rem;margin-inline-start:2px}
+.grid.stats3 .stat .hint,.grid.stats4 .stat .hint{font-size:.62rem;line-height:1.25;margin-top:2px}
+@media(max-width:359px){
+  .grid.stats3{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid.stats3 .stat .val,.grid.stats4 .stat .val{font-size:.95rem}
+}
+@media(min-width:720px){
+  .grid.stats3{grid-template-columns:repeat(3,minmax(190px,1fr));gap:14px}
+  .grid.stats4{grid-template-columns:repeat(4,minmax(142px,1fr));gap:14px}
+  .grid.stats3 .stat,.grid.stats4 .stat{padding:14px 16px}
+  .grid.stats3 .stat .lbl,.grid.stats4 .stat .lbl{font-size:.8rem;margin-bottom:4px}
+  .grid.stats3 .stat .val,.grid.stats4 .stat .val{font-size:1.4rem;letter-spacing:-.5px;gap:3px}
+  .grid.stats3 .stat .val small,.grid.stats4 .stat .val small{font-size:.72em}
+  .grid.stats3 .stat .hint,.grid.stats4 .stat .hint{font-size:.75rem;margin-top:0}
 }

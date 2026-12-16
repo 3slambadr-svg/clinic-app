@@ -734,7 +734,7 @@ function viewDashboard() {
     </div>
   </div>
 
-  <div class="grid k4" style="margin-top:14px">
+  <div class="grid stats4" style="margin-top:14px">
     <div class="stat"><div class="lbl">حجوزات النهاردة</div><div class="val">${tBookings.length}</div><div class="hint">${doneToday.length} خلصوا</div></div>
     <div class="stat ${arrived.length ? 'warn' : ''}"><div class="lbl">مستنيين الدكتور</div><div class="val">${arrived.length}</div><div class="hint">${tBookings.filter(b => b.status === 'arrived').length} في الانتظار · ${tBookings.filter(b => b.status === 'inchair').length} في الكرسي</div></div>
     <div class="stat ok"><div class="lbl">محصّل النهاردة</div><div class="val">${money(collected)}</div><div class="hint">${db.payments.filter(p => p.date === today).length} دفعة</div></div>
@@ -904,7 +904,7 @@ function viewPatient() {
     <button class="btn ghost sm" data-act="editPatient" data-id="${p.id}">تعديل البيانات</button>
   </div>
 
-  <div class="grid k3">
+  <div class="grid stats3">
     <div class="stat"><div class="lbl">إجمالي الخدمات</div><div class="val">${money(charges)}</div><div class="hint">${visits.length} زيارة</div></div>
     <div class="stat ok"><div class="lbl">المدفوع</div><div class="val">${money(paid)}</div><div class="hint">${pays.length} دفعة</div></div>
     <div class="stat ${bal > 0 ? 'danger' : ''}"><div class="lbl">${bal >= 0 ? 'المتبقي عليه' : 'رصيد له'}</div><div class="val">${money(Math.abs(bal))}</div><div class="hint">${bal > 0 ? 'مطلوب تحصيله' : 'مسدد'}</div></div>
@@ -969,7 +969,7 @@ function viewAccounts() {
   <div class="page-head"><h1>الحسابات والمديونيات</h1><div class="spacer"></div>
     <button class="btn" data-act="newPaymentQuick">+ تسجيل دفعة</button></div>
 
-  <div class="grid k3">
+  <div class="grid stats3">
     <div class="stat danger"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(totalDebt)}</div><div class="hint">${rows.filter(r => r.bal > 0).length} مريض عليه فلوس</div></div>
     <div class="stat warn"><div class="lbl">متأخرين ${num(db.settings.overdueDays) || 7} يوم+</div><div class="val">${over.length}</div><div class="hint">محتاجين تنبيه</div></div>
     <div class="stat ok"><div class="lbl">محصّل الشهر ده</div><div class="val">${money(sum(db.payments.filter(p => p.date.slice(0, 7) === today.slice(0, 7)), p => p.amount))}</div><div class="hint">${db.payments.filter(p => p.date.slice(0, 7) === today.slice(0, 7)).length} دفعة</div></div>
@@ -1194,7 +1194,7 @@ function viewReports() {
   </div></div>` : ''}
   <p class="muted small" style="margin-bottom:12px">${esc(label)} · ${fmtDate(from)} → ${fmtDate(to)}</p>
 
-  <div class="grid k4">
+  <div class="grid stats4">
     <div class="stat"><div class="lbl">حالات</div><div class="val">${visits.length}</div><div class="hint">${Object.keys(patientsIn).length} مريض</div></div>
     <div class="stat"><div class="lbl">قيمة الخدمات</div><div class="val">${money(servicesTotal)}</div><div class="hint">إجمالي الأسعار</div></div>
     <div class="stat ok"><div class="lbl">المحصّل</div><div class="val">${money(collected)}</div><div class="hint">${payments.length} دفعة</div></div>
