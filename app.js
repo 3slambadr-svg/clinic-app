@@ -331,7 +331,9 @@ function logout() {
 /* ---------------------------- cloud (Firebase) ---------------------------- */
 let setupBusy = false;
 
-function cloudEnabled() { return !!(window.Cloud && Cloud.enabled); }
+function cloudEnabled() { return !!(window.Cloud && Cloud.enabled && !localMode()); }
+function localMode() { try { return localStorage.getItem('clinic_local_mode') === '1'; } catch (e) { return false; } }
+function setLocalMode(on) { try { if (on) localStorage.setItem('clinic_local_mode', '1'); else localStorage.removeItem('clinic_local_mode'); } catch (e) {} }
 
 function cloudSetupHTML() {
   return `
@@ -354,6 +356,20 @@ function cloudSetupHTML() {
   </form>`;
 }
 
+function cloudNotReadyHTML(msg) {
+  return `
+  <div style="text-align:center">
+    <div style="font-size:1.8rem;margin-bottom:6px">☁️</div>
+    <h2 style="font-size:1.05rem">السحابة لسه مش جاهزة</h2>
+    <p class="muted small">${esc(msg || 'Firebase مش مظبوط لسه. لو لسه بتعمل خطوات Firebase Console، خلّصها وبعدين جرّب تاني.')}</p>
+    <div class="row" style="gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px">
+      <button class="btn" data-act="cloudRetry">جرّب تاني</button>
+      <button class="btn ghost" data-act="useLocal">استخدم التطبيق محليًا دلوقتي</button>
+    </div>
+    <p class="hint" style="margin-top:10px">الوضع المحلي بيحفظ البيانات على الجهاز ده بس، وتقدر تنقلها للسحابة بعدين من الإعدادات.</p>
+  </div>`;
+}
+
 function cloudLoginHTML() {
   return `
   <form data-form="cloudLogin">
@@ -366,6 +382,7 @@ function cloudLoginHTML() {
   <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
     <button class="btn ghost sm" data-act="cloudSignupForm">مساعد جديد؟ اعمل حساب</button>
     <button class="btn ghost sm" data-act="cloudReset">نسيت كلمة السر</button>
+    <button class="btn ghost sm" data-act="useLocal">استخدام بدون مزامنة</button>
   </div>`;
 }
 
@@ -410,16 +427,18 @@ function authErrorMsg(e) {
 async function showCloudAuth() {
   $('#lock').hidden = false; $('#app').hidden = true;
   $('#lock-body').innerHTML = '<p class="muted small" style="text-align:center;padding:14px 0">بنتحقق من الاتصال…</p>';
-  let exists = true;
+  let exists = true, failed = false, errMsg = '';
   try {
     exists = await Promise.race([
       Cloud.clinicExists(),
       new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 9000))
     ]);
   } catch (e) {
-    exists = true;
-    if (!/timeout/.test(e.message || '')) console.warn('cloud check:', e.message);
+    failed = true;
+    errMsg = e && e.message ? e.message : '';
+    console.warn('cloud check:', errMsg);
   }
+  if (failed) { $('#lock-body').innerHTML = cloudNotReadyHTML(errMsg); return; }
   $('#lock-body').innerHTML = exists ? cloudLoginHTML() : cloudSetupHTML();
 }
 
@@ -1147,11 +1166,19 @@ function viewSettings() {
   const isAdmin = u.role === 'admin';
   const drive = (window.DriveSync && window.DriveSync.status) ? window.DriveSync.status() : { configured: false, connected: false, message: 'مش متاح' };
   const sync = (window.Cloud && Cloud.status) ? Cloud.status() : { mode: 'local', label: 'محلي' };
+  const cloudConfigured = !!(window.Cloud && Cloud.enabled);
+  const overridden = cloudConfigured && localMode();
   const pending = db.users.filter(x => x.active === false);
   return `
   <div class="page-head"><h1>الإعدادات</h1><div class="spacer"></div>
-    <span class="pill ${sync.mode === 'cloud' ? (sync.label === 'متزامن' ? 'ok' : 'warn') : ''}">
-      ${sync.mode === 'cloud' ? '☁️ ' + esc(sync.label) : '📱 محلي'}</span></div>
+    <span class="pill ${cloudEnabled() ? (sync.label === 'متزامن' ? 'ok' : 'warn') : ''}">
+      ${cloudEnabled() ? '☁️ ' + esc(sync.label) : '📱 محلي'}</span></div>
+
+  ${overridden ? `<div class="card" style="border-color:var(--warn)">
+    <h3>المزامنة السحابية متوقفة على الجهاز ده</h3>
+    <p class="small">التطبيق شغال محلي والبيانات على الجهاز بس. لو السحابة جاهزة، فعّلها وهتتنقل بياناتك عليها.</p>
+    <button class="btn sm" data-act="useCloud" style="margin-top:6px">فعّل المزامنة السحابية</button>
+  </div>` : ''}
 
   ${isAdmin ? `<div class="card">
     <h3>بيانات العيادة</h3>
@@ -1243,12 +1270,13 @@ function viewSettings() {
     <p class="hint" style="margin-top:8px">آخر نسخة: ${db.settings.lastBackupAt ? fmtDate(db.settings.lastBackupAt.slice(0, 10)) + ' · ' + new Date(db.settings.lastBackupAt).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : 'مفيش'}</p>
   </div>
 
-  ${sync.mode === 'cloud' ? `<div class="card">
+  ${cloudEnabled() ? `<div class="card">
     <h3>المزامنة السحابية</h3>
     <p class="small">${sync.label === 'متزامن' ? 'البيانات بتتحفظ في Firebase وبتظهر على كل الأجهزة لحظيًا.' : 'بيتم الاتصال بالسحابة…'}</p>
     <p class="hint">الحساب: ${esc((Cloud.user && Cloud.user.email) || '')} · المشروع: ${esc((window.FIREBASE_CONFIG && FIREBASE_CONFIG.projectId) || '')}</p>
     ${Cloud.error ? `<p class="hint" style="color:var(--danger)">آخر خطأ: ${esc(Cloud.error)}</p>` : ''}
-  </div>` : `<div class="card">
+    <button class="btn ghost sm" data-act="useLocal" style="margin-top:8px">استخدام محلي على الجهاز ده</button>
+  </div>` : (overridden ? '' : `<div class="card">
     <h3>Google Drive (مزامنة)</h3>
     <p class="small ${drive.connected ? 'muted' : 'muted'}">${esc(drive.message || '')}</p>
     <form data-form="drive" style="margin-top:8px">
@@ -1261,7 +1289,7 @@ function viewSettings() {
       </div>
     </form>
     <p class="hint" style="margin-top:8px">المزامنة الحقيقية مع Drive محتاجة Client ID من مشروع Google Cloud بتاعك. لحد ما تعمله، استخدم النسخ الاحتياطي فوق.</p>
-  </div>`}
+  </div>`)}
 
   ${isAdmin ? `<div class="card" style="border-color:var(--danger)">
     <h3>منطقة خطر</h3>
@@ -1600,6 +1628,17 @@ const ACTIONS = {
     </div>`); },
   logout: () => { closeModal(); logout(); },
   cloudSignupForm: () => { $('#lock-body').innerHTML = cloudSignupHTML(); },
+  cloudRetry: () => { showCloudAuth(); },
+  useLocal: () => { setLocalMode(true); location.reload(); },
+  useCloud: () => { setLocalMode(false); location.reload(); },
+  pushLocal: async () => {
+    if (!(window.Cloud && Cloud.enabled)) return toast('مفيش إعدادات سحابة');
+    try {
+      await Cloud.signIn((Cloud.user && Cloud.user.email) || '', '');
+    } catch (e) { /* المستخدم هيدخل بنفسه */ }
+    toast('ادخل بحسابك من شاشة الدخول وهيتم رفع البيانات');
+    setLocalMode(false); location.reload();
+  },
   cloudLoginForm: () => { showCloudAuth(); },
   cloudReset: () => openModal('استرجاع كلمة السر', `
     <form data-form="cloudReset">
