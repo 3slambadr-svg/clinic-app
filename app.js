@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217C';
+const APP_VERSION = '1.0.0 · 20261217D';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -136,6 +136,7 @@ const ICON_PATHS = {
   user: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 21c.7-3.6 3.7-5.5 7.5-5.5s6.8 1.9 7.5 5.5"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.4l3.4 2"/>',
   edit: '<path d="M4 20h4l10-10-4-4L4 16z"/><path d="M14.5 5.5l4 4"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4H6.5A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9"/>',
   trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>',
   money: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5c0-1 1.1-1.7 2.5-1.7s2.5.7 2.5 1.7-1.1 1.6-2.5 1.6-2.5.7-2.5 1.7 1.1 1.7 2.5 1.7 2.5-.7 2.5-1.7"/>'
 };
@@ -2154,15 +2155,17 @@ const ACTIONS = {
       toast('بيجهز صورة الروشتة…');
       const canvases = await RxCanvas.renderPages(rx, p);
       const files = await RxCanvas.toFiles(canvases, p);
-      pendingRx = { files: files, patient: p };
+      pendingRx = { files: files, patient: p, canvases: canvases };
       const imgs = canvases.map(c => `<img src="${c.toDataURL('image/jpeg', 0.9)}" alt="روشتة" style="width:100%;border-radius:12px;border:1px solid var(--line);display:block;margin-bottom:8px">`).join('');
       openModal('الروشتة جاهزة', `
         <div class="rx-preview">${imgs}</div>
         <div class="modal-foot rx-foot">
-          <button class="btn" data-act="rxWaChat">${waIcon(16)} افتح شات المريض على واتساب</button>
+          <button class="btn" data-act="rxWaChat">${waIcon(16)} افتح الشات</button>
+          <button class="btn ghost" data-act="rxCopyImage">${icon('copy', 16)} انسخ الروشتة</button>
           <button class="btn ghost" data-act="closeModal">إغلاق</button>
         </div>
-        <p class="hint" style="margin-top:8px">الزرار بيحفظ الصورة على تليفونك ويفتح شات المريض على واتساب بيزنس على طول — تدوس علامة <b>+</b> وتختار الصورة من المعرض. واتساب مش بيسمح لتطبيق يرفق صورة من لينك، فدي الطريقة الوحيدة اللي بتخليك تدخل الشات علطول.</p>`);
+        <p class="hint" style="margin-top:8px"><b>افتح الشات:</b> بيحفظ الصورة على تليفونك ويفتح شات المريض على واتساب بيزنس — تدوس <b>+</b> وتختار الصورة من المعرض.</p>
+        <p class="hint" style="margin-top:4px"><b>انسخ الروشتة:</b> بيحط الصورة نفسها في الحافظة، تفتح الشات وتعمل ضغطة طويلة و«لصق» — من غير ما تدور في المعرض.</p>`);
     } catch (e) { toast('فشل تجهيز الصورة: ' + (e.message || e)); }
   },
   rxDownload: () => {
@@ -2173,6 +2176,30 @@ const ACTIONS = {
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     });
     toast('الصورة اتنزّلت');
+  },
+  rxCopyImage: async () => {
+    if (!pendingRx) return;
+    const canvases = pendingRx.canvases || [];
+    if (!canvases.length) return toast('مفيش صورة للنسخ');
+    const refused = 'المتصفح ده مش بيسمح بنسخ الصور — استخدم «افتح الشات» والصورة بتتحفظ في المعرض';
+    if (!navigator.clipboard || !navigator.clipboard.write || typeof window.ClipboardItem === 'undefined') return toast(refused);
+    const toPng = (c) => new Promise((res) => c.toBlob(res, 'image/png'));
+    try {
+      const blobs = await Promise.all(canvases.map(toPng));
+      if (blobs.some(b => !b)) throw new Error('png');
+      await navigator.clipboard.write(blobs.map(b => new ClipboardItem({ 'image/png': b })));
+      toast('الروشتة اتنسخت — افتح الشات واضغط ضغطة طويلة و«لصق»');
+    } catch (e) {
+      try {
+        const b = await toPng(canvases[0]);
+        if (!b) throw new Error('png');
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]);
+        toast('اتنسخت أول صفحة — افتح الشات واضغط ضغطة طويلة و«لصق»');
+      } catch (e2) {
+        console.warn('clipboard', e, e2);
+        toast(refused);
+      }
+    }
   },
   rxWaChat: () => {
     if (!pendingRx) return;

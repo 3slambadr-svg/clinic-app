@@ -395,8 +395,9 @@ td.actions{white-space:nowrap; text-align:end}
 .combo-empty{padding:10px; color:var(--muted); font-size:.85rem}
 
 /* معاينة صورة الروشتة جوه النافذة */
-.rx-preview{max-width:100%; max-height:58vh; overflow:auto; border-radius:12px}
-.rx-preview img{display:block; width:100%; max-width:100%; height:auto; margin-bottom:8px; border-radius:12px; border:1px solid var(--line)}
+/* المعاينة بتوري الورقة كاملة من غير قص */
+.rx-preview{max-width:100%; display:flex; justify-content:center; border-radius:12px}
+.rx-preview img{display:block; width:auto; max-width:100%; max-height:60vh; height:auto; margin:0 auto 8px; border-radius:12px; border:1px solid var(--line)}
 @media(max-width:560px){
   .modal-card{max-width:100%; overflow-x:hidden}
 }
@@ -426,9 +427,10 @@ td.actions{white-space:nowrap; text-align:end}
 .combo-item.add{border-top:1px solid var(--line); margin-top:4px}
 .combo-item.add b{color:var(--primary-2)}
 
-/* أزرار الروشتة جوه النافذة: تحت بعض بعرض كامل */
-.rx-foot{flex-direction:column; align-items:stretch; gap:8px}
-.rx-foot .btn{width:100%}
+/* أزرار الروشتة: تلاتة في صف واحد، الشات هو الأساسي */
+.rx-foot{display:grid; grid-template-columns:1.15fr 1.15fr auto; gap:8px; align-items:stretch}
+.rx-foot .btn{width:100%; padding-inline:10px; font-size:.9rem; white-space:nowrap}
+@media(max-width:359px){ .rx-foot{grid-template-columns:1fr 1fr} .rx-foot .btn:last-child{grid-column:1 / -1} }
 
 /* كارت المتابعة: الاسم في سطر والأزرار تنزل تحته على الموبايل بدل ما تطفش فوق */
 .fu-item{display:flex; align-items:center; gap:10px; padding:12px; border:1px solid var(--line); border-radius:14px; background:var(--surface); flex-wrap:wrap}
