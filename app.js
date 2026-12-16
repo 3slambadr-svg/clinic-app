@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217J';
+const APP_VERSION = '1.0.0 · 20261217K';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1452,14 +1452,6 @@ function viewReports() {
     </div>` : `<p class="muted small" style="margin-top:8px">مفيش مدفوعات النهاردة.</p>`}
   </div>
 
-  <div class="card" style="margin-top:14px">
-    <h3>الإيرادات والمصروفات شهريًا</h3>
-    <p class="hint" style="margin-top:-4px">آخر 10 شهور، آخرهم ${esc(monthName)}. الإيراد = اللي اتحصّل فعلاً، والمصروف = المصروفات المسجلة.</p>
-    ${monthBars(months)}
-    <div class="legend"><span><i style="background:var(--primary)"></i>إيراد</span><span><i style="background:var(--accent)"></i>مصروف</span></div>
-    ${monthTable(months)}
-  </div>
-
   <h3 style="margin:22px 0 0">ملخص الفترة</h3>
   <div class="grid stats4" style="margin-top:10px">
     <div class="stat"><div class="lbl">حالات</div><div class="val">${visits.length}</div><div class="hint">${Object.keys(patientsIn).length} مريض</div></div>
@@ -1471,28 +1463,29 @@ function viewReports() {
     <div class="stat ${netCash >= 0 ? 'ok' : 'danger'}"><div class="lbl">صافي الكاش</div><div class="val">${money(netCash)}</div><div class="hint">المحصّل − المصروفات</div></div>
   </div>
 
+  <div class="card" style="margin-top:22px">
+    <h3>الإيرادات والمصروفات شهريًا</h3>
+    <p class="hint" style="margin-top:-4px">آخر 10 شهور، آخرهم ${esc(monthName)}. الإيراد = اللي اتحصّل فعلاً، والمصروف = المصروفات المسجلة.</p>
+    ${monthBars(months)}
+    <div class="legend"><span><i style="background:var(--primary)"></i>إيراد</span><span><i style="background:var(--accent)"></i>مصروف</span></div>
+    ${monthTable(months)}
+  </div>
+
   <div class="card" style="margin-top:14px">
     <h3>الحركة اليومية</h3>
     ${barChart(days, revSeries, expSeries)}
     <div class="legend"><span><i style="background:var(--primary)"></i>تحصيل</span><span><i style="background:var(--accent)"></i>مصروفات</span></div>
   </div>
 
-  <div class="grid k2" style="margin-top:14px">
-    <div class="card">
-      <h3>زيارات الفترة (${visits.length})</h3>
-      ${visits.length ? `<div class="table-wrap"><table><thead><tr><th>المريض</th><th>الخدمة</th><th>السعر</th><th>التاريخ</th></tr></thead>
-        <tbody>${visits.slice().sort((a, b) => b.date.localeCompare(a.date)).map(v => `<tr>
-          <td>${esc(patientName(v.patientId))}</td><td>${esc(v.serviceName || '—')}</td><td>${money(v.price)}</td><td>${fmtDateShort(v.date)}</td></tr>`).join('')}
-        </tbody></table></div>` : `<p class="muted small">مفيش حالات في الفترة دي.</p>`}
-    </div>
-    <div class="card">
+  <div class="card" style="margin-top:14px">
+    <div>
       <h3>مدفوعات الفترة (${payments.length})</h3>
       ${payments.length ? `<div class="table-wrap"><table><thead><tr><th>المريض</th><th>المبلغ</th><th>التاريخ</th></tr></thead>
         <tbody>${payments.slice().sort((a, b) => b.date.localeCompare(a.date)).map(p => `<tr>
           <td>${esc(patientName(p.patientId))}</td><td>${money(p.amount)}</td><td>${fmtDateShort(p.date)}</td></tr>`).join('')}
         </tbody></table></div>` : `<p class="muted small">مفيش مدفوعات في الفترة دي.</p>`}
-      <div class="divider"></div>
-      <h3>مصروفات الفترة</h3>
+      ${payments.length ? '' : '<div class="divider"></div>'}
+      <h3 style="margin-top:16px">مصروفات الفترة</h3>
       ${expenses.length ? expenses.slice().sort((a, b) => b.date.localeCompare(a.date)).map(e => `<div class="row" style="margin-top:6px">
         <span class="small" style="flex:1">${esc(e.category)} <span class="muted">· ${fmtDateShort(e.date)}</span></span><span class="money">${money(e.amount)}</span></div>`).join('')
         : `<p class="muted small">مفيش مصروفات.</p>`}
