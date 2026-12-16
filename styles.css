@@ -58,9 +58,17 @@ input,select,textarea{font:inherit; color:inherit}
   position:absolute; inset-inline:0; top:calc(100% + 8px); background:var(--surface); border:1px solid var(--line);
   border-radius:14px; box-shadow:var(--shadow); max-height:60vh; overflow:auto; padding:6px; z-index:50;
 }
-.sr-item{display:flex; gap:10px; align-items:center; padding:9px 10px; border-radius:10px; cursor:pointer}
+.sr-item{display:flex; gap:10px; align-items:center; padding:10px 12px; border-radius:10px; cursor:pointer}
 .sr-item:hover,.sr-item:focus{background:var(--surface-2)}
-.sr-item small{color:var(--muted)}
+.sr-item .sr-main{flex:1; min-width:0}
+.sr-item b{display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:.95rem}
+.sr-item small{display:block; color:var(--muted); font-size:.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px}
+@media(max-width:900px){
+  /* قايمة نتايج البحث بعرض الشاشة تحت الشريط */
+  .search-results{position:fixed; inset-inline:8px; top:calc(var(--top-h) + 6px);
+    max-height:calc(100dvh - var(--top-h) - 110px); border-radius:16px; padding:6px; z-index:70;
+    box-shadow:0 12px 32px rgba(0,0,0,.22)}
+}
 .sr-tag{font-size:.7rem; background:var(--primary-weak); color:var(--primary-2); padding:2px 7px; border-radius:999px; white-space:nowrap}
 .sr-empty{padding:14px; color:var(--muted); text-align:center}
 
@@ -188,7 +196,8 @@ td.actions{white-space:nowrap; text-align:end}
 .modal-head h2{margin:0; font-size:1.05rem}
 .modal-head .icon-btn{margin-inline-start:auto}
 .modal-body{display:block}
-.modal-foot{display:flex; gap:8px; margin-top:16px}
+.modal-foot{display:flex; flex-wrap:wrap; gap:8px; margin-top:16px}
+.modal-foot .btn{flex:0 1 auto}
 .modal-foot .btn{flex:1}
 @media(min-width:640px){ .modal{align-items:center; padding:24px} .modal-card{border-radius:20px} }
 
@@ -371,4 +380,29 @@ td.actions{white-space:nowrap; text-align:end}
   .balances-table td:nth-child(2){order:2}
   .balances-table td:nth-child(3){order:3; flex:1 1 100%; font-size:.78rem}
   .balances-table td:nth-child(4){order:4; margin-inline-start:auto; white-space:nowrap}
+}
+
+/* اختيار المريض بالبحث في الروشتة */
+.combo{position:relative}
+.combo-list{position:absolute; inset-inline:0; top:calc(100% + 4px); z-index:30; background:var(--surface);
+  border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); max-height:240px; overflow:auto; padding:4px}
+.combo-item{display:flex; flex-direction:column; align-items:flex-start; gap:2px; width:100%; text-align:start;
+  padding:9px 10px; border:0; border-radius:9px; background:transparent; color:var(--text); cursor:pointer; font:inherit}
+.combo-item:hover,.combo-item:focus-visible{background:var(--surface-2)}
+.combo-item small{color:var(--muted); font-size:.78rem}
+.combo-empty{padding:10px; color:var(--muted); font-size:.85rem}
+
+/* معاينة صورة الروشتة جوه النافذة */
+.rx-preview{max-width:100%; max-height:58vh; overflow:auto; border-radius:12px}
+.rx-preview img{display:block; width:100%; max-width:100%; height:auto; margin-bottom:8px; border-radius:12px; border:1px solid var(--line)}
+@media(max-width:560px){
+  .modal-card{max-width:100%; overflow-x:hidden}
+}
+
+/* سطور الأدوية في الروشتة: متطلعش بره الشاشة */
+.rx-item{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.rx-item input{min-width:0; flex:1 1 120px}
+@media(max-width:560px){
+  .rx-item input{flex:1 1 100%}
+  .rx-item .icon-btn{align-self:flex-end}
 }

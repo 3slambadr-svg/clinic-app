@@ -905,6 +905,42 @@ function viewPatients() {
   </div>`;
 }
 
+const PATIENT_LINKS = ['bookings', 'visits', 'payments', 'prescriptions', 'followups'];
+
+function patientFileCounts(pid) {
+  const c = {};
+  PATIENT_LINKS.forEach(k => { c[k] = db[k].filter(x => x.patientId === pid).length; });
+  return c;
+}
+
+async function deletePatientFull(pid) {
+  const p = patientById(pid);
+  if (!p) return { ok: false, error: 'المريض مش موجود' };
+  const ids = {};
+  PATIENT_LINKS.forEach(k => { ids[k] = db[k].filter(x => x.patientId === pid).map(x => x.id); });
+
+  // 1) من الجهاز (والمخزن المحلي)
+  PATIENT_LINKS.forEach(k => { db[k] = db[k].filter(x => x.patientId !== pid); });
+  db.patients = db.patients.filter(x => x.id !== pid);
+  saveDB(true);
+
+  // 2) من السحابة — عشان ميرجعش مع المزامنة
+  let failed = 0, tried = 0;
+  if (window.Cloud && Cloud.online && Cloud.removeAsync) {
+    for (const k of PATIENT_LINKS) {
+      for (const id of ids[k]) {
+        tried++;
+        const ok = await Cloud.removeAsync(k, id);
+        if (!ok) failed++;
+      }
+    }
+    tried++;
+    const okP = await Cloud.removeAsync('patients', pid);
+    if (!okP) failed++;
+  }
+  return { ok: failed === 0, failed: failed, tried: tried, counts: patientFileCounts(pid), name: p.name };
+}
+
 function viewPatient() {
   const p = patientById(state.param);
   if (!p) return `<div class="card empty">المريض مش موجود. <button class="btn soft sm" data-act="nav" data-route="patients">رجوع</button></div>`;
@@ -922,6 +958,7 @@ function viewPatient() {
     <div class="spacer"></div>
     ${waBtn(p.phone, 'أهلاً ' + p.name + '، معاك عيادة ' + db.clinic.name, 'واتساب')}
     <button class="btn ghost sm" data-act="editPatient" data-id="${p.id}">تعديل البيانات</button>
+    ${can('delete') ? `<button class="btn danger sm" data-act="delPatient" data-id="${p.id}">مسح الملف بالكامل</button>` : ''}
   </div>
 
   <div class="grid stats3">
@@ -1095,10 +1132,12 @@ function viewPrescription() {
   <form class="card" data-form="rx" data-id="${rx.id || ''}">
     <div class="field-row">
       <label class="field"><span>المريض</span>
-        <select name="patientId" required>
-          <option value="">اختر المريض</option>
-          ${patients.map(p => `<option value="${p.id}" ${rx.patientId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
-        </select></label>
+        <div class="combo">
+          <input type="text" id="rxPatientSearch" autocomplete="off" placeholder="اكتب اسم المريض أو رقم تليفونه"
+            value="${rx.patientId ? esc(patientName(rx.patientId)) : ''}">
+          <input type="hidden" name="patientId" id="rxPatientId" value="${rx.patientId || ''}">
+          <div id="rxPatientList" class="combo-list" hidden></div>
+        </div></label>
       <label class="field"><span>التاريخ</span>
         <input type="date" name="date" value="${rx.date}" required></label>
     </div>
@@ -1114,9 +1153,10 @@ function viewPrescription() {
     <div class="row wrap" style="gap:8px;margin-top:6px">
       <button class="btn" type="submit">حفظ الروشتة</button>
       ${!isNew ? `<button class="btn ghost" type="button" data-act="printRx" data-id="${rx.id}">${icon('print', 16)} طباعة</button>
-      <button class="btn ghost" type="button" data-act="waRx" data-id="${rx.id}">${icon('chat', 16)} واتساب</button>` : ''}
+      <button class="btn" type="button" data-act="rxImage" data-id="${rx.id}">${waIcon(16)} روشتة على صورة واتساب</button>
+      <button class="btn ghost" type="button" data-act="waRx" data-id="${rx.id}">نص واتساب</button>` : ''}
     </div>
-    <p class="hint" style="margin-top:8px">الطباعة بتطلع على شكل روشتة العيادة بالاسم والعنوان والتليفون.</p>
+    <p class="hint" style="margin-top:8px">«روشتة على صورة» بتطلع على ورقة العيادة الحقيقية مكتوب عليها اسم المريض والتاريخ والأدوية، وتتبعت على واتساب كصورة.</p>
   </form>`;
 }
 function rxItemRow(it) {
@@ -1436,6 +1476,7 @@ function viewSettings() {
 
 /* ---------------------------- MODAL ---------------------------- */
 let pendingOldBackup = null;
+let pendingRx = null;
 let oldBanner = null;          // { file, res } لما نلاقي نسخة قديمة جديدة في درايف
 let oldBannerBusy = false;
 const OLD_DISMISS_KEY = 'clinic_old_backup_dismissed';
@@ -1519,7 +1560,9 @@ async function applyIncoming(incoming) {
   const prevSettings = Object.assign({}, db.settings);
   db = Object.assign(base, incoming, {
     clinic: incoming.clinic ? Object.assign(base.clinic, incoming.clinic) : prevClinic,
-    settings: Object.assign(prevSettings, incoming.settings || {})
+    settings: Object.assign(prevSettings, incoming.settings || {}),
+    // مفيش مستخدمين في الملف؟ نسيب اللي على الجهاز — عشان المدير ميتقفلش بره التطبيق
+    users: (incoming.users && incoming.users.length) ? incoming.users : db.users
   });
   if (incoming.importedFrom) db.settings.lastOldImportAt = new Date().toISOString();
   saveDB(true); applyTheme(); render(); toast('النسخة اتستوردت');
@@ -1819,7 +1862,7 @@ function bindSearch() {
       box.innerHTML = res.length ? res.map((r, i) => `
         <div class="sr-item" role="button" tabindex="0" data-sr="${i}">
           <span class="sr-tag">${r.tag}</span>
-          <span style="flex:1;min-width:0"><b>${esc(r.label)}</b><br><small>${esc(r.sub)}</small></span>
+          <span class="sr-main"><b>${esc(r.label)}</b><small>${esc(r.sub)}</small></span>
         </div>`).join('') : `<div class="sr-empty">مفيش نتائج لـ "${esc(input.value)}"</div>`;
       box.querySelectorAll('[data-sr]').forEach(el => {
         el.onclick = () => {
@@ -1923,6 +1966,37 @@ const ACTIONS = {
 
   newBooking: () => bookingModal(null),
   editBooking: (el) => bookingModal(el.dataset.id),
+  delPatient: (el) => {
+    const id = el.dataset.id;
+    const p = patientById(id);
+    if (!p) return;
+    const c = patientFileCounts(id);
+    openModal('مسح ملف المريض بالكامل', `
+      <p class="small">هتمسح <b>${esc(p.name)}</b> وكل حاجة متسجلة عليه:</p>
+      <ul class="small" style="padding-inline-start:18px;line-height:1.9;margin:8px 0">
+        <li>${c.visits} زيارة</li>
+        <li>${c.payments} دفعة</li>
+        <li>${c.bookings} حجز</li>
+        <li>${c.prescriptions} روشتة</li>
+        <li>${c.followups} متابعة</li>
+        <li>والرصيد والمديونية بتاعته</li>
+      </ul>
+      <p class="small" style="color:var(--danger);font-weight:700">ده نهائي ومش بيترجع — مفيش استرجاع بعد كده.</p>
+      <div class="modal-foot">
+        <button class="btn danger" data-act="delPatientConfirm" data-id="${id}">أيوه، امسح الملف كله</button>
+        <button class="btn ghost" data-act="closeModal">إلغاء</button>
+      </div>`);
+  },
+  delPatientConfirm: async (el) => {
+    const id = el.dataset.id;
+    closeModal();
+    toast('بيمسح الملف…');
+    const r = await deletePatientFull(id);
+    if (state.param === id) { state.param = null; state.route = 'patients'; }
+    render();
+    if (!r.ok) toast('اتمسح من الجهاز، بس فيه ' + r.failed + ' سجل السحابة ما اتمسحوش — جرّب تاني');
+    else toast('الملف اتمسح بالكامل');
+  },
   delBooking: (el) => { if (!confirm('تحذف الحجز ده؟')) return; delRec('bookings', el.dataset.id); render(); toast('الحجز اتحذف'); },
   checkin: (el) => { const b = db.bookings.find(x => x.id === el.dataset.id); if (!b) return; patchRec('bookings', b.id, { status: 'arrived', arrivedAt: new Date().toISOString() }); render(); toast('تم تسجيل حضور ' + b.patientName); },
   inchair: (el) => { const b = db.bookings.find(x => x.id === el.dataset.id); if (!b) return; patchRec('bookings', b.id, { status: 'inchair' }); render(); toast(b.patientName + ' دخل للكرسي'); },
@@ -1956,6 +2030,62 @@ const ACTIONS = {
     const p = patientById(rx.patientId);
     if (!p || !p.phone) return toast('مفيش رقم واتساب للمريض');
     window.open(waLink(p.phone, rxText(rx)), '_blank');
+  },
+  rxPickPatient: (el) => {
+    const id = el.dataset.id;
+    const p = patientById(id);
+    const inp = $('#rxPatientSearch'), hid = $('#rxPatientId'), box = $('#rxPatientList');
+    if (inp && p) inp.value = p.name;
+    if (hid) hid.value = id;
+    if (box) { box.hidden = true; box.innerHTML = ''; }
+  },
+  rxImage: async (el) => {
+    const rx = db.prescriptions.find(r => r.id === el.dataset.id);
+    if (!rx) return toast('الروشتة مش موجودة');
+    const p = patientById(rx.patientId);
+    if (!p) return toast('المريض مش موجود');
+    if (!window.RxCanvas) return toast('مش قادر أجهّز صورة الروشتة');
+    try {
+      toast('بيجهز صورة الروشتة…');
+      const canvases = await RxCanvas.renderPages(rx, p);
+      const files = await RxCanvas.toFiles(canvases, p);
+      pendingRx = { files: files, patient: p };
+      const imgs = canvases.map(c => `<img src="${c.toDataURL('image/jpeg', 0.9)}" alt="روشتة" style="width:100%;border-radius:12px;border:1px solid var(--line);display:block;margin-bottom:8px">`).join('');
+      openModal('الروشتة جاهزة', `
+        <div class="rx-preview">${imgs}</div>
+        <div class="modal-foot" style="flex-wrap:wrap;gap:8px">
+          <button class="btn" data-act="rxSendWa">${waIcon(16)} إرسال واتساب</button>
+          <button class="btn ghost" data-act="rxDownload">تنزيل الصورة</button>
+          <button class="btn ghost" data-act="closeModal">إغلاق</button>
+        </div>
+        <p class="hint" style="margin-top:8px">واتساب مش بيقبل صورة من لينك مباشرة، فهيفتح عندك «مشاركة» تختار منه واتساب والمريض — أو تنزّل الصورة وترفقها بنفسك.</p>`);
+    } catch (e) { toast('فشل تجهيز الصورة: ' + (e.message || e)); }
+  },
+  rxDownload: () => {
+    if (!pendingRx) return;
+    pendingRx.files.forEach(f => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(f); a.download = f.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    });
+    toast('الصورة اتنزّلت');
+  },
+  rxSendWa: async () => {
+    if (!pendingRx) return;
+    const p = pendingRx.patient;
+    const text = 'روشتة ' + db.clinic.name + ' — ' + (p.name || '');
+    const files = pendingRx.files;
+    if (navigator.canShare && navigator.canShare({ files: files })) {
+      try { await navigator.share({ files: files, text: text }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    files.forEach(f => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(f); a.download = f.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    });
+    if (p.phone) window.open(waLink(p.phone, text + '\n(الصورة اتنزّلت على جهازك — ارفقها من المعرض هنا)'), '_blank');
+    else toast('الصورة اتنزّلت على جهازك');
   },
   rxAddItem: () => { $('#rxItems').insertAdjacentHTML('beforeend', rxItemRow({ name: '', dose: '' })); },
   rxDelItem: (el) => { const row = el.closest('.rx-item'); if (row && $('#rxItems').children.length > 1) row.remove(); },
@@ -2412,6 +2542,24 @@ function bindEvents() {
   });
 
   document.addEventListener('input', (e) => {
+    if (e.target.id === 'rxPatientSearch') {
+      const box = $('#rxPatientList');
+      const hid = $('#rxPatientId');
+      if (!box) return;
+      const q = String(e.target.value || '').trim().toLowerCase();
+      if (hid) hid.value = '';
+      if (!q) { box.hidden = true; box.innerHTML = ''; return; }
+      const hits = db.patients.filter(p =>
+        String(p.name || '').toLowerCase().includes(q) || String(p.phone || '').includes(q)
+      ).slice(0, 8);
+      if (!hits.length) { box.hidden = false; box.innerHTML = '<div class="combo-empty">مفيش مريض بالاسم أو الرقم ده</div>'; return; }
+      box.hidden = false;
+      box.innerHTML = hits.map(p =>
+        `<button type="button" class="combo-item" data-act="rxPickPatient" data-id="${p.id}">
+          <b>${esc(p.name)}</b>${p.phone ? `<small dir="ltr">${esc(p.phone)}</small>` : ''}
+        </button>`).join('');
+      return;
+    }
     if (e.target.id === 'patientSearch') {
       state.patientQuery = e.target.value;
       render();

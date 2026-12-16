@@ -1,6 +1,6 @@
 /* Service worker: تشغيل أوفلاين + تحديث سريع */
-const CACHE = 'clinic-app-v11';
-const ASSETS = ['./', './index.html', './styles.css', './app.js', './drive.js', './oldbackup.js', './backup.js', './firebase-config.js', './firebase-sync.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
+const CACHE = 'clinic-app-v14';
+const ASSETS = ['./', './index.html', './styles.css', './app.js', './drive.js', './oldbackup.js', './rx-canvas.js', './rx-letterhead.jpg', './backup.js', './firebase-config.js', './firebase-sync.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()).catch(() => self.skipWaiting()));

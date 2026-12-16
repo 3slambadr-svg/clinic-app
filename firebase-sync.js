@@ -172,6 +172,13 @@
     clinicDoc().collection(coll).doc(id).delete()
       .catch(function (e) { lastError = e.message; });
   }
+  // نسخة بترجّع نتيجة، عشان نتأكد إن الحذف وصل للسحابة فعلًا
+  function removeAsync(coll, id) {
+    if (!online) return Promise.resolve(false);
+    return clinicDoc().collection(coll).doc(id).delete()
+      .then(function () { return true; })
+      .catch(function (e) { lastError = e.message; return false; });
+  }
   function writeClinic(patchObj) {
     if (!online) return;
     clinicDoc().set(patchObj, { merge: true }).catch(function (e) { lastError = e.message; });
@@ -322,7 +329,7 @@
     clinicExists: clinicExists, createClinic: createClinic,
     createAdminDoc: createAdminDoc, createPendingAssistant: createPendingAssistant,
     myDoc: myDoc, startSync: startSync,
-    write: write, patch: patch, remove: remove, writeClinic: writeClinic,
+    write: write, patch: patch, remove: remove, removeAsync: removeAsync, writeClinic: writeClinic,
     pushAll: pushAll, cloudIsEmpty: cloudIsEmpty,
     refresh: refresh, backupNow: backupNow, listBackups: listBackups, restoreBackup: restoreBackup,
     maybeAutoBackup: maybeAutoBackup, applySnapshot: applySnapshot,
