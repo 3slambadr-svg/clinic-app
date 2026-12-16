@@ -320,6 +320,7 @@ async function startApp() {
     const driveOn = window.DriveSync && window.DriveSync.connected;
     if (driveOn) {
       window.DriveSync.ensureFresh();
+      setTimeout(function () { checkOldBackupBanner(); }, 1200);
       window.DriveSync.maybeAuto(db, true).then(function (r) {
         if (r && r.created) { toast('اتعملت نسخة احتياطية على درايف'); if (state.route === 'settings') render(); }
       });
@@ -721,6 +722,7 @@ function viewDashboard() {
   const first = nm.split(/\s+/)[0] || 'دكتور';
 
   return `
+  ${oldBannerHTML()}
   <div class="hero">
     <div>
       <h2>${greet} يا ${esc(first)}</h2>
@@ -1410,6 +1412,78 @@ function viewSettings() {
 
 /* ---------------------------- MODAL ---------------------------- */
 let pendingOldBackup = null;
+let oldBanner = null;          // { file, res } لما نلاقي نسخة قديمة جديدة في درايف
+let oldBannerBusy = false;
+const OLD_DISMISS_KEY = 'clinic_old_backup_dismissed';
+
+function oldImportStamp() {
+  return db && db.settings && db.settings.lastOldImportAt ? Date.parse(db.settings.lastOldImportAt) : 0;
+}
+
+async function checkOldBackupBanner() {
+  if (oldBannerBusy || !window.DriveSync || !DriveSync.connected || !window.OldBackup) return;
+  const u = currentUser();
+  if (!u || u.role !== 'admin') return;
+  oldBannerBusy = true;
+  try {
+    const files = await DriveSync.listOldBackups();
+    if (!files.length) return;
+    const newest = files[0];
+    const stamp = Date.parse(newest.modifiedAt || '') || 0;
+    if (stamp <= oldImportStamp()) return;
+    let dismissed = '';
+    try { dismissed = localStorage.getItem(OLD_DISMISS_KEY) || ''; } catch (e) {}
+    if (dismissed === newest.id) return;
+    const text = await DriveSync.readText(newest.id);
+    if (!window.OldBackup.detect(text)) return;
+    const res = OldBackup.convert(text, newest.name);
+    const total = res.summary.patients + res.summary.visits + res.summary.payments;
+    if (!total) return;
+    oldBanner = { file: newest, res: res };
+    render();
+  } catch (e) {
+    /* صامت: الشريط مش ضروري */
+  } finally { oldBannerBusy = false; }
+}
+
+function oldBannerHTML() {
+  if (!oldBanner) return '';
+  const s = oldBanner.res.summary;
+  return `<div class="card" style="border:2px solid var(--accent,#0f766e);background:var(--accent-soft,#ecfdf5)">
+    <div class="row wrap" style="gap:10px;align-items:flex-start">
+      <div style="flex:1;min-width:200px">
+        <h3 style="margin:0 0 4px">لقينا بياناتك القديمة في درايف</h3>
+        <p class="small" style="margin:0">${s.patients} مريض و${s.visits} زيارة و${s.payments} دفعة — من ملف <b dir="ltr">${esc(s.source)}</b></p>
+      </div>
+    </div>
+    <div class="row wrap" style="gap:8px;margin-top:10px">
+      <button class="btn" data-act="oldBannerImport">استورد دلوقتي</button>
+      <button class="btn ghost" data-act="oldBannerDismiss">مش دلوقتي</button>
+    </div>
+  </div>`;
+}
+
+function showOldSummary(res) {
+  pendingOldBackup = res;
+  const s = res.summary;
+  openModal('ملخص النسخة القديمة', `
+    <p class="small muted" dir="ltr" style="text-align:left">${esc(s.source)}</p>
+    <div class="row wrap" style="gap:8px;margin-top:10px">
+      <span class="pill">${s.patients} مريض</span>
+      <span class="pill">${s.visits} زيارة</span>
+      <span class="pill">${s.payments} دفعة</span>
+      <span class="pill">${s.followups} متابعة</span>
+      <span class="pill">${s.services} خدمة</span>
+      <span class="pill">${s.drugs} دواء</span>
+      <span class="pill">${s.expenses} مصروف</span>
+    </div>
+    <p class="small" style="margin-top:12px">إجمالي الخدمات ${money(s.charges)} · المدفوع ${money(s.paid)} · المتبقي ${money(s.outstanding)} على ${s.debtors} مريض</p>
+    <p class="hint">لو دوست استيراد: البيانات اللي على الجهاز هتتبدّل بالنسخة دي، واللي في السحابة مش هيتمسح. الأفضل تعمل «نسخة دلوقتي» الأول لو مش متأكد.</p>
+    <div class="modal-foot">
+      <button class="btn" data-act="oldImportConfirm">أيوه، استورد</button>
+      <button class="btn ghost" data-act="closeModal">إلغاء</button>
+    </div>`);
+}
 
 async function applyIncoming(incoming) {
   if (!incoming || !Array.isArray(incoming.patients)) throw new Error('الملف مش نسخة صحيحة');
@@ -1423,6 +1497,7 @@ async function applyIncoming(incoming) {
     clinic: incoming.clinic ? Object.assign(base.clinic, incoming.clinic) : prevClinic,
     settings: Object.assign(prevSettings, incoming.settings || {})
   });
+  if (incoming.importedFrom) db.settings.lastOldImportAt = new Date().toISOString();
   saveDB(true); applyTheme(); render(); toast('النسخة اتستوردت');
   if (window.Cloud && Cloud.online) {
     Cloud.pushAll(db, { skipClinic: !incoming.clinic })
@@ -1999,32 +2074,23 @@ const ACTIONS = {
       const res = OldBackup.convert(text, name);
       const total = res.summary.patients + res.summary.visits + res.summary.payments;
       if (!total) { toast('الملف ده مفيهوش أي سجلات — مش هستورده'); return; }
-      pendingOldBackup = res;
-      const s = res.summary;
-      openModal('ملخص النسخة القديمة', `
-        <p class="small muted" dir="ltr" style="text-align:left">${esc(s.source)}</p>
-        <div class="row wrap" style="gap:8px;margin-top:10px">
-          <span class="pill">${s.patients} مريض</span>
-          <span class="pill">${s.visits} زيارة</span>
-          <span class="pill">${s.payments} دفعة</span>
-          <span class="pill">${s.followups} متابعة</span>
-          <span class="pill">${s.services} خدمة</span>
-          <span class="pill">${s.drugs} دواء</span>
-          <span class="pill">${s.expenses} مصروف</span>
-        </div>
-        <p class="small" style="margin-top:12px">إجمالي الخدمات ${money(s.charges)} · المدفوع ${money(s.paid)} · المتبقي ${money(s.outstanding)} على ${s.debtors} مريض</p>
-        <p class="hint">لو دوست استيراد: البيانات اللي على الجهاز هتتبدّل بالنسخة دي، واللي في السحابة مش هيتمسح. الأفضل تعمل «نسخة دلوقتي» الأول لو مش متأكد.</p>
-        <div class="modal-foot">
-          <button class="btn" data-act="oldImportConfirm">أيوه، استورد</button>
-          <button class="btn ghost" data-act="closeModal">إلغاء</button>
-        </div>`);
+      showOldSummary(res);
     } catch (e) { toast('فشل: ' + (e.message || e)); }
+  },
+  oldBannerImport: () => {
+    if (!oldBanner) return;
+    showOldSummary(oldBanner.res);
+  },
+  oldBannerDismiss: () => {
+    try { if (oldBanner) localStorage.setItem(OLD_DISMISS_KEY, oldBanner.file.id); } catch (e) {}
+    oldBanner = null;
+    render();
   },
   oldImportConfirm: async () => {
     const res = pendingOldBackup;
     closeModal();
     if (!res) return;
-    try { await applyIncoming(res.db); }
+    try { await applyIncoming(res.db); oldBanner = null; render(); }
     catch (e) { toast('الاستيراد فشل: ' + (e.message || e)); }
   },
   driveRestore: (el) => {

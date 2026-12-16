@@ -1,5 +1,5 @@
 /* Service worker: تشغيل أوفلاين + تحديث سريع */
-const CACHE = 'clinic-app-v7';
+const CACHE = 'clinic-app-v8';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './drive.js', './oldbackup.js', './backup.js', './firebase-config.js', './firebase-sync.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
