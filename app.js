@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217I';
+const APP_VERSION = '1.0.0 · 20261217J';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1373,7 +1373,6 @@ function viewReports() {
   const servicesTotal = sum(visits, v => v.price);
   const collected = sum(payments, p => p.amount);
   const expTotal = sum(expenses, e => e.amount);
-  const netAccrual = servicesTotal - expTotal;
   const netCash = collected - expTotal;
 
   const days = [];
@@ -1383,6 +1382,31 @@ function viewReports() {
 
   const patientsIn = {};
   visits.forEach(v => { patientsIn[v.patientId] = (patientsIn[v.patientId] || 0) + 1; });
+
+  // الشهر الحالي والتاريخ النهاردة (مش الفترة المختارة)
+  const nowISO = todayISO();
+  const monthStart = nowISO.slice(0, 8) + '01';
+  const monthVisits = db.visits.filter(v => v.date >= monthStart && v.date <= nowISO);
+  const monthPatients = {};
+  monthVisits.forEach(v => { monthPatients[v.patientId] = (monthPatients[v.patientId] || 0) + 1; });
+  const monthPatientCount = Object.keys(monthPatients).length;
+  const todayVisits = db.visits.filter(v => v.date === nowISO);
+  const todayPatients = {};
+  todayVisits.forEach(v => { todayPatients[v.patientId] = (todayPatients[v.patientId] || 0) + 1; });
+  const todayPatientsArr = Object.keys(todayPatients).map(pid => ({ pid, count: todayPatients[pid] }))
+    .sort((x, y) => patientName(x.pid).localeCompare(patientName(y.pid), 'ar'));
+  const todayPays = db.payments.filter(p => p.date === nowISO);
+  const todayPayers = {};
+  todayPays.forEach(p => {
+    const k = p.patientId;
+    if (!todayPayers[k]) todayPayers[k] = { pid: k, total: 0, count: 0 };
+    todayPayers[k].total += Number(p.amount) || 0;
+    todayPayers[k].count += 1;
+  });
+  const todayPayersArr = Object.keys(todayPayers).map(k => todayPayers[k]).sort((x, y) => y.total - x.total);
+  const todayPaidTotal = todayPayersArr.reduce((t, x) => t + x.total, 0);
+  const monthName = fmtDate(monthStart, { month: 'long' });
+  const months = monthlySeries(10);
 
   return `
   <div class="page-head"><h1>التقارير</h1><div class="spacer"></div>
@@ -1397,14 +1421,53 @@ function viewReports() {
   </div></div>` : ''}
   <p class="muted small" style="margin-bottom:12px">${esc(label)} · ${fmtDate(from)} → ${fmtDate(to)}</p>
 
-  <div class="grid stats4">
+  <div class="card rep-month">
+    <div class="rep-month-num">${monthPatientCount}</div>
+    <div>
+      <div class="rep-month-lbl">مريض دخلوا العيادة في ${esc(monthName)}</div>
+      <div class="hint">${monthVisits.length} زيارة من ${fmtDateShort(monthStart)} لحد النهاردة · العدد لمرضى مختلفين</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h3 style="margin:0">مرضى النهاردة (${todayPatientsArr.length})</h3>
+    <p class="hint" style="margin:5px 0 0">${todayVisits.length} زيارات النهاردة</p>
+    ${todayPatientsArr.length ? `<div class="rep-list">
+      ${todayPatientsArr.map(x => `<button class="rep-row" data-act="openPatient" data-id="${x.pid}">
+        <span class="rep-name">${esc(patientName(x.pid))}</span>
+        ${x.count > 1 ? `<span class="rep-sub">${x.count} زيارات</span>` : ''}
+        <span class="rep-chev" dir="ltr">‹</span></button>`).join('')}
+    </div>` : `<p class="muted small" style="margin-top:8px">محدش دخل النهاردة لسه.</p>`}
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <div class="row"><h3 style="margin:0">اللي دفعوا النهاردة (${todayPayersArr.length})</h3>
+      <span class="pill ok right">${money(todayPaidTotal)}</span></div>
+    ${todayPayersArr.length ? `<div class="rep-list">
+      ${todayPayersArr.map(x => `<button class="rep-row" data-act="openPatient" data-id="${x.pid}">
+        <span class="rep-name">${esc(patientName(x.pid))}</span>
+        ${x.count > 1 ? `<span class="rep-sub">${x.count} دفعات</span>` : ''}
+        <span class="rep-amt">${money(x.total)}</span>
+        <span class="rep-chev" dir="ltr">‹</span></button>`).join('')}
+    </div>` : `<p class="muted small" style="margin-top:8px">مفيش مدفوعات النهاردة.</p>`}
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h3>الإيرادات والمصروفات شهريًا</h3>
+    <p class="hint" style="margin-top:-4px">آخر 10 شهور، آخرهم ${esc(monthName)}. الإيراد = اللي اتحصّل فعلاً، والمصروف = المصروفات المسجلة.</p>
+    ${monthBars(months)}
+    <div class="legend"><span><i style="background:var(--primary)"></i>إيراد</span><span><i style="background:var(--accent)"></i>مصروف</span></div>
+    ${monthTable(months)}
+  </div>
+
+  <h3 style="margin:22px 0 0">ملخص الفترة</h3>
+  <div class="grid stats4" style="margin-top:10px">
     <div class="stat"><div class="lbl">حالات</div><div class="val">${visits.length}</div><div class="hint">${Object.keys(patientsIn).length} مريض</div></div>
     <div class="stat"><div class="lbl">قيمة الخدمات</div><div class="val">${money(servicesTotal)}</div><div class="hint">إجمالي الأسعار</div></div>
     <div class="stat ok"><div class="lbl">المحصّل</div><div class="val">${money(collected)}</div><div class="hint">${payments.length} دفعة</div></div>
     <div class="stat"><div class="lbl">المصروفات</div><div class="val">${money(expTotal)}</div><div class="hint">${expenses.length} مصروف</div></div>
   </div>
   <div class="grid k2" style="margin-top:14px">
-    <div class="stat ${netAccrual >= 0 ? 'ok' : 'danger'}"><div class="lbl">صافي الربح (بالخدمات)</div><div class="val">${money(netAccrual)}</div><div class="hint">قيمة الخدمات − المصروفات</div></div>
     <div class="stat ${netCash >= 0 ? 'ok' : 'danger'}"><div class="lbl">صافي الكاش</div><div class="val">${money(netCash)}</div><div class="hint">المحصّل − المصروفات</div></div>
   </div>
 
@@ -1416,14 +1479,14 @@ function viewReports() {
 
   <div class="grid k2" style="margin-top:14px">
     <div class="card">
-      <h3>المرضى اللي دخلوا (${visits.length})</h3>
+      <h3>زيارات الفترة (${visits.length})</h3>
       ${visits.length ? `<div class="table-wrap"><table><thead><tr><th>المريض</th><th>الخدمة</th><th>السعر</th><th>التاريخ</th></tr></thead>
         <tbody>${visits.slice().sort((a, b) => b.date.localeCompare(a.date)).map(v => `<tr>
           <td>${esc(patientName(v.patientId))}</td><td>${esc(v.serviceName || '—')}</td><td>${money(v.price)}</td><td>${fmtDateShort(v.date)}</td></tr>`).join('')}
         </tbody></table></div>` : `<p class="muted small">مفيش حالات في الفترة دي.</p>`}
     </div>
     <div class="card">
-      <h3>اللي دفعوا (${payments.length})</h3>
+      <h3>مدفوعات الفترة (${payments.length})</h3>
       ${payments.length ? `<div class="table-wrap"><table><thead><tr><th>المريض</th><th>المبلغ</th><th>التاريخ</th></tr></thead>
         <tbody>${payments.slice().sort((a, b) => b.date.localeCompare(a.date)).map(p => `<tr>
           <td>${esc(patientName(p.patientId))}</td><td>${money(p.amount)}</td><td>${fmtDateShort(p.date)}</td></tr>`).join('')}
@@ -1435,6 +1498,91 @@ function viewReports() {
         : `<p class="muted small">مفيش مصروفات.</p>`}
     </div>
   </div>`;
+}
+
+// ---------- تقرير شهري: إيراد ومصروف لكل شهر ----------
+function niceMax(v) {
+  if (v <= 0) return 1;
+  const exp = Math.floor(Math.log10(v));
+  const base = Math.pow(10, exp);
+  const f = v / base;
+  const step = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+  return step * base;
+}
+function shortMoney(v) {
+  const n = Math.round(Number(v) || 0);
+  if (Math.abs(n) >= 1000) {
+    const k = n / 1000;
+    return (Math.abs(k) >= 10 ? Math.round(k) : Math.round(k * 10) / 10) + 'k';
+  }
+  return String(n);
+}
+function plainMoney(v) { return (Math.round(Number(v) || 0)).toLocaleString('en-US'); }
+
+// آخر 10 شهور، آخرهم الشهر الحالي. أي شهر مفيش فيه بيانات بيظهر أصفار.
+function monthlySeries(count) {
+  const today = todayISO();
+  const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7));
+  const out = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const d = new Date(y, m - 1 - i, 1);
+    const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    const inMonth = (s) => String(s || '').slice(0, 7) === key;
+    const pays = db.payments.filter(p => inMonth(p.date));
+    const exps = db.expenses.filter(e => inMonth(e.date));
+    const vis = db.visits.filter(v => inMonth(v.date));
+    const pats = {};
+    vis.forEach(v => { pats[v.patientId] = 1; });
+    const rev = pays.reduce((t, p) => t + (Number(p.amount) || 0), 0);
+    const exp = exps.reduce((t, e) => t + (Number(e.amount) || 0), 0);
+    out.push({
+      key: key, num: d.getMonth() + 1, label: fmtDate(key + '-01', { month: 'long' }),
+      rev: rev, exp: exp, profit: rev - exp, patients: Object.keys(pats).length,
+      current: key === today.slice(0, 7)
+    });
+  }
+  return out;
+}
+
+function monthBars(months) {
+  const W = 340, H = 214, padL = 40, padR = 8, padT = 12, padB = 40;
+  const plotH = H - padT - padB, plotW = W - padL - padR;
+  const maxV = Math.max(1, ...months.map(m => Math.max(m.rev, m.exp)));
+  const top = niceMax(maxV);
+  const yOf = (v) => padT + plotH - (Math.max(0, v) / top) * plotH;
+  const slot = plotW / months.length;
+  const bw = Math.max(5, Math.min(12, slot * 0.32));
+  const steps = [0, 0.25, 0.5, 0.75, 1];
+  const grid = steps.map(s => {
+    const v = top * s, y = yOf(v);
+    return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="currentColor" stroke-opacity="${s === 0 ? '.28' : '.1'}" stroke-width="1"/>
+      <text x="${padL - 6}" y="${y + 3.5}" text-anchor="end" font-size="9.5" fill="currentColor" fill-opacity=".55">${shortMoney(v)}</text>`;
+  }).join('');
+  const bars = months.map((m, i) => {
+    const cx = padL + slot * i + slot / 2;
+    const xr = cx - bw - 1.5, xe = cx + 1.5;
+    const hR = Math.max(0, padT + plotH - yOf(m.rev));
+    const hE = Math.max(0, padT + plotH - yOf(m.exp));
+    return `<rect x="${xr}" y="${yOf(m.rev)}" width="${bw}" height="${hR}" rx="2.5" fill="var(--primary)"><title>${m.label}: إيراد ${plainMoney(m.rev)}</title></rect>
+      <rect x="${xe}" y="${yOf(m.exp)}" width="${bw}" height="${hE}" rx="2.5" fill="var(--accent)"><title>${m.label}: مصروف ${plainMoney(m.exp)}</title></rect>
+      <text x="${cx}" y="${H - padB + 16}" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="${m.current ? '.95' : '.55'}" font-weight="${m.current ? '700' : '400'}">${m.num}</text>`;
+  }).join('');
+  return `<svg class="mchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="الإيرادات والمصروفات شهريًا">
+    ${grid}${bars}
+  </svg>
+  <div class="mchart-cap">الأرقام تحت الأعمدة = رقم الشهر</div>`;
+}
+
+function monthTable(months) {
+  return `<div class="table-wrap" style="margin-top:6px"><table class="mtab">
+    <thead><tr><th>الشهر</th><th>إيراد<div class="th-sub">ج.م</div></th><th>مصروف<div class="th-sub">ج.م</div></th><th>ربح<div class="th-sub">ج.م</div></th><th>مرضى</th></tr></thead>
+    <tbody>${months.map(m => `<tr class="${m.current ? 'on' : ''}">
+      <td class="mtab-m">${esc(m.label)}</td>
+      <td class="num" dir="ltr">${plainMoney(m.rev)}</td>
+      <td class="num" dir="ltr">${plainMoney(m.exp)}</td>
+      <td class="num ${m.profit > 0 ? 'pos' : m.profit < 0 ? 'neg' : 'zero'}" dir="ltr">${plainMoney(m.profit)}</td>
+      <td class="num" dir="ltr">${m.patients}</td>
+    </tr>`).join('')}</tbody></table></div>`;
 }
 
 function barChart(days, rev, exp) {
