@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217O';
+const APP_VERSION = '1.0.0 · 20261217P';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1755,6 +1755,12 @@ function viewSettings() {
     <button class="btn danger sm" data-act="resetAll" style="margin-top:8px">مسح كل البيانات</button>
   </div>` : ''}
 
+  <div class="card">
+    <h3>تحديث التطبيق</h3>
+    <p class="small muted">لو التطبيق باين على نسخة قديمة، دوس هنا وهو ينزّل آخر نسخة ويفتح من جديد. الزرار ده بيمسح ملفات النسخة القديمة بس — <b>بياناتك (المرضى والحسابات) مش هتتمسح</b>.</p>
+    <button class="btn ghost sm" data-act="forceUpdate" style="margin-top:8px">تحديث النسخة (من غير مسح البيانات)</button>
+  </div>
+
   <p class="hint" style="text-align:center;margin-top:18px">${esc(db.clinic.name)} · الإصدار ${APP_VERSION}</p>`;
 }
 
@@ -2525,6 +2531,22 @@ const ACTIONS = {
     closeModal(); render(); toast('الدواء اتشال من القائمة');
   },
 
+  forceUpdate: async () => {
+    if (!confirm('هنمسح ملفات النسخة القديمة من التطبيق ونفتحه من جديد. بياناتك (المرضى والحسابات) مش هتتمسح. نكمل؟')) return;
+    toast('بيحدّث النسخة…');
+    try {
+      if (window.caches && caches.keys) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map(k => caches.delete(k)));
+      }
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(r => r.unregister()));
+      }
+    } catch (e) {}
+    setTimeout(() => { try { location.reload(); } catch (e) {} }, 500);
+  },
+
   backupNow: async () => {
     try {
       toast('بيعمل نسخة…');
@@ -3056,6 +3078,9 @@ function init() {
       check();
       setTimeout(check, 4000);
       setInterval(check, 30 * 60 * 1000);
+      // التطبيق ممكن يفضل مفتوح في الخلفية ساعات، فبنسأل تاني كل ما يرجع للمقدمة
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+      window.addEventListener('focus', check);
     }).catch(() => {});
   }
   window.addEventListener('hashchange', () => {
