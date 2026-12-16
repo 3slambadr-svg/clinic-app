@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AN';
+const APP_VERSION = '1.0.0 · 20261217AO';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -934,6 +934,11 @@ function fuCard(f, opts) {
   const late = f.date < todayISO() ? daysBetween(f.date, todayISO()) : 0;
   const pat = patientById(pid) || {};
   const miss = Number(f.missedCount) || 0;
+  const pbal = patientBalance(pid);
+  const pchg = patientCharges(pid);
+  const payState = pbal > 0.001 ? { cls: 'due', txt: 'عليه ' + money(pbal) }
+    : pbal < -0.001 ? { cls: 'credit', txt: 'له ' + money(Math.abs(pbal)) }
+    : pchg > 0.001 ? { cls: 'ok', txt: 'مسدد' } : null;
   return `<div class="fu-item${soon ? ' fu-' + soon : ''}" style="margin-top:8px">
     ${soon ? `<span class="fu-badge">${soon === 'today' ? 'النهارده' : 'بكره'}</span>` : ''}
     <div class="fu-top">
@@ -944,6 +949,7 @@ function fuCard(f, opts) {
           <small class="fu-when">${fmtDM(f.date)}</small>
           ${late ? `<small class="fu-late">${lateText(late)}</small>` : ''}
           ${(f.note || miss) ? `<small class="fu-note">${f.note ? esc(f.note) : ''}${f.note && miss ? ' · ' : ''}${miss ? 'غاب ' + miss + ' مرة' : ''}</small>` : ''}
+          ${payState ? `<small class="fu-money ${payState.cls}">${payState.txt}</small>` : ''}
         </div>
       </div>
       <div class="fu-quick">
