@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217Q';
+const APP_VERSION = '1.0.0 · 20261217R';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1422,14 +1422,6 @@ function viewReports() {
     <label class="field" style="margin:0"><span>لـ</span><input type="date" value="${state.reportTo}" data-act="reportTo"></label>
   </div></div>` : ''}
   <p class="muted small" style="margin-bottom:12px">${esc(label)} · ${fmtDate(from)} → ${fmtDate(to)}</p>
-
-  <div class="card rep-month">
-    <div class="rep-month-num">${monthPatientCount}</div>
-    <div>
-      <div class="rep-month-lbl">مريض دخلوا العيادة في ${esc(monthName)}</div>
-      <div class="hint">${monthVisits.length} زيارة من ${fmtDateShort(monthStart)} لحد النهاردة · العدد لمرضى مختلفين</div>
-    </div>
-  </div>
 
   <div class="card" style="margin-top:14px">
     <h3 style="margin:0">مرضى النهاردة (${todayPatientsArr.length})</h3>
