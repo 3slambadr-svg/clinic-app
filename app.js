@@ -1769,9 +1769,16 @@ const FORMS = {
         setupBusy = false;
         await Cloud.signOutUser().catch(() => {});
         $('#lock-body').innerHTML = cloudLoginHTML();
-        return toast('فيه عيادة معمولة بالفعل على المشروع ده — سجّل دخول بحسابك');
+        return toast('مش قادر أنشئ العيادة — يا إما عيادة معمولة بالفعل (سجّل دخول بحسابك)، يا إما قواعد Firestore لسه ما اتنشرتش صح');
       }
-      await Cloud.createAdminDoc(d.name, d.email);
+      try {
+        await Cloud.createAdminDoc(d.name, d.email);
+      } catch (eD) {
+        setupBusy = false;
+        await Cloud.signOutUser().catch(() => {});
+        $('#lock-body').innerHTML = cloudLoginHTML();
+        return toast('القواعد رفضت إنشاء حساب المدير — راجع خطوة Firestore Rules');
+      }
       if (!db.services.length) db.services = SEED_SERVICES.map((x, i) => ({ id: uid('svc'), name: x.name, price: x.price, active: true, order: i }));
       const batchItems = db.services.map(x => ({ coll: 'services', item: x }));
       for (const b of batchItems) { try { await Cloud.write(b.coll, b.item.id, b.item); } catch (e) {} }
