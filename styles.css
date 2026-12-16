@@ -161,8 +161,8 @@ td.actions{white-space:nowrap; text-align:end}
 .list-item{display:flex; align-items:center; gap:12px; padding:12px; border:1px solid var(--line); border-radius:14px; background:var(--surface); flex-wrap:wrap}
 .list-item + .list-item{margin-top:8px}
 .list-item .who{flex:1 1 150px; min-width:0}
-.list-item .who b{display:block; font-size:.95rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-.list-item .who small{color:var(--muted); display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.list-item .who b{display:block; font-size:.95rem; white-space:normal; overflow-wrap:anywhere; line-height:1.4}
+.list-item .who small{color:var(--muted); display:block; white-space:normal; overflow-wrap:anywhere; line-height:1.4}
 .list-item .avatar-lg{flex:0 0 auto}
 .list-item .btn{flex:0 0 auto}
 @media(max-width:560px){
@@ -170,7 +170,7 @@ td.actions{white-space:nowrap; text-align:end}
   .list-item .who{flex:1 1 100%; order:1}
   .list-item .avatar-lg{order:0}
   .list-item .btn{order:2}
-  .list-item .who b{white-space:nowrap}
+  .list-item .who b{white-space:normal}
 }
 .avatar-lg{width:40px; height:40px; border-radius:12px; background:var(--primary-weak); color:var(--primary-2); display:inline-flex; align-items:center; justify-content:center; font-weight:800; flex:0 0 auto}
 
@@ -226,8 +226,7 @@ td.actions{white-space:nowrap; text-align:end}
 .q-item .who{flex:1 1 140px; min-width:0}
 .q-item .who b{max-width:100%}
 .q-item .who small{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-.q-item .who b{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-.q-item .who small{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.q-item .who b{display:block; white-space:normal; overflow-wrap:anywhere; line-height:1.4}
 @media(max-width:560px){
   .q-item .who{flex:1 1 calc(100% - 70px)}
 }
@@ -353,7 +352,7 @@ td.actions{white-space:nowrap; text-align:end}
 [data-theme=dark] .wa-btn{background:#1fa855; color:#fff}
 .acc-actions{display:flex; align-items:center; gap:8px; flex:0 0 auto}
 /* كارت المديونية: الاسم سطرين على الأكثر وباقي التفاصيل تحته */
-.list-item .who b{white-space:normal; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical}
+.list-item .who b{white-space:normal; overflow-wrap:anywhere; line-height:1.4}
 @media(max-width:560px){
   .acc-actions{margin-inline-start:auto}
 }
@@ -361,7 +360,7 @@ td.actions{white-space:nowrap; text-align:end}
 /* كارت المديونية: الاسم ياخد السطر كامل والأزرار تحته */
 .acc-item{flex-wrap:wrap}
 .acc-item .who{flex:1 1 auto; min-width:0}
-.acc-item .who b{white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; line-height:1.35}
+.acc-item .who b{white-space:normal; overflow-wrap:anywhere; line-height:1.35}
 .acc-item .who small{white-space:normal}
 @media(max-width:560px){
   .acc-item .who{flex:1 1 calc(100% - 76px); order:1}
@@ -450,14 +449,14 @@ td.actions{white-space:nowrap; text-align:end}
 .fu-item.fu-today .fu-badge{background:var(--fu-today-weak); color:var(--fu-today); border-color:var(--fu-today-line)}
 .fu-item.fu-tomorrow .fu-badge{background:var(--fu-tomorrow-weak); color:var(--fu-tomorrow); border-color:var(--fu-tomorrow-line)}
 .fu-item .who{flex:1 1 auto; min-width:0}
-.fu-item .who b{display:block; font-size:.95rem; line-height:1.55; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-bottom:2px}
+.fu-item .who b{display:block; font-size:.95rem; line-height:1.45; white-space:normal; overflow-wrap:anywhere; margin-bottom:2px}
 .fu-item .who .fu-when{display:block; font-size:.82rem; font-weight:700; color:var(--text); line-height:1.55}
 .fu-item .who .fu-note{display:block; font-size:.76rem; color:var(--muted); line-height:1.5; margin-top:1px}
 .fu-item .avatar-lg{flex:0 0 auto}
 .fu-item .fu-top{display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:10px; flex:1 1 100%; margin-top:8px}
 .fu-item:not(.fu-today):not(.fu-tomorrow) .fu-top{margin-top:2px}
 .fu-item .fu-id{display:flex; align-items:flex-start; gap:10px; min-width:0}
-.fu-item .fu-quick{display:flex; flex-direction:column; gap:5px; width:104px; flex:0 0 104px}
+.fu-item .fu-quick{display:flex; flex-direction:column; gap:5px; width:94px; flex:0 0 94px}
 .fu-item .fu-quick .btn{width:100%; font-size:.68rem; padding:3px 4px; line-height:1.5; white-space:nowrap}
 .fu-item .fu-quick .fu-cancel-btn{background:none; border-color:transparent; color:var(--muted); text-decoration:underline}
 .fu-item .fu-quick .fu-cancel-btn:hover{color:var(--danger)}
