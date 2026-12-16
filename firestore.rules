@@ -103,6 +103,14 @@ service cloud.firestore {
         allow delete: if can(cid, 'prescribe') && can(cid, 'delete');
       }
 
+      // النسخ الاحتياطي: المدير بس
+      match /backups/{doc} {
+        allow read, write: if isAdmin(cid);
+        match /parts/{part} {
+          allow read, write: if isAdmin(cid);
+        }
+      }
+
       match /followups/{doc} {
         allow read: if can(cid, 'patients') || can(cid, 'book');
         allow write: if can(cid, 'patients') || can(cid, 'book');

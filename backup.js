@@ -1,0 +1,163 @@
+/* ==========================================================================
+   النسخ الاحتياطي التلقائي (Firestore)
+   - snapshot كامل لكل مجموعات العيادة
+   - ضغط gzip + base64، وتقسيمه أجزاء لو كبر (حد المستند 1MB)
+   - آخر 15 نسخة بس، والأقدم بيتحذف
+   - الاستعادة بترجّع البيانات زي ما كانت بالظبط (بتحذف اللي اتضاف بعد النسخة)
+   المنطق هنا مستقل عن Firebase عشان يتختبر لوحده (بيتعامل مع adapter fs).
+   ========================================================================== */
+(function (root) {
+  'use strict';
+
+  const BACKUP_COLLS = ['services', 'drugs', 'patients', 'bookings', 'visits', 'payments', 'expenses', 'prescriptions', 'followups'];
+  const MAX_BACKUPS = 15;
+  const CHUNK_CHARS = 600000;     // أقل من حد 1MB للمستند بهامش
+  const AUTO_EVERY_MS = 12 * 60 * 60 * 1000;
+
+  /* ---------- ضغط ---------- */
+  function bytesToBase64(bytes) {
+    let s = '';
+    const step = 0x8000;
+    for (let i = 0; i < bytes.length; i += step) {
+      s += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+    }
+    return root.btoa ? root.btoa(s) : Buffer.from(bytes).toString('base64');
+  }
+  function base64ToBytes(b64) {
+    if (root.atob) {
+      const bin = root.atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+    return new Uint8Array(Buffer.from(b64, 'base64'));
+  }
+
+  async function encodePayload(obj) {
+    const json = JSON.stringify(obj);
+    if (typeof root.CompressionStream === 'function') {
+      try {
+        const cs = new root.CompressionStream('gzip');
+        const stream = new root.Blob([json]).stream().pipeThrough(cs);
+        const buf = await new root.Response(stream).arrayBuffer();
+        return { encoding: 'gzip+b64', payload: bytesToBase64(new Uint8Array(buf)) };
+      } catch (e) { /* fallback */ }
+    }
+    return { encoding: 'json', payload: json };
+  }
+
+  async function decodePayload(encoding, payload) {
+    if (encoding === 'gzip+b64') {
+      const bytes = base64ToBytes(payload);
+      const ds = new root.DecompressionStream('gzip');
+      const stream = new root.Blob([bytes]).stream().pipeThrough(ds);
+      const text = await new root.Response(stream).text();
+      return JSON.parse(text);
+    }
+    return JSON.parse(payload);
+  }
+
+  function chunkString(s, size) {
+    const out = [];
+    for (let i = 0; i < s.length; i += size) out.push(s.slice(i, i + size));
+    return out.length ? out : [''];
+  }
+
+  /* ---------- التخطيط للاستعادة ---------- */
+  function planRestore(backup, current) {
+    const toSet = [], toDelete = [];
+    BACKUP_COLLS.forEach(function (c) {
+      const b = backup[c] || [];
+      const cur = current[c] || [];
+      const bIds = {};
+      b.forEach(function (item) { bIds[item.id] = true; toSet.push({ coll: c, id: item.id, data: item }); });
+      cur.forEach(function (item) { if (!bIds[item.id]) toDelete.push({ coll: c, id: item.id }); });
+    });
+    return { toSet: toSet, toDelete: toDelete };
+  }
+
+  function toRotate(list) {
+    const sorted = (list || []).slice().sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+    return sorted.slice(MAX_BACKUPS).map(function (b) { return b.id; });
+  }
+
+  /* ---------- نسخة جديدة ---------- */
+  async function runBackup(fs, opts) {
+    opts = opts || {};
+    const snapshot = {};
+    const counts = {};
+    let total = 0;
+    for (const c of BACKUP_COLLS) {
+      const docs = await fs.listDocs(c);
+      snapshot[c] = docs;
+      counts[c] = docs.length;
+      total += docs.length;
+    }
+    if (opts.clinic) snapshot.clinic = opts.clinic;
+    const enc = await encodePayload(snapshot);
+    const parts = chunkString(enc.payload, CHUNK_CHARS);
+    const createdAt = new Date().toISOString();
+    const id = 'bk_' + createdAt.replace(/[-:.TZ]/g, '').slice(0, 14) + '_' + Math.random().toString(36).slice(2, 7);
+    const meta = {
+      id: id,
+      createdAt: createdAt,
+      encoding: enc.encoding,
+      parts: parts.length,
+      bytes: enc.payload.length,
+      records: total,
+      counts: counts,
+      by: opts.by || '',
+      app: opts.app || ''
+    };
+    await fs.setBackup(meta);
+    for (let i = 0; i < parts.length; i++) await fs.setPart(id, i, { data: parts[i] });
+    const list = await fs.listBackups();
+    const old = toRotate(list);
+    for (const oid of old) await fs.deleteBackup(oid);
+    return { meta: meta, removed: old };
+  }
+
+  /* ---------- استعادة ---------- */
+  async function restore(fs, backupId) {
+    const meta = await fs.getBackup(backupId);
+    if (!meta) throw new Error('النسخة مش موجودة');
+    let payload = '';
+    for (let i = 0; i < meta.parts; i++) {
+      const p = await fs.getPart(backupId, i);
+      if (!p || typeof p.data !== 'string') throw new Error('جزء ناقص من النسخة رقم ' + i);
+      payload += p.data;
+    }
+    const data = await decodePayload(meta.encoding, payload);
+    const current = {};
+    for (const c of BACKUP_COLLS) current[c] = await fs.listDocs(c);
+    const plan = planRestore(data, current);
+    await fs.applyRestore(plan, data.clinic || null);
+    return { set: plan.toSet.length, deleted: plan.toDelete.length, clinic: data.clinic || null };
+  }
+
+  /* ---------- تلقائي كل 12 ساعة ---------- */
+  async function maybeAuto(fs, opts) {
+    opts = opts || {};
+    if (!opts.isAdmin) return { skipped: 'not-admin' };
+    const list = await fs.listBackups();
+    const newest = list && list.length ? list[0].createdAt : null;
+    const lastMs = newest ? Date.parse(newest) : 0;
+    if (lastMs && (Date.now() - lastMs) < AUTO_EVERY_MS) return { skipped: 'recent', newest: newest };
+    const res = await runBackup(fs, opts);
+    return { created: res.meta, removed: res.removed };
+  }
+
+  root.BackupCore = {
+    BACKUP_COLLS: BACKUP_COLLS,
+    MAX_BACKUPS: MAX_BACKUPS,
+    AUTO_EVERY_MS: AUTO_EVERY_MS,
+    encodePayload: encodePayload,
+    decodePayload: decodePayload,
+    chunkString: chunkString,
+    planRestore: planRestore,
+    toRotate: toRotate,
+    runBackup: runBackup,
+    restore: restore,
+    maybeAuto: maybeAuto
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

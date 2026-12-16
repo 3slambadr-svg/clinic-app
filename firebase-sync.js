@@ -202,6 +202,90 @@
     return true;
   }
 
+
+  /* ---------------- النسخ الاحتياطي ---------------- */
+  const backupFs = {
+    async listDocs(coll) {
+      const snap = await clinicDoc().collection(coll).get();
+      return snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+    },
+    async setBackup(meta) {
+      await clinicDoc().collection('backups').doc(meta.id).set(clean(meta));
+    },
+    async getBackup(id) {
+      const snap = await clinicDoc().collection('backups').doc(id).get();
+      return snap.exists ? Object.assign({ id: snap.id }, snap.data()) : null;
+    },
+    async listBackups() {
+      const snap = await clinicDoc().collection('backups').orderBy('createdAt', 'desc').limit(40).get();
+      return snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+    },
+    async setPart(id, i, obj) {
+      await clinicDoc().collection('backups').doc(id).collection('parts').doc(String(i)).set(obj);
+    },
+    async getPart(id, i) {
+      const snap = await clinicDoc().collection('backups').doc(id).collection('parts').doc(String(i)).get();
+      return snap.exists ? snap.data() : null;
+    },
+    async deleteBackup(id) {
+      const ref = clinicDoc().collection('backups').doc(id);
+      const parts = await ref.collection('parts').get();
+      for (const d of parts.docs) { await d.ref.delete(); }
+      await ref.delete();
+    },
+    async applyRestore(plan, clinicData) {
+      const ops = [];
+      plan.toDelete.forEach(function (o) {
+        ops.push({ type: 'del', ref: clinicDoc().collection(o.coll).doc(o.id) });
+      });
+      plan.toSet.forEach(function (o) {
+        ops.push({ type: 'set', ref: clinicDoc().collection(o.coll).doc(o.id), data: clean(o.data) });
+      });
+      if (clinicData) ops.push({ type: 'set', ref: clinicDoc(), data: clinicData });
+      const CH = 400;
+      for (let i = 0; i < ops.length; i += CH) {
+        const batch = store.batch();
+        ops.slice(i, i + CH).forEach(function (o) {
+          if (o.type === 'del') batch.delete(o.ref); else batch.set(o.ref, o.data);
+        });
+        await batch.commit();
+      }
+    }
+  };
+
+  async function backupNow(db) {
+    if (!online) throw new Error('مفيش اتصال بالسحابة');
+    if (!window.BackupCore) throw new Error('موديول النسخ الاحتياطي مش محمّل');
+    return await window.BackupCore.runBackup(backupFs, {
+      by: (authUser && authUser.email) || '',
+      app: 'clinic-app',
+      clinic: db.clinic
+    });
+  }
+
+  async function listBackups() {
+    if (!online) return [];
+    return await backupFs.listBackups();
+  }
+
+  async function restoreBackup(id) {
+    if (!online) throw new Error('مفيش اتصال بالسحابة');
+    return await window.BackupCore.restore(backupFs, id);
+  }
+
+  async function maybeAutoBackup(db, isAdmin) {
+    if (!online || !window.BackupCore) return null;
+    try {
+      const r = await window.BackupCore.maybeAuto(backupFs, {
+        isAdmin: !!isAdmin,
+        by: (authUser && authUser.email) || '',
+        app: 'clinic-app',
+        clinic: db.clinic
+      });
+      return r;
+    } catch (e) { lastError = e.message; return null; }
+  }
+
   window.Cloud = {
     enabled: ENABLED,
     get online() { return online; },
@@ -215,6 +299,8 @@
     myDoc: myDoc, startSync: startSync,
     write: write, patch: patch, remove: remove, writeClinic: writeClinic,
     pushAll: pushAll, cloudIsEmpty: cloudIsEmpty,
+    backupNow: backupNow, listBackups: listBackups, restoreBackup: restoreBackup,
+    maybeAutoBackup: maybeAutoBackup,
     status: function () {
       if (!ENABLED) return { mode: 'local', label: 'محلي' };
       if (!authUser) return { mode: 'cloud', label: 'غير مسجل' };

@@ -313,6 +313,11 @@ async function startApp() {
   $('#avatar').textContent = initials(user.name);
   render();
   checkNotifications();
+  if (cloudEnabled() && u.role === 'admin' && window.Cloud && Cloud.maybeAutoBackup) {
+    Cloud.maybeAutoBackup(db, true).then(function (r) {
+      if (r && r.created) { toast('اتعملت نسخة احتياطية تلقائية'); if (state.route === 'settings') loadBackupList(); }
+    });
+  }
 }
 
 function logout() {
@@ -438,6 +443,27 @@ function showPending(name) {
   $('#lock-body').innerHTML = cloudPendingHTML(name);
 }
 
+async function loadBackupList() {
+  const box = $('#backupList');
+  if (!box) return;
+  try {
+    const list = await Cloud.listBackups();
+    if (!list.length) { box.innerHTML = '<span class="muted">مفيش نسخ لسه — أول نسخة بتتعمل تلقائي أول ما تفتح التطبيق.</span>'; return; }
+    box.innerHTML = list.map(function (b) {
+      const d = new Date(b.createdAt);
+      const when = d.toLocaleString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      return '<div class="list-item" style="margin-top:6px">' +
+        '<div class="who" style="flex:1"><b>' + esc(when) + '</b><small>' +
+        (b.records || 0) + ' سجل · ' + Math.max(1, Math.round((b.bytes || 0) / 1024)) + ' كيلوبايت' +
+        (b.parts > 1 ? ' · ' + b.parts + ' أجزاء' : '') + '</small></div>' +
+        '<button class="btn ghost sm" data-act="restoreBackup" data-id="' + esc(b.id) + '">استعادة</button>' +
+        '</div>';
+    }).join('');
+  } catch (e) {
+    box.innerHTML = '<span class="muted">مش قادر أجيب قائمة النسخ دلوقتي.</span>';
+  }
+}
+
 async function showApp() {
   const u = currentUser();
   if (!u) return;
@@ -559,6 +585,7 @@ function render() {
     $('#view').innerHTML = `<div class="card"><h2>حصل خطأ في عرض الصفحة</h2><p class="muted small">${esc(e.message)}</p></div>`;
   }
   updateBell();
+  if (state.route === 'settings' && cloudEnabled() && can('settings')) loadBackupList();
 }
 
 function overdueBadgeHTML() {
@@ -1268,6 +1295,13 @@ function viewSettings() {
     <p class="hint" style="margin-top:8px">آخر نسخة: ${db.settings.lastBackupAt ? fmtDate(db.settings.lastBackupAt.slice(0, 10)) + ' · ' + new Date(db.settings.lastBackupAt).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : 'مفيش'}</p>
   </div>
 
+  ${cloudEnabled() && isAdmin ? `<div class="card">
+    <div class="row"><h3 style="margin:0">النسخ الاحتياطي التلقائي</h3>
+      <button class="btn soft sm right" data-act="backupNow">نسخة دلوقتي</button></div>
+    <p class="small muted">نسخة كاملة لكل بيانات العيادة بتتعمل تلقائيًا كل 12 ساعة، وآخر 15 نسخة بس بتتحفظ والأقدم بيتحذف لوحده. النسخ محفوظة في نفس قاعدة البيانات السحابية، والمدير بس اللي يشوفها.</p>
+    <div id="backupList" class="small" style="margin-top:10px"><span class="muted">بتحميل النسخ…</span></div>
+  </div>` : ''}
+
   ${cloudEnabled() ? `<div class="card">
     <h3>المزامنة السحابية</h3>
     <p class="small">${sync.label === 'متزامن' ? 'البيانات بتتحفظ في Firebase وبتظهر على كل الأجهزة لحظيًا.' : 'بيتم الاتصال بالسحابة…'}</p>
@@ -1725,6 +1759,33 @@ const ACTIONS = {
   addDrug: () => drugModal(),
   delDrug: (el) => { delRec('drugs', el.dataset.id); render(); },
 
+  backupNow: async () => {
+    try {
+      toast('بيعمل نسخة…');
+      const r = await Cloud.backupNow(db);
+      toast('اتعملت نسخة (' + r.meta.records + ' سجل)');
+      if (r.removed && r.removed.length) toast('اتمسحت ' + r.removed.length + ' نسخة قديمة');
+      loadBackupList();
+    } catch (e) { toast('النسخة فشلت: ' + (e.message || e)); }
+  },
+  restoreBackup: (el) => {
+    const id = el.dataset.id;
+    openModal('استعادة نسخة احتياطية', `
+      <p class="small">الاستعادة هترجّع بيانات العيادة زي ما كانت في النسخة دي بالظبط: أي سجل اتضاف بعدها هيتحذف، وأي تعديل أو حذف بعدها هيرجع.</p>
+      <p class="small" style="color:var(--danger);font-weight:600">ده تغيير كبير ومش بيترجع بضغطة. متأكد؟</p>
+      <div class="modal-foot"><button class="btn danger" data-act="restoreConfirm" data-id="${esc(id)}">أيوه، استرجع</button>
+        <button class="btn ghost" data-act="closeModal">إلغاء</button></div>`);
+  },
+  restoreConfirm: async (el) => {
+    const id = el.dataset.id;
+    closeModal();
+    try {
+      toast('بيسترجع…');
+      const r = await Cloud.restoreBackup(id);
+      toast('اترجعت: ' + r.set + ' سجل، واتمسح ' + r.deleted);
+      render();
+    } catch (e) { toast('الاستعادة فشلت: ' + (e.message || e)); }
+  },
   exportJSON: () => {
     const data = JSON.stringify(db, null, 2);
     const blob = new Blob([data], { type: 'application/json' });
