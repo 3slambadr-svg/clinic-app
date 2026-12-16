@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AY';
+const APP_VERSION = '1.0.0 · 20261217AZ';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -2339,7 +2339,8 @@ function svcRead(box) {
 function svcRecalc(box) {
   if (!box) return;
   let gross = 0;
-  Array.from(box.querySelectorAll('[data-svc-line]')).forEach(l => {
+  const lines = Array.from(box.querySelectorAll('[data-svc-line]'));
+  lines.forEach(l => {
     const p = l.querySelector('.svc-price');
     const v = String(p ? p.value : '').trim();
     const pr = v === '' ? 0 : num(v);
@@ -2368,7 +2369,9 @@ function svcRecalc(box) {
       ? (disc > gross
         ? 'الخصم أكبر من سعر الخدمات — راجع الرقم.'
         : 'الخدمات ' + money(gross) + ' − خصم ' + money(disc) + ' = ' + money(net))
-      : (gross ? 'الخدمات ' + money(gross) : 'لسه مفيش خدمة — اختار من «ضيف خدمة».');
+      : (gross ? 'الخدمات ' + money(gross)
+        : (lines.length ? 'السطر متسجل من غير سعر — لو حصلت فلوس اكتبها في «دفع الآن».'
+          : 'لسه مفيش خدمة — اختار من «ضيف خدمة».'));
   }
 }
 // بعد أي تعديل في المحرّر: نظّب ملخص «خلص الحساب» لو إحنا جواه
@@ -2463,13 +2466,22 @@ function paymentModal(pid) {
 
 /* ---------- checkout a booking ---------- */
 // ملخص الحساب: السعر ناقص اللي اتدفع = الباقي، وده اللي بيتسجل مديونية على المريض
-function checkoutSumHTML(price, paid, settled) {
+function checkoutSumHTML(price, paid, settled, pbal) {
   const p = Math.round((Number(price) || 0) * 100) / 100;
   const q = Math.round((Number(paid) || 0) * 100) / 100;
   const left = Math.round((p - q) * 100) / 100;
-  if (!p) return settled
-    ? `<p class="hint ok-text" id="ckSum">الحساب مسدد — دوس «تم» وخلاص، مش محتاج تحط أي حاجة.</p>`
-    : `<p class="hint" id="ckSum">من غير سعر — لو سبتها فاضية الزيارة هتتحسب مجانية (0 ج.م).</p>`;
+  const bal = Math.round((Number(pbal) || 0) * 100) / 100;
+  // متابعة من غير سعر: الزيارة بتتسجل من غير فلوس، والدفعة بتتخصم من حساب المريض
+  if (!p) {
+    if (q > 0) {
+      const after = Math.round((bal - q) * 100) / 100;
+      return `<p class="hint" id="ckSum">الزيارة هتتسجل من غير سعر، و<b>${money(q)}</b> هتتخصم من حساب المريض${
+        after > 0.001 ? ' — الباقي عليه <b>' + money(after) + '</b>' : bal > 0.001 ? ' — الحساب مسدد' : ''}.</p>`;
+    }
+    return settled
+      ? `<p class="hint ok-text" id="ckSum">الحساب مسدد — دوس «تم» وخلاص، مش محتاج تحط أي حاجة.</p>`
+      : `<p class="hint" id="ckSum">من غير سعر — لو حصلت فلوس اكتبها في «دفع الآن» وهتتخصم من حسابه، ولو سبتها فاضية الزيارة هتتحسب مجانية.</p>`;
+  }
   if (left <= 0) return `<p class="hint" id="ckSum">الحساب مسدد بالكامل.</p>`;
   return `<p class="hint" id="ckSum">الباقي <b>${money(left)}</b> هيتسجل مديونية على حساب المريض.</p>`;
 }
@@ -2478,19 +2490,29 @@ function refreshCheckoutSum(form) {
   if (!box) return;
   const pr = form.querySelector('[name=price]');
   const pa = form.querySelector('[name=paid]');
-  box.outerHTML = checkoutSumHTML(pr ? pr.value : 0, pa ? pa.value : 0, form.dataset.settled === '1');
+  box.outerHTML = checkoutSumHTML(pr ? pr.value : 0, pa ? pa.value : 0, form.dataset.settled === '1', form.dataset.pbal);
 }
 function checkoutModal(bid) {
   const b = db.bookings.find(x => x.id === bid);
   if (!b) return;
+  const fuSvc = (db.services || []).find(s => svcKey(s.name) === svcKey('متابعة'));
+  const hadVisits = patientVisits(b.patientId).length > 0 || patientCharges(b.patientId) > 0.001;
+  // الحجز اللي جاي من «حضر» في المتابعات = متابعة، وكذلك لو الخدمة نفسها «متابعة»،
+  // وكذلك المريض اللي ليه زيارات قبل كده ومفيش خدمة متحددة في الحجز: ده بياخد متابعة مش كشف جديد.
+  const fuByName = svcKey(b.serviceName || '') === svcKey('متابعة');
+  const isFollowup = !!b.fromFollowup || fuByName || (!recItems(b).length && hadVisits);
   // الخدمات جاية من الحجز بسعرها؛ لو حجز قديم من غير سعر بنجيب سعر القايمة
-  const items = recItems(b).map(i => {
+  let items = recItems(b).map(i => {
     if (!i.price && i.serviceId) {
       const sc = serviceById(i.serviceId);
       if (sc && Number(sc.price) > 0) return Object.assign({}, i, { price: Number(sc.price) });
     }
     return i;
   });
+  // سطر «متابعة» بيتحط لوحده — الدكتور مش مطالب يختار خدمة عشان يسجل متابعة
+  if (!items.length && isFollowup) {
+    items = [{ serviceId: fuSvc ? fuSvc.id : '', name: 'متابعة', price: fuSvc ? (Number(fuSvc.price) || 0) : 0 }];
+  }
   const disc = recDiscount(b);
   const gross = Math.round(sum(items, i => i.price) * 100) / 100;
   const net = Math.round(Math.max(0, gross - disc) * 100) / 100;
@@ -2500,9 +2522,15 @@ function checkoutModal(bid) {
   const pState = pbal > 0.001 ? `<b class="due-text">عليه&nbsp;${money(pbal)}</b>`
     : pbal < -0.001 ? `<b class="ok-text">له&nbsp;${money(Math.abs(pbal))}</b>`
     : pchg > 0.001 ? `<b class="ok-text">مسدد</b>` : `<b class="muted">لسه محصلش عليه حساب</b>`;
+  const kindNote = isFollowup
+    ? (b.fromFollowup ? 'الحجز ده متابعة — مش محتاج تختار خدمة، اكتب اللي اتحصل في «دفع الآن».'
+      : 'المريض ده عنده زيارات قبل كده — الزيارة هتتسجل متابعة، مش كشف جديد.')
+    : 'مريض أول مرة — اختار الخدمة من «ضيف خدمة» والسعر بيتحسب لوحده.';
   openModal('خلص الحساب — ' + b.patientName, `
-  <form data-form="checkout" data-id="${b.id}" data-settled="${settled ? '1' : '0'}">
+  <form data-form="checkout" data-id="${b.id}" data-settled="${settled ? '1' : '0'}" data-pbal="${pbal}">
     <p class="hint" style="margin-top:0">حساب المريض دلوقتي: ${pState}</p>
+    <div class="ck-kind"><span class="pill ${isFollowup ? 'warn' : 'info'}">${isFollowup ? 'متابعة' : 'كشف جديد'}</span>
+      <small class="muted">${kindNote}</small></div>
     ${svcEditorHTML(items, disc)}
     <div class="field-row">
       <label class="field"><span>دفع الآن</span>
@@ -2514,7 +2542,7 @@ function checkoutModal(bid) {
       <button type="button" class="btn ghost sm" data-act="ckPaidAll">دفع السعر كله</button>
       <button type="button" class="btn ghost sm" data-act="ckNoPay">مدفعش حاجة</button>
     </div>
-    ${checkoutSumHTML(net, settled ? 0 : net, settled)}
+    ${checkoutSumHTML(net, settled ? 0 : net, settled, pbal)}
     <div class="modal-foot"><button class="btn" type="submit">${settled && !net ? 'تم — سجّل الزيارة (مسدد)' : 'تم — سجّل الزيارة'}</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);
@@ -3489,7 +3517,10 @@ const FORMS = {
     const sv = svcRead(form.querySelector('[data-svc-editor]'));
     const price = sv.net;
     const paid = num(d.paid);
-    if (paid > price) return toast(price ? 'دفع الآن أكتر من السعر — راجع المبلغ' : 'اكتب السعر الأول قبل ما تسجل دفعة');
+    const owed = patientBalance(b.patientId);
+    // مفيش سعر (متابعة): أي دفعة مسموحة وبتتخصم من حساب المريض.
+    // فيه سعر: الدفعة الزايدة مسموحة لو عليه فلوس قديمة، ومرفوضة لو مفيش عليه حاجة (غالبًا غلطة في الرقم).
+    if (price > 0 && paid > price && owed <= 0.001) return toast('دفع الآن أكتر من السعر — راجع المبلغ');
     const serviceName = sv.items.map(i => i.name).filter(Boolean).join(' + ') || b.serviceName || 'متابعة';
     const firstSvc = (sv.items[0] && sv.items[0].serviceId) || b.serviceId || '';
     const wasSettled = patientBalance(b.patientId) <= 0.001 && patientCharges(b.patientId) > 0.001;
@@ -3498,7 +3529,11 @@ const FORMS = {
     patchRec('bookings', b.id, { status: 'done', doneAt: new Date().toISOString(), items: sv.items, discount: sv.discount, serviceId: firstSvc, serviceName: serviceName, price: price });
     closeModal(); render();
     const left = Math.round((price - paid) * 100) / 100;
-    toast(!price ? (wasSettled ? 'الزيارة اتسجلت — الحساب مسدد' : 'الزيارة اتسجلت — مجانية من غير حساب')
+    const after = Math.round(patientBalance(b.patientId) * 100) / 100;
+    toast(!price
+      ? (paid > 0
+        ? 'الزيارة اتسجلت متابعة — اتحصل ' + money(paid) + (after > 0.001 ? '، الباقي عليه ' + money(after) : '، الحساب مسدد')
+        : (wasSettled ? 'الزيارة اتسجلت — الحساب مسدد' : 'الزيارة اتسجلت — مجانية من غير حساب'))
       : left > 0 ? 'الزيارة اتسجلت — الباقي ' + money(left) + ' مديونية على ' + b.patientName
       : 'الزيارة اتسجلت — الحساب مسدد');
   },
