@@ -154,7 +154,7 @@ let me = null;
 
 function loadDB() {
   try {
-    const raw = localStorage.getItem(DB_KEY);
+    const raw = localStorage.getItem(dbKey());
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     const base = defaultDB();
@@ -164,11 +164,13 @@ function loadDB() {
     });
   } catch (e) { console.error('load failed', e); return null; }
 }
+const DB_KEY_CLOUD_CACHE = 'clinic_app_db_cloud_cache';
+function dbKey() { return cloudEnabled() ? DB_KEY_CLOUD_CACHE : DB_KEY; }
 let saveTimer = null;
 function saveDB(immediate) {
   db.updatedAt = new Date().toISOString();
   const write = () => {
-    try { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+    try { localStorage.setItem(dbKey(), JSON.stringify(db)); }
     catch (e) { toast('مش قادر أحفظ على الجهاز — المساحة مليانة؟'); console.error(e); }
   };
   clearTimeout(saveTimer);
@@ -313,6 +315,7 @@ async function startApp() {
   $('#avatar').textContent = initials(user.name);
   render();
   checkNotifications();
+  if (cloudEnabled() && u.role === 'admin') migrateLocalToCloud(false);
   if (u.role === 'admin') {
     const driveOn = window.DriveSync && window.DriveSync.connected;
     if (driveOn) {
@@ -448,6 +451,35 @@ async function showCloudAuth() {
 function showPending(name) {
   $('#lock').hidden = false; $('#app').hidden = true;
   $('#lock-body').innerHTML = cloudPendingHTML(name);
+}
+
+async function migrateLocalToCloud(force) {
+  if (!cloudEnabled() || !Cloud.online) return;
+  const u = currentUser();
+  if (!u || u.role !== 'admin') return;
+  if (!force && localStorage.getItem('clinic_migrated_v1') === '1') return;
+  let local = null;
+  try { const raw = localStorage.getItem(DB_KEY); if (raw) local = JSON.parse(raw); } catch (e) {}
+  if (!local) { localStorage.setItem('clinic_migrated_v1', '1'); return; }
+  const colls = ['services', 'drugs', 'patients', 'bookings', 'visits', 'payments', 'expenses', 'prescriptions', 'followups'];
+  const missing = [];
+  colls.forEach(function (c) {
+    const have = {};
+    (db[c] || []).forEach(function (x) { have[x.id] = true; });
+    (local[c] || []).forEach(function (it) { if (it && it.id && !have[it.id]) missing.push({ c: c, it: it }); });
+  });
+  if (!missing.length) {
+    localStorage.setItem('clinic_migrated_v1', '1');
+    if (force) toast('مفيش بيانات قديمة زيادة — كله موجود في السحابة');
+    return;
+  }
+  toast('بننقل ' + missing.length + ' سجل من بياناتك القديمة…');
+  let ok = 0;
+  for (const m of missing) {
+    try { await Cloud.write(m.c, m.it.id, m.it); ok++; } catch (e) {}
+  }
+  localStorage.setItem('clinic_migrated_v1', '1');
+  toast('اتنقل ' + ok + ' سجل من بياناتك القديمة للسحابة');
 }
 
 async function loadBackupList() {
@@ -1315,6 +1347,7 @@ function viewSettings() {
     <p class="hint">الحساب: ${esc((Cloud.user && Cloud.user.email) || '')} · المشروع: ${esc((window.FIREBASE_CONFIG && FIREBASE_CONFIG.projectId) || '')}</p>
     ${Cloud.error ? `<p class="hint" style="color:var(--danger)">آخر خطأ: ${esc(Cloud.error)}</p>` : ''}
     <button class="btn ghost sm" data-act="useLocal" style="margin-top:8px">استخدام محلي على الجهاز ده</button>
+    ${isAdmin ? `<button class="btn ghost sm" data-act="migrateLocal" style="margin-top:8px">نقل بيانات الجهاز القديمة للسحابة</button>` : ''}
   </div>` : ''}
 
   ${isAdmin ? `<div class="card">
@@ -1680,6 +1713,7 @@ const ACTIONS = {
   cloudSetupForm: () => { $('#lock-body').innerHTML = cloudSetupHTML(); },
   useLocal: () => { setLocalMode(true); location.reload(); },
   useCloud: () => { setLocalMode(false); location.reload(); },
+  migrateLocal: () => { migrateLocalToCloud(true); },
   pushLocal: async () => {
     if (!(window.Cloud && Cloud.enabled)) return toast('مفيش إعدادات سحابة');
     try {
@@ -1867,6 +1901,8 @@ const ACTIONS = {
     if (!confirm('ده هيمسح كل بيانات العيادة من الجهاز. متأكد؟')) return;
     if (!confirm('آخر تأكيد: مسح نهائي؟')) return;
     localStorage.removeItem(DB_KEY);
+    localStorage.removeItem(DB_KEY_CLOUD_CACHE);
+    localStorage.removeItem('clinic_migrated_v1');
     localStorage.removeItem(SESSION_KEY);
     location.reload();
   }
@@ -2184,7 +2220,7 @@ function init() {
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
-  window.addEventListener('beforeunload', () => { if (db) { try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch (e) {} } });
+  window.addEventListener('beforeunload', () => { if (db) { try { localStorage.setItem(dbKey(), JSON.stringify(db)); } catch (e) {} } });
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
