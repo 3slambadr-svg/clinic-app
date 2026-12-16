@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217Z';
+const APP_VERSION = '1.0.0 · 20261217AA';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1293,6 +1293,12 @@ function viewAccounts() {
 
 /* ---------------------------- EXPENSES ---------------------------- */
 const EXPENSE_CATS = ['خامات ومستلزمات', 'رواتب', 'إيجار', 'كهربا ومياه', 'صيانة أجهزة', 'إنترنت وتليفون', 'مواصلات', 'أخرى'];
+// الأنواع اللي هو بيضيفها بنفسه (محفوظة مع بيانات العيادة وبتتزامن)
+function customExpenseCats() { return (db.clinic && Array.isArray(db.clinic.expenseCats)) ? db.clinic.expenseCats.filter(Boolean) : []; }
+function expenseCats() {
+  const custom = customExpenseCats().filter(function (c) { return EXPENSE_CATS.indexOf(c) < 0; });
+  return EXPENSE_CATS.concat(custom);
+}
 function viewExpenses() {
   const m = state.expenseMonth;
   const list = db.expenses.filter(e => e.date.slice(0, 7) === m).sort((a, b) => b.date.localeCompare(a.date));
@@ -1310,6 +1316,19 @@ function viewExpenses() {
       <div class="right stat" style="padding:8px 14px"><div class="lbl">إجمالي الشهر</div><div class="val" style="font-size:1.15rem">${money(total)}</div></div>
     </div>
   </div>
+  <div class="card" style="margin-top:14px">
+    <div class="row"><h3 style="margin:0">أنواع المصروفات</h3>
+      <button class="btn soft sm right" data-act="newExpenseCat">${icon('plus', 15)} نوع</button></div>
+    <div class="wrap" style="gap:6px;margin-top:10px">
+      ${expenseCats().map(c => {
+        const custom = EXPENSE_CATS.indexOf(c) < 0;
+        return `<span class="pill ${custom ? 'info' : ''}" style="font:inherit">${esc(c)}${custom
+          ? ` <button class="icon-btn" style="padding:0;vertical-align:middle" data-act="delExpenseCat" data-name="${esc(c)}" title="شيل النوع">×</button>` : ''}</span>`;
+      }).join('')}
+    </div>
+    <p class="hint" style="margin-top:8px">دوس "+ نوع" تضيف نوع من عندك، ويفضل محفوظ. الأنواع اللي ضفتها بس هي اللي بتنشال.</p>
+  </div>
+
   <div class="grid k2" style="margin-top:14px">
     <div class="card">
       <h3>حسب النوع</h3>
@@ -2157,19 +2176,39 @@ function checkoutModal(bid) {
 
 /* ---------- expense ---------- */
 function expenseModal() {
+  const dr = state.expenseDraft || {};
+  const pick = state.expenseNewCat || '';
+  const cats = expenseCats();
   openModal('مصروف جديد', `
   <form data-form="expense">
     <div class="field-row">
       <label class="field"><span>النوع</span>
-        <select name="category">${EXPENSE_CATS.map(c => `<option>${c}</option>`).join('')}</select></label>
-      <label class="field"><span>المبلغ</span><input name="amount" type="number" step="1" min="1" required></label>
+        <div class="row" style="gap:6px">
+          <select name="category" style="flex:1">${cats.map(c => `<option ${pick === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+          <button class="icon-btn" type="button" data-act="newExpenseCat" title="نوع مصروف جديد" aria-label="نوع مصروف جديد">${icon('plus', 18)}</button>
+        </div></label>
+      <label class="field"><span>المبلغ</span><input name="amount" type="number" step="1" min="1" required value="${esc(dr.amount || '')}"></label>
     </div>
     <div class="field-row">
-      <label class="field"><span>التاريخ</span><input name="date" type="date" value="${todayISO()}" required></label>
-      <label class="field"><span>ملاحظات</span><input name="note" placeholder="اختياري"></label>
+      <label class="field"><span>التاريخ</span><input name="date" type="date" value="${esc(dr.date || todayISO())}" required></label>
+      <label class="field"><span>ملاحظات</span><input name="note" placeholder="اختياري" value="${esc(dr.note || '')}"></label>
     </div>
+    <p class="hint">علامة + جنب النوع بتضيف نوع من عندك، ويفضل محفوظ بعد كده.</p>
     <div class="modal-foot"><button class="btn" type="submit">حفظ</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+  </form>`);
+  state.expenseDraft = null;
+  state.expenseNewCat = '';
+}
+
+// إضافة نوع مصروف من عند الدكتور
+function expenseCatModal() {
+  openModal('نوع مصروف جديد', `
+  <form data-form="expenseCat">
+    <label class="field"><span>اسم النوع</span><input name="name" required placeholder="مثال: أدوات تعقيم"></label>
+    <p class="hint">النوع بيتحفظ مع بيانات العيادة، وبيفضل موجود في القايمة بعد كده.</p>
+    <div class="modal-foot"><button class="btn" type="submit">إضافة النوع</button>
+      <button class="btn ghost" type="button" data-act="closeExpenseCat">رجوع</button></div>
   </form>`);
 }
 
@@ -2864,6 +2903,27 @@ const ACTIONS = {
       render();
     } catch (e) { toast('الاستعادة فشلت: ' + (e.message || e)); }
   },
+  newExpenseCat: () => {
+    const form = document.querySelector('#modalBody form[data-form=expense]');
+    if (form) {
+      state.expenseDraft = {
+        amount: (form.querySelector('[name=amount]') || {}).value || '',
+        date: (form.querySelector('[name=date]') || {}).value || '',
+        note: (form.querySelector('[name=note]') || {}).value || ''
+      };
+    }
+    expenseCatModal();
+  },
+  closeExpenseCat: () => {
+    if (state.expenseDraft) { expenseModal(); return; }
+    closeModal(); render();
+  },
+  delExpenseCat: (el) => {
+    const name = el.dataset.name || '';
+    if (!confirm('تشيل نوع "' + name + '" من القايمة؟ المصروفات المسجلة بيه مش هتتأثر.')) return;
+    patchClinic({ expenseCats: customExpenseCats().filter(function (c) { return c !== name; }) });
+    render(); toast('النوع اتشال من القايمة');
+  },
   resetAll: () => {
     if (!confirm('ده هيمسح كل بيانات العيادة من الجهاز. متأكد؟')) return;
     if (!confirm('آخر تأكيد: مسح نهائي؟')) return;
@@ -2995,6 +3055,17 @@ const FORMS = {
     if (paid > 0) addRec('payments', { id: uid('pay'), patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', createdAt: new Date().toISOString() });
     patchRec('bookings', b.id, { status: 'done', doneAt: new Date().toISOString() });
     closeModal(); render(); toast('الزيارة اتسجلت' + (num(d.price) - paid > 0 ? ' والباقي مديونية' : ''));
+  },
+
+  expenseCat: (form) => {
+    const d = formData(form);
+    const name = String(d.name || '').trim();
+    if (!name) return toast('اكتب اسم النوع');
+    if (expenseCats().some(function (c) { return c.trim() === name; })) { toast('النوع ده موجود بالفعل'); return; }
+    patchClinic({ expenseCats: customExpenseCats().concat([name]) });
+    if (state.expenseDraft) { state.expenseNewCat = name; expenseModal(); }
+    else { closeModal(); render(); }
+    toast('النوع اتضاف: ' + name);
   },
 
   expense: (form) => {

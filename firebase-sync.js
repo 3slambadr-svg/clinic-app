@@ -131,7 +131,8 @@
             subtitle: d.subtitle || db.clinic.subtitle,
             address: d.address || '',
             phone: d.phone || '',
-            hours: d.hours || ''
+            hours: d.hours || '',
+            expenseCats: Array.isArray(d.expenseCats) ? d.expenseCats : (db.clinic.expenseCats || [])
           };
         }
         done(); render();
@@ -196,7 +197,8 @@
     if (!(opts && opts.skipClinic)) {
       batch.set(clinicDoc(), {
         name: db.clinic.name, subtitle: db.clinic.subtitle, address: db.clinic.address,
-        phone: db.clinic.phone, hours: db.clinic.hours
+        phone: db.clinic.phone, hours: db.clinic.hours,
+        expenseCats: db.clinic.expenseCats || []
       }, { merge: true });
     }
     await batch.commit();
