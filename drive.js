@@ -207,6 +207,14 @@
     return await window.BackupCore.decodePayload('gzip+b64', text);
   }
 
+  // عدد السجلات اللي جوه نسخة على درايف (بيقرا الملف ويفك ضغطه)
+  async function countRecords(fileId) {
+    const data = await download(fileId);
+    let n = 0;
+    (window.BackupCore.BACKUP_COLLS || []).forEach(function (c) { n += ((data && data[c]) || []).length; });
+    return n;
+  }
+
   // ملفات النسخ القديمة: اسم ClinicBackup-*.txt بس (مش نسخ التطبيق الجديد)
   const OLD_RE = /^ClinicBackup-.*\.txt$/i;
   const NEW_RE = /^clinic-backup-/i;
@@ -309,6 +317,20 @@
     },
 
     async listBackups() { return await listBackups(); },
+    async recordsOf(fileId) { return await countRecords(fileId); },
+    // أحدث نسخ بس، وكل واحدة بحجمها وعدد سجلاتها
+    async listBrief(max) {
+      const list = await listBackups();
+      const top = list.slice(0, max || 3);
+      const out = [];
+      for (const b of top) {
+        let recs = null;
+        try { recs = await countRecords(b.id); } catch (e) { recs = null; }
+        out.push({ id: b.id, name: b.name, createdAt: b.createdAt, bytes: b.bytes,
+          kb: Math.max(1, Math.round((b.bytes || 0) / 1024)), records: recs });
+      }
+      return out;
+    },
     async listOldBackups() { return await findOldBackups(); },
     async readText(fileId) { return await readFileText(fileId); },
 

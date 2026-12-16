@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217X';
+const APP_VERSION = '1.0.0 · 20261217Y';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -569,6 +569,22 @@ async function migrateLocalToCloud(force) {
   toast('اتنقل ' + ok + ' سجل من بياناتك القديمة للسحابة');
 }
 
+async function driveBackupsHTML(max) {
+  const list = await window.DriveSync.listBrief(max || 3);
+  if (!list.length) return '<span class="muted">مفيش نسخ على درايف لسه.</span>';
+  return list.map(function (b) {
+    const when = new Date(b.createdAt).toLocaleString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const empty = b.records === 0;
+    const recs = (b.records === null || b.records === undefined) ? 'عدد السجلات مش معروف' : b.records + ' سجل';
+    return '<div class="list-item" style="margin-top:6px"><div class="who" style="flex:1"><b>' + esc(when) + '</b><small>' +
+      b.kb + ' كيلوبايت · ' + esc(recs) + '</small></div>' +
+      (empty
+        ? '<span class="pill danger">فاضية</span>'
+        : '<button class="btn ghost sm" data-act="driveRestore" data-id="' + esc(b.id) + '" data-records="' + esc(String(b.records)) + '">استعادة</button>') +
+      '</div>';
+  }).join('');
+}
+
 async function loadBackupList() {
   const box = $('#backupList');
   if (!box) return;
@@ -582,7 +598,9 @@ async function loadBackupList() {
         '<div class="who" style="flex:1"><b>' + esc(when) + '</b><small>' +
         (b.records || 0) + ' سجل · ' + Math.max(1, Math.round((b.bytes || 0) / 1024)) + ' كيلوبايت' +
         (b.parts > 1 ? ' · ' + b.parts + ' أجزاء' : '') + '</small></div>' +
-        '<button class="btn ghost sm" data-act="restoreBackup" data-id="' + esc(b.id) + '">استعادة</button>' +
+        ((b.records || 0) > 0
+          ? '<button class="btn ghost sm" data-act="restoreBackup" data-id="' + esc(b.id) + '">استعادة</button>'
+          : '<span class="pill danger">فاضية</span>') +
         '</div>';
     }).join('');
   } catch (e) {
@@ -2691,6 +2709,8 @@ const ACTIONS = {
     const id = el.dataset.id;
     closeModal();
     try {
+      toast('بيعمل نسخة أمان من الوضع الحالي…');
+      await Cloud.backupNow(db);
       toast('بيسترجع…');
       const r = await Cloud.restoreBackup(id);
       toast('اترجعت: ' + r.set + ' سجل، واتمسح ' + r.deleted);
@@ -2734,15 +2754,8 @@ const ACTIONS = {
     const box = $('#driveListBox');
     if (!box) return;
     box.innerHTML = '<span class="muted">بتحميل…</span>';
-    try {
-      const list = await window.DriveSync.listBackups();
-      if (!list.length) { box.innerHTML = '<span class="muted">مفيش نسخ على درايف لسه.</span>'; return; }
-      box.innerHTML = list.map(function (b) {
-        const when = new Date(b.createdAt).toLocaleString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-        return '<div class="list-item" style="margin-top:6px"><div class="who" style="flex:1"><b>' + esc(when) + '</b><small>' + Math.max(1, Math.round((b.bytes || 0) / 1024)) + ' كيلوبايت</small></div>' +
-          '<button class="btn ghost sm" data-act="driveRestore" data-id="' + esc(b.id) + '">استعادة</button></div>';
-      }).join('');
-    } catch (e) { box.innerHTML = '<span class="muted">مش قادر أجيب النسخ: ' + esc(e.message || '') + '</span>'; }
+    try { box.innerHTML = await driveBackupsHTML(3); }
+    catch (e) { box.innerHTML = '<span class="muted">مش قادر أجيب النسخ: ' + esc(e.message || '') + '</span>'; }
   },
   driveFind: async () => {
     const box = $('#driveListBox');
@@ -2750,7 +2763,7 @@ const ACTIONS = {
     if (!window.DriveSync || !DriveSync.configured) return toast('حط الـ OAuth Client ID الأول واضغط حفظ');
     box.innerHTML = '<span class="muted">بيدور على ملفات النسخ في درايف…</span>';
     let own = [], old = [], oldErr = '';
-    try { own = await DriveSync.listBackups(); } catch (e) { own = []; }
+    try { own = await DriveSync.listBrief(3); } catch (e) { own = []; }
     try { old = await DriveSync.listOldBackups(); } catch (e) { oldErr = e.message || String(e); }
     const when = (iso) => iso ? new Date(iso).toLocaleString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
     const kb = (n) => Math.max(1, Math.round((n || 0) / 1024)) + ' كيلوبايت';
@@ -2764,12 +2777,9 @@ const ACTIONS = {
     } else {
       html += '<p class="hint" style="margin:4px 0">' + (oldErr ? 'مش قادر أقرا الملفات: ' + esc(oldErr) : 'مفيش ملفات ClinicBackup-*.txt ظاهرة في درايف. لو الملف موجود عندك، اضغط «ربط حساب جوجل» ووافق على القراءة من درايف.') + '</p>';
     }
-    html += '<div class="small" style="margin:14px 0 4px"><b>نسخ التطبيق الجديدة</b> <span class="muted">(clinic-backup-*.json)</span></div>';
+    html += '<div class="small" style="margin:14px 0 4px"><b>نسخ التطبيق الجديدة</b> <span class="muted">(أحدث 3 نسخ)</span></div>';
     if (own.length) {
-      html += own.map(function (b) {
-        return '<div class="list-item" style="margin-top:6px"><div class="who" style="flex:1"><b>' + esc(when(b.createdAt)) + '</b><small>' + kb(b.bytes) + '</small></div>' +
-          '<button class="btn ghost sm" data-act="driveRestore" data-id="' + esc(b.id) + '">استعادة</button></div>';
-      }).join('');
+      html += await driveBackupsHTML(3);
     } else {
       html += '<p class="hint" style="margin:4px 0">مفيش نسخ جديدة على درايف لسه.</p>';
     }
@@ -2806,6 +2816,7 @@ const ACTIONS = {
   },
   driveRestore: (el) => {
     const id = el.dataset.id;
+    if (el.dataset.records === '0') return toast('النسخة دي فاضية — مفيش سجلات جواها، مش هينفع تسترجع منها');
     openModal('استعادة نسخة من درايف', `
       <p class="small">الاستعادة هترجّع بيانات العيادة زي ما كانت في النسخة دي بالظبط: أي سجل اتضاف بعدها هيتحذف، وأي تعديل أو حذف هيرجع.</p>
       <p class="small" style="color:var(--danger);font-weight:600">ده تغيير كبير ومش بيترجع بضغطة. متأكد؟</p>
@@ -2816,6 +2827,11 @@ const ACTIONS = {
     const id = el.dataset.id;
     closeModal();
     try {
+      toast('بتتأكد من النسخة…');
+      const recs = await window.DriveSync.recordsOf(id);
+      if (!recs) { render(); return toast('النسخة دي فاضية — الاستعادة اتلغت، وبياناتك زي ما هي'); }
+      toast('بيعمل نسخة أمان من الوضع الحالي…');
+      await window.DriveSync.backupNow();
       toast('بيسترجع…');
       const r = await window.DriveSync.restore(id);
       toast('اترجعت: ' + r.set + ' سجل، واتمسح ' + r.deleted);
