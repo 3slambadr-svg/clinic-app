@@ -94,6 +94,8 @@
       total += docs.length;
     }
     if (opts.clinic) snapshot.clinic = opts.clinic;
+    // مفيش أي سجل؟ مش بنكتب نسخة فاضية خالص
+    if (!total) return { skipped: 'empty' };
     const enc = await encodePayload(snapshot);
     const parts = chunkString(enc.payload, CHUNK_CHARS);
     const createdAt = new Date().toISOString();
@@ -140,7 +142,9 @@
     opts = opts || {};
     if (!opts.isAdmin) return { skipped: 'not-admin' };
     const list = await fs.listBackups();
-    const newest = list && list.length ? list[0].createdAt : null;
+    // أي نسخة قديمة عدد سجلاتها صفر ما تتحسبش «أحدث نسخة» وما توقفش الـ12 ساعة
+    const usable = (list || []).filter(function (b) { return Number(b && b.records) > 0; });
+    const newest = usable.length ? usable[0].createdAt : null;
     const lastMs = newest ? Date.parse(newest) : 0;
     if (lastMs && (Date.now() - lastMs) < AUTO_EVERY_MS) return { skipped: 'recent', newest: newest };
     const res = await runBackup(fs, opts);

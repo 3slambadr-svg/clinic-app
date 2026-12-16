@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217Y';
+const APP_VERSION = '1.0.0 · 20261217Z';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -38,6 +38,15 @@ function fmtDateShort(iso) {
   return isNaN(d) ? '—' : d.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' });
 }
 function fmtTime(t) { return t ? String(t).slice(0, 5) : '—'; }
+// تاريخ بالأرقام: 16/12 06:33 ص
+function fmtStamp(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return '—';
+  const p = (n) => String(n).padStart(2, '0');
+  const h = d.getHours();
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(h12) + ':' + p(d.getMinutes()) + ' ' + (h < 12 ? 'ص' : 'م');
+}
 // تاريخ بالشكل يوم/شهر/سنة زي ما بيقراه
 function dmy(iso) {
   const p = String(iso || '').slice(0, 10).split('-');
@@ -376,19 +385,37 @@ async function startApp() {
   checkNotifications();
   if (cloudEnabled() && user.role === 'admin') migrateLocalToCloud(false);
   if (user.role === 'admin') {
-    const driveOn = window.DriveSync && window.DriveSync.connected;
-    if (driveOn) {
+    if (window.DriveSync && window.DriveSync.connected) {
       window.DriveSync.ensureFresh();
       setTimeout(function () { checkOldBackupBanner(); }, 1200);
-      window.DriveSync.maybeAuto(db, true).then(function (r) {
-        if (r && r.created) { toast('اتعملت نسخة احتياطية على درايف'); if (state.route === 'settings') render(); }
-      });
-    } else if (cloudEnabled() && window.Cloud && Cloud.maybeAutoBackup) {
-      Cloud.maybeAutoBackup(db, true).then(function (r) {
-        if (r && r.created) { toast('اتعملت نسخة احتياطية تلقائية'); if (state.route === 'settings') loadBackupList(); }
-      });
     }
+    autoBackupWhenReady();
   }
+}
+
+function dbRecordCount() {
+  let n = 0;
+  const colls = (window.BackupCore && window.BackupCore.BACKUP_COLLS) || ['patients', 'visits', 'payments', 'services', 'expenses'];
+  colls.forEach(function (c) { n += (db[c] || []).length; });
+  return n;
+}
+
+// النسخة التلقائية: تستنى لحد ما البيانات تتحمّل، وما بتعملش نسخة فاضية
+async function autoBackupWhenReady() {
+  const started = Date.now();
+  while (dbRecordCount() === 0 && Date.now() - started < 120000) {
+    await new Promise(function (r) { setTimeout(r, 2000); });
+  }
+  if (dbRecordCount() === 0) return; // لسه مفيش داتا على الجهاز
+  try {
+    if (window.DriveSync && window.DriveSync.connected) {
+      const r = await window.DriveSync.maybeAuto(db, true);
+      if (r && r.created) { toast('اتعملت نسخة احتياطية على درايف'); if (state.route === 'settings') render(); }
+    } else if (cloudEnabled() && window.Cloud && Cloud.maybeAutoBackup) {
+      const r = await Cloud.maybeAutoBackup(db, true);
+      if (r && r.created) { toast('اتعملت نسخة احتياطية تلقائية'); if (state.route === 'settings') loadBackupList(); }
+    }
+  } catch (e) { /* مش بنزعّق للمستخدم لو النسخة فشلت */ }
 }
 
 function logout() {
@@ -573,7 +600,7 @@ async function driveBackupsHTML(max) {
   const list = await window.DriveSync.listBrief(max || 3);
   if (!list.length) return '<span class="muted">مفيش نسخ على درايف لسه.</span>';
   return list.map(function (b) {
-    const when = new Date(b.createdAt).toLocaleString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const when = fmtStamp(b.createdAt);
     const empty = b.records === 0;
     const recs = (b.records === null || b.records === undefined) ? 'عدد السجلات مش معروف' : b.records + ' سجل';
     return '<div class="list-item" style="margin-top:6px"><div class="who" style="flex:1"><b>' + esc(when) + '</b><small>' +
@@ -592,8 +619,7 @@ async function loadBackupList() {
     const list = await Cloud.listBackups();
     if (!list.length) { box.innerHTML = '<span class="muted">مفيش نسخ لسه — أول نسخة بتتعمل تلقائي أول ما تفتح التطبيق.</span>'; return; }
     box.innerHTML = list.map(function (b) {
-      const d = new Date(b.createdAt);
-      const when = d.toLocaleString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const when = fmtStamp(b.createdAt);
       return '<div class="list-item" style="margin-top:6px">' +
         '<div class="who" style="flex:1"><b>' + esc(when) + '</b><small>' +
         (b.records || 0) + ' سجل · ' + Math.max(1, Math.round((b.bytes || 0) / 1024)) + ' كيلوبايت' +
@@ -1867,7 +1893,7 @@ function viewSettings() {
     <h3>Google Drive — نسخ احتياطية</h3>
     <div class="row wrap" style="gap:8px">
       <span class="pill ${drive.connected ? 'ok' : drive.configured ? 'warn' : ''}">${esc(drive.label || 'مش متظبط')}</span>
-      ${drive.lastSyncAt ? `<span class="hint">آخر نسخة: ${esc(new Date(drive.lastSyncAt).toLocaleString('ar-EG-u-nu-latn'))}</span>` : ''}
+      ${drive.lastSyncAt ? `<span class="hint">آخر نسخة: ${esc(fmtStamp(drive.lastSyncAt))}</span>` : ''}
     </div>
     <p class="small muted" style="margin-top:8px">${esc(drive.message || '')}</p>
     <form data-form="drive" style="margin-top:8px">

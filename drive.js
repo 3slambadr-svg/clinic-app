@@ -154,9 +154,9 @@
     await getToken(false);
     const folderId = await ensureFolder();
     const q = encodeURIComponent("'" + folderId + "' in parents and trashed=false");
-    const res = await jfetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&orderBy=createdTime desc&fields=files(id,name,createdTime,size)&pageSize=100');
+    const res = await jfetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&orderBy=createdTime desc&fields=files(id,name,createdTime,size,description)&pageSize=100');
     return (res.files || []).map(function (f) {
-      return { id: f.id, name: f.name, createdAt: f.createdTime, bytes: Number(f.size || 0) };
+      return { id: f.id, name: f.name, createdAt: f.createdTime, bytes: Number(f.size || 0), description: f.description || '' };
     });
   }
 
@@ -205,6 +205,12 @@
     if (!r.ok) throw new Error('مش قادر أنزّل النسخة (' + r.status + ')');
     const text = await r.text();
     return await window.BackupCore.decodePayload('gzip+b64', text);
+  }
+
+  // عدد السجلات مكتوب في وصف الملف وقت الرفع
+  function recsFromDesc(desc) {
+    const m = String(desc || '').match(/(\d+)\s*سجل/);
+    return m ? Number(m[1]) : null;
   }
 
   // عدد السجلات اللي جوه نسخة على درايف (بيقرا الملف ويفك ضغطه)
@@ -311,6 +317,7 @@
       busy = true;
       try {
         const snap = window.BackupCore.snapshotFromDB(db);
+        if (!snap.records) return { skipped: 'empty' };
         const r = await upload(snap, { records: snap.records });
         return r;
       } finally { busy = false; }
@@ -348,7 +355,9 @@
       if (!isAdmin || !this.connected) return { skipped: 'drive-not-connected' };
       try {
         const list = await listBackups();
-        const newest = list.length ? Date.parse(list[0].createdAt) : 0;
+        // بنتجاهل أي نسخة فاضية أو عدد سجلاتها مش معروف
+        const usable = list.filter(function (b) { const r = recsFromDesc(b.description); return r !== null && r > 0; });
+        const newest = usable.length ? Date.parse(usable[0].createdAt) : 0;
         if (newest && (Date.now() - newest) < EVERY_MS) return { skipped: 'recent' };
         const r = await this.backupNow();
         return { created: r };
