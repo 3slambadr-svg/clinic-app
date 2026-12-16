@@ -11,7 +11,6 @@
   const SRC = 'rx-letterhead.jpg';
   const FONT = '"Cairo", Tahoma, Arial, sans-serif';
   const INK = '#16232b';
-  const PER_PAGE = 11;          // عدد سطور الأدوية في الصفحة
   let imgPromise = null;
 
   function loadImage() {
@@ -38,20 +37,35 @@
   const AR = /[\u0600-\u06FF\u0750-\u077F]/;
   function dirOf(t) { return AR.test(String(t || '')) ? 'rtl' : 'ltr'; }
 
-  function buildLines(rx) {
-    const out = [];
+  function buildRows(rx) {
+    const rows = [];
     (rx.items || []).forEach(function (it, i) {
       if (!it || !it.name) return;
-      const segs = [{ t: (i + 1) + '.', dir: 'rtl', gap: 16 },
-                    { t: String(it.name), dir: dirOf(it.name), gap: it.dose ? 14 : 0 }];
+      // سطر الاسم: الرقم على اليمين وبعده اسم الدوا
+      rows.push({
+        segs: [{ t: (i + 1) + '.', dir: 'rtl', gap: 18 },
+               { t: String(it.name), dir: dirOf(it.name), gap: 0 }],
+        size: 44, gapAfter: it.dose ? 6 : 22
+      });
+      // سطر الجرعة تحت الاسم، برضه من اليمين
       if (it.dose) {
-        segs.push({ t: '—', dir: 'rtl', gap: 14 });
-        segs.push({ t: String(it.dose), dir: dirOf(it.dose), gap: 0 });
+        rows.push({ segs: [{ t: String(it.dose), dir: dirOf(it.dose), gap: 0 }], size: 40, gapAfter: 22 });
       }
-      out.push({ kind: 'item', segs: segs });
     });
-    if (rx.notes) out.push({ kind: 'note', segs: [{ t: 'ملاحظات: ' + rx.notes, dir: 'rtl', gap: 0 }] });
-    return out;
+    if (rx.notes) rows.push({ segs: [{ t: 'ملاحظات: ' + rx.notes, dir: 'rtl', gap: 0 }], size: 38, gapAfter: 0 });
+    return rows;
+  }
+
+  function paginate(rows, maxH) {
+    const pages = [];
+    let cur = [], h = 0;
+    rows.forEach(function (r) {
+      const rh = r.size + 18 + (r.gapAfter || 0);
+      if (h + rh > maxH && cur.length) { pages.push(cur); cur = []; h = 0; }
+      cur.push(r); h += rh;
+    });
+    if (cur.length) pages.push(cur);
+    return pages.length ? pages : [[]];
   }
 
   function segsWidth(g, segs) {
@@ -78,8 +92,9 @@
     const img = await loadImage();
     if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
     const W = img.naturalWidth, H = img.naturalHeight;
-    const lines = buildLines(rx);
-    const pages = Math.max(1, Math.ceil(lines.length / PER_PAGE));
+    const startY = 712, maxBlockH = 960;
+    const pageRows = paginate(buildRows(rx), maxBlockH);
+    const pages = pageRows.length;
     const canvases = [];
 
     for (let p = 0; p < pages; p++) {
@@ -113,23 +128,25 @@
       g.fillText(fmtDate(rx.date), 868, 574);
       g.direction = 'rtl';
 
-      // ---- الأدوية ----
-      const chunk = lines.slice(p * PER_PAGE, (p + 1) * PER_PAGE);
-      const startY = 712, lh = 76;
-      if (chunk.length) {
+      // ---- الأدوية: كل دوا سطرين — الاسم فوق والجرعة تحته، الاتنين من اليمين ----
+      const rows = pageRows[p] || [];
+      if (rows.length) {
+        const blockH = rows.reduce(function (t, r) { return t + r.size + 18 + (r.gapAfter || 0); }, 0);
         g.save();
         g.globalAlpha = 0.9;
         g.fillStyle = '#ffffff';
-        g.fillRect(292, startY - 58, W - 292 - 92, chunk.length * lh + 24);
+        g.fillRect(292, startY - 58, W - 292 - 92, blockH + 18);
         g.restore();
         g.fillStyle = INK;
         g.textAlign = 'right';
         const maxW = W - 292 - 92 - 30;
-        chunk.forEach(function (line, i) {
-          let size = 42;
+        let y = startY;
+        rows.forEach(function (row) {
+          let size = row.size;
           g.font = '700 ' + size + 'px ' + FONT;
-          while (size > 24 && segsWidth(g, line.segs) > maxW) { size -= 2; g.font = '700 ' + size + 'px ' + FONT; }
-          drawSegs(g, line.segs, 1310, startY + i * lh);
+          while (size > 22 && segsWidth(g, row.segs) > maxW) { size -= 2; g.font = '700 ' + size + 'px ' + FONT; }
+          drawSegs(g, row.segs, 1310, y);
+          y += row.size + 18 + (row.gapAfter || 0);
         });
       }
 
