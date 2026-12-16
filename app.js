@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217G';
+const APP_VERSION = '1.0.0 · 20261217H';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1257,7 +1257,7 @@ function rxItemRow(it) {
       <div class="combo-list" hidden></div>
     </div>
     <input name="dose" value="${esc(it.dose || '')}" placeholder="الجرعة (مثال: قرص كل 8 ساعات)" style="flex:3;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--text)">
-    <button type="button" class="icon-btn rx-del" data-act="rxDelItem" title="مسح الدواء" aria-label="مسح الدواء">✕</button>
+    <button type="button" class="btn ghost sm rx-del" data-act="rxDelItem" title="مسح الدواء من الروشتة" aria-label="مسح الدواء من الروشتة">${icon('trash', 15)} مسح</button>
   </div>`;
 }
 
@@ -1505,9 +1505,9 @@ function viewSettings() {
     <div class="row"><h3 style="margin:0">قائمة الأدوية</h3>
       <button class="btn soft sm right" data-act="addDrug">+ دواء</button></div>
     ${db.drugs.length ? `<div class="wrap" style="gap:6px;margin-top:10px">
-      ${db.drugs.map(d => `<span class="pill info">${esc(d.name)}${d.dose ? ' · ' + esc(d.dose) : ''}
-        <button class="icon-btn" style="font-size:.75rem;padding:0 2px" data-act="delDrug" data-id="${d.id}">✕</button></span>`).join('')}
-    </div>` : `<p class="muted small" style="margin-top:8px">ضيف الأدوية والجرعات اللي بتستخدمها كتير عشان تختارها بسرعة في الروشتة.</p>`}
+      ${db.drugs.map(d => `<button type="button" class="pill info" data-act="editDrug" data-id="${d.id}" style="cursor:pointer;font:inherit">${esc(d.name)}${d.dose ? ' · ' + esc(d.dose) : ''}</button>`).join('')}
+    </div>
+    <p class="hint" style="margin-top:8px">دوس على أي دوا تعدّل اسمه أو جرعته، ومن هناك تقدر تمسحه كمان.</p>` : `<p class="muted small" style="margin-top:8px">ضيف الأدوية والجرعات اللي بتستخدمها كتير عشان تختارها بسرعة في الروشتة.</p>`}
   </div>
 
   <div class="card">
@@ -1859,12 +1859,15 @@ function serviceModal(id) {
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);
 }
-function drugModal() {
-  openModal('دواء جديد', `
-  <form data-form="drug">
-    <label class="field"><span>اسم الدواء</span><input name="name" required placeholder="مثال: Augmentin 1g"></label>
-    <label class="field"><span>الجرعة المعتادة</span><input name="dose" placeholder="مثال: قرص كل 12 ساعة لمدة 5 أيام"></label>
-    <div class="modal-foot"><button class="btn" type="submit">حفظ</button>
+function drugModal(id) {
+  const d = id ? (db.drugs || []).find(x => x.id === id) : null;
+  openModal(d ? 'تعديل الدواء' : 'دواء جديد', `
+  <form data-form="drug" data-id="${d ? d.id : ''}">
+    <label class="field"><span>اسم الدواء</span><input name="name" required value="${d ? esc(d.name) : ''}" placeholder="مثال: Augmentin 1g"></label>
+    <label class="field"><span>الجرعة المعتادة</span><input name="dose" value="${d ? esc(d.dose || '') : ''}" placeholder="مثال: قرص كل 12 ساعة لمدة 5 أيام"></label>
+    <div class="modal-foot">
+      ${d ? `<button class="btn danger" type="button" data-act="delDrug" data-id="${d.id}">مسح الدواء</button>` : ''}
+      <button class="btn" type="submit">حفظ</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);
 }
@@ -2290,7 +2293,12 @@ const ACTIONS = {
   editService: (el) => serviceModal(el.dataset.id),
   delService: (el) => { if (!confirm('تحذف الخدمة دي من القائمة؟')) return; delRec('services', el.dataset.id); render(); },
   addDrug: () => drugModal(),
-  delDrug: (el) => { delRec('drugs', el.dataset.id); render(); },
+  editDrug: (el) => drugModal(el.dataset.id),
+  delDrug: (el) => {
+    if (!confirm('تحذف الدواء ده من القائمة؟')) return;
+    delRec('drugs', el.dataset.id);
+    closeModal(); render(); toast('الدواء اتشال من القائمة');
+  },
 
   backupNow: async () => {
     try {
@@ -2634,6 +2642,12 @@ const FORMS = {
 
   drug: (form) => {
     const d = formData(form);
+    const id = form.dataset.id;
+    if (id) {
+      patchRec('drugs', id, { name: d.name, dose: d.dose || '' });
+      closeModal(); render(); toast('الدواء اتعدّل');
+      return;
+    }
     addRec('drugs', { id: uid('dr'), name: d.name, dose: d.dose || '' });
     closeModal(); render(); toast('الدواء اتضاف');
   },

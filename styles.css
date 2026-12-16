@@ -415,6 +415,7 @@ td.actions{white-space:nowrap; text-align:end}
 @media(max-width:560px){
   .rx-item input{flex:1 1 100%}
   .rx-item .icon-btn{align-self:flex-end}
+  .rx-item .rx-del{align-self:flex-end; margin-inline-start:auto}
 }
 
 /* الكروت القابلة للدوس */
