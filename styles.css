@@ -554,3 +554,14 @@ body{overscroll-behavior-y:contain}
 .fu-item .who .fu-money.due{color:var(--danger); border-color:color-mix(in srgb, var(--danger) 35%, transparent); background:color-mix(in srgb, var(--danger) 12%, var(--surface))}
 .fu-item .who .fu-money.credit{color:var(--primary-2); border-color:color-mix(in srgb, var(--primary) 35%, transparent)}
 .fu-item .who .fu-money.ok{color:var(--ok); border-color:color-mix(in srgb, var(--ok) 30%, transparent)}
+/* كارت الفلوس الداخلة حسب طريقة الدفع */
+.pm-list{display:flex; flex-direction:column; gap:7px; margin-top:12px}
+.pm-row{display:grid; grid-template-columns:34px minmax(0,1fr) auto auto; gap:10px; align-items:center; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2)}
+.pm-row .pm-ic{display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:10px; background:var(--primary-weak); color:var(--primary-2)}
+.pm-row .pm-lbl{font-weight:700; font-size:.9rem; overflow-wrap:anywhere}
+.pm-row .pm-cnt{color:var(--muted); font-size:.74rem; white-space:nowrap}
+.pm-row .pm-amt{font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap}
+.pm-row.zero{opacity:.6}
+.pm-row.tot{border-color:var(--primary); background:var(--primary-weak)}
+.pm-row.tot .pm-ic{background:var(--surface)}
+@media(max-width:400px){ .pm-row{grid-template-columns:30px minmax(0,1fr) auto; } .pm-row .pm-cnt{display:none} }

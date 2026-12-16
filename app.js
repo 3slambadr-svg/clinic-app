@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AQ';
+const APP_VERSION = '1.0.0 · 20261217AR';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -178,7 +178,10 @@ const ICON_PATHS = {
   edit: '<path d="M4 20h4l10-10-4-4L4 16z"/><path d="M14.5 5.5l4 4"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4H6.5A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9"/>',
   trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>',
-  money: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5c0-1 1.1-1.7 2.5-1.7s2.5.7 2.5 1.7-1.1 1.6-2.5 1.6-2.5.7-2.5 1.7 1.1 1.7 2.5 1.7 2.5-.7 2.5-1.7"/>'
+  money: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5c0-1 1.1-1.7 2.5-1.7s2.5.7 2.5 1.7-1.1 1.6-2.5 1.6-2.5.7-2.5 1.7 1.1 1.7 2.5 1.7 2.5-.7 2.5-1.7"/>',
+  card: '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
+  bank: '<path d="M3 9.5 12 4l9 5.5"/><path d="M5 9.5V19M9.5 9.5V19M14.5 9.5V19M19 9.5V19"/><path d="M3 19h18"/>'
 };
 function icon(name, size) {
   const s = size || 18;
@@ -859,6 +862,24 @@ function patientPaid(pid) { return sum(db.payments.filter(p => p.patientId === p
 function patientBalance(pid) { return Math.round((patientCharges(pid) - patientPaid(pid)) * 100) / 100; }
 function visitPaid(vid) { return sum(db.payments.filter(p => p.visitId === vid), p => p.amount); }
 // كشف حساب المريض: كل زيارة بتتضاف (+) وكل دفعة بتتخصم (−) والرصيد بعد كل حركة
+// تصنيف طريقة الدفع: كاش / إنستاباي / محافظ / تحويل بنكي / أي طريقة تانية بالاسم
+// عدد الدفعات بالعربي: دفعة واحدة / دفعتين / 5 دفعات
+function payCount(n) {
+  if (!n) return 'مفيش';
+  if (n === 1) return 'دفعة واحدة';
+  if (n === 2) return 'دفعتين';
+  if (n <= 10) return n + ' دفعات';
+  return n + ' دفعة';
+}
+function payMethodBucket(m) {
+  const t = String(m == null ? '' : m).trim();
+  if (!t) return 'cash';
+  if (/فودافون|ڤودافون|محفظ|wallet|اتصالات|إتصالات|اورنج|أورنج|we\s*pay|وي\s*باي/i.test(t)) return 'wallet';
+  if (/insta|إنستا|انستا|إنستاباي|انستاباي/i.test(t)) return 'insta';
+  if (/بنك|bank|تحويل/i.test(t)) return 'bank';
+  if (/كاش|cash/i.test(t)) return 'cash';
+  return 'other:' + t;
+}
 function patientLedger(pid) {
   const rows = [];
   db.visits.filter(v => v.patientId === pid).forEach(v => rows.push({
@@ -1632,6 +1653,36 @@ function viewReports() {
       services: sum(pv, v => v.price), paid: sum(pp, p => p.amount)
     };
   }).sort((a, b) => b.services - a.services || a.name.localeCompare(b.name, 'ar'));
+  // الفلوس اللي دخلت العيادة في الفترة، كل طريقة دفع لوحدها
+  const pmMeta = { cash: { label: 'كاش', icon: 'money' }, insta: { label: 'إنستاباي', icon: 'card' }, wallet: { label: 'محافظ', icon: 'phone' }, bank: { label: 'تحويل بنكي', icon: 'bank' } };
+  const pmTotals = {};
+  payments.forEach(p => {
+    const k = payMethodBucket(p.method);
+    if (!pmTotals[k]) pmTotals[k] = { total: 0, count: 0 };
+    pmTotals[k].total += Number(p.amount) || 0;
+    pmTotals[k].count += 1;
+  });
+  const pmKeys = ['cash', 'insta', 'wallet'];
+  Object.keys(pmTotals).forEach(k => { if (pmKeys.indexOf(k) < 0 && (k !== 'bank' || pmTotals.bank.count)) pmKeys.push(k); });
+  const methodsCard = isCustom ? `<div class="card" style="margin-top:14px">
+    <h3 style="margin:0">الفلوس اللي دخلت العيادة</h3>
+    <p class="hint" style="margin:5px 0 0">كل طريقة دفع في سطر لوحدها. ده اللي اتحصّل فعلاً في الفترة — المديونيات اللي لسه ما اتدفعتش مش محسوبة هنا.</p>
+    <div class="pm-list">
+      ${pmKeys.map(k => {
+        const t = pmTotals[k] || { total: 0, count: 0 };
+        const meta = pmMeta[k] || { label: k.replace(/^other:/, ''), icon: 'wallet' };
+        return `<div class="pm-row${t.total ? '' : ' zero'}">
+          <span class="pm-ic">${icon(meta.icon, 18)}</span>
+          <span class="pm-lbl">${esc(meta.label)}</span>
+          <span class="pm-cnt">${payCount(t.count)}</span>
+          <span class="pm-amt">${t.total ? money(t.total) : '0'}</span>
+        </div>`;
+      }).join('')}
+      <div class="pm-row tot"><span class="pm-ic">${icon('receipt', 18)}</span><span class="pm-lbl">الإجمالي</span>
+        <span class="pm-cnt">${payCount(payments.length)}</span><span class="pm-amt">${money(collected)}</span></div>
+    </div>
+  </div>` : '';
+
   const patientsCard = isCustom ? `<div class="card" style="margin-top:22px">
     <div class="row"><h3 style="margin:0">كل المرضى في الفترة (${patientRows.length})</h3>
       <span class="pill right">${money(servicesTotal)}</span></div>
@@ -1732,6 +1783,8 @@ function viewReports() {
   <div class="grid k2" style="margin-top:14px">
     <div class="stat ${netCash >= 0 ? 'ok' : 'danger'}"><div class="lbl">صافي الكاش</div><div class="val">${money(netCash)}</div><div class="hint">المحصّل − المصروفات</div></div>
   </div>
+
+  ${methodsCard}
 
   ${patientsCard}
 
