@@ -50,6 +50,25 @@ function waNumber(phone) {
   else if (d.length === 10 && d.startsWith('1')) d = '20' + d;
   return d;
 }
+const WA_PATH = 'M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51a12.8 12.8 0 0 0-.57-.01c-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z';
+function waIcon(size) {
+  const s = size || 19;
+  return '<svg class="ic-svg" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + WA_PATH + '"/></svg>';
+}
+function waBtn(phone, text, title) {
+  if (!waNumber(phone)) return '';
+  return `<a class="wa-btn" title="${esc(title || 'تذكير واتساب')}" aria-label="${esc(title || 'تذكير واتساب')}" target="_blank" rel="noopener" href="${waLink(phone, text)}">${waIcon(19)}</a>`;
+}
+function bookingWaText(b) {
+  const when = fmtDate(b.date, { weekday: 'long', day: 'numeric', month: 'long' });
+  return 'أهلاً ' + (b.patientName || '') + '، تذكير بموعدك في ' + db.clinic.name + ' يوم ' + when +
+    (b.time ? ' الساعة ' + fmtTime(b.time) : '') + '. لو محتاج تغيّر الموعد كلمنا. شكراً 🙏';
+}
+function followupWaText(f) {
+  const nm = patientName(f.patientId);
+  return 'أهلاً ' + nm + '، متابعة من ' + db.clinic.name + ' — ميعاد المتابعة ' + fmtDate(f.date) +
+    '. لو حابب تحجز كلمنا. شكراً 🙏';
+}
 function waLink(phone, text) {
   const n = waNumber(phone);
   if (!n) return '';
@@ -766,6 +785,7 @@ function viewDashboard() {
         <div class="list-item" style="margin-top:8px">
           <span class="avatar-lg">${esc(initials(patientName(f.patientId)))}</span>
           <div class="who"><b>${esc(patientName(f.patientId))}</b><small>${fmtDate(f.date)} ${f.note ? '· ' + esc(f.note) : ''}</small></div>
+          ${waBtn((patientById(f.patientId) || {}).phone, followupWaText(f), 'تذكير واتساب بالمتابعة')}
           <button class="btn ghost sm right" data-act="openPatient" data-id="${f.patientId}">فتح</button>
         </div>`).join('') : `<p class="muted small" style="margin-top:8px">مفيش متابعات مسجلة.</p>`}
     </div>
@@ -827,22 +847,22 @@ function viewBookings() {
   </div>
 
   <div class="card">
-    ${list.length ? `<div class="table-wrap"><table>
-      <thead><tr><th>الوقت</th><th>المريض</th><th>الخدمة</th><th>السعر</th><th>الحالة</th><th></th></tr></thead>
+    ${list.length ? `<div class="table-wrap"><table class="bookings-table">
+      <thead><tr><th>الوقت</th><th>المريض</th><th class="col-svc">الخدمة</th><th class="col-price">السعر</th><th>الحالة</th><th></th></tr></thead>
       <tbody>${list.map(b => {
         const st = STATUS[b.status] || STATUS.booked;
         return `<tr>
           <td class="money" dir="ltr">${fmtTime(b.time)}</td>
-          <td><b>${esc(b.patientName)}</b>${b.phone ? `<br><small class="muted" dir="ltr">${esc(b.phone)}</small>` : ''}${b.notes ? `<br><small class="muted">${esc(b.notes)}</small>` : ''}</td>
-          <td>${esc(b.serviceName || '—')}</td>
-          <td>${b.price ? money(b.price) : '—'}</td>
+          <td><div class="row" style="gap:6px;align-items:center;flex-wrap:nowrap"><div style="min-width:0"><b>${esc(b.patientName)}</b>${b.phone ? `<br><small class="muted" dir="ltr">${esc(b.phone)}</small>` : ''}${b.notes ? `<br><small class="muted">${esc(b.notes)}</small>` : ''}</div>${waBtn(b.phone || (patientById(b.patientId) || {}).phone, bookingWaText(b), 'تذكير واتساب بالموعد')}</div></td>
+          <td class="col-svc">${esc(b.serviceName || '—')}</td>
+          <td class="col-price">${b.price ? money(b.price) : '—'}</td>
           <td><span class="pill ${st.cls}">${st.label}</span></td>
           <td class="actions">
             ${b.status === 'booked' ? `<button class="btn sm" data-act="checkin" data-id="${b.id}">وصل</button>` : ''}
             ${b.status === 'arrived' ? `<button class="btn sm" data-act="inchair" data-id="${b.id}">دخل</button>` : ''}
             ${b.status === 'inchair' ? `<button class="btn sm" data-act="checkoutBooking" data-id="${b.id}">خلص وحساب</button>` : ''}
             <button class="icon-btn" title="تعديل" data-act="editBooking" data-id="${b.id}">${icon('edit', 16)}</button>
-            ${can('delete') ? `<button class="icon-btn" title="حذف" data-act="delBooking" data-id="${b.id}">${icon('trash', 16)}</button>` : ''}
+            ${can('delete') ? `<span class="col-del"><button class="icon-btn" title="حذف" data-act="delBooking" data-id="${b.id}">${icon('trash', 16)}</button></span>` : ''}
           </td></tr>`;
       }).join('')}</tbody></table></div>` : `<div class="empty"><span class="big">${icon('calendar', 34)}</span>مفيش حجوزات في اليوم ده.</div>`}
   </div>`;
@@ -900,7 +920,7 @@ function viewPatient() {
     <button class="btn ghost sm" data-act="nav" data-route="patients">‹ المرضى</button>
     <h1 style="margin:0">${esc(p.name)}</h1>
     <div class="spacer"></div>
-    ${p.phone ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="${waLink(p.phone, 'أهلاً ' + p.name + '، معاك عيادة ' + db.clinic.name)}">${icon('chat', 16)} واتساب</a>` : ''}
+    ${waBtn(p.phone, 'أهلاً ' + p.name + '، معاك عيادة ' + db.clinic.name, 'واتساب')}
     <button class="btn ghost sm" data-act="editPatient" data-id="${p.id}">تعديل البيانات</button>
   </div>
 
@@ -945,6 +965,7 @@ function viewPatient() {
     ${tab === 'followups' ? (fus.length ? fus.map(f => `<div class="list-item">
         <div class="who" style="flex:1"><b>${fmtDate(f.date)}</b><small>${esc(f.note || 'متابعة')}</small></div>
         <span class="pill ${f.done ? 'ok' : 'warn'}">${f.done ? 'اتعملت' : 'مستنية'}</span>
+        ${waBtn(p.phone, followupWaText(f), 'تذكير واتساب بالمتابعة')}
         ${!f.done ? `<button class="btn ghost sm" data-act="doneFollowup" data-id="${f.id}">تم</button>` : ''}
       </div>`).join('') : `<p class="muted small">مفيش متابعات.</p>`) : ''}
 
@@ -978,23 +999,26 @@ function viewAccounts() {
   ${over.length ? `<div class="card" style="margin-top:14px;border-color:var(--danger)">
     <h3>${icon('alert', 18)} تنبيه المتأخرين</h3>
     <p class="small muted">دي مديونيات عدّى عليها ${num(db.settings.overdueDays) || 7} يوم من غير سداد. التنبيه بيتكرر كل ${num(db.settings.overdueDays) || 7} يوم لحد السداد.</p>
-    ${over.map(o => `<div class="list-item">
+    ${over.map(o => `<div class="list-item acc-item">
       <span class="avatar-lg">${esc(initials(o.patient.name))}</span>
       <div class="who" style="flex:1"><b>${esc(o.patient.name)}</b><small>عليه ${money(o.balance)} · آخر حركة ${fmtDateShort(o.last)} · متأخر ${o.days} يوم</small></div>
-      ${o.patient.phone ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="${waLink(o.patient.phone, 'أهلاً ' + o.patient.name + '، تذكير من ' + db.clinic.name + ': فيه مبلغ ' + o.balance + ' ج.م متبقي. لو حابب تحجز أو تسدد كلمنا. شكراً 🙏')}">${icon('chat', 16)} تذكير واتساب</a>` : ''}
-      <button class="btn sm" data-act="addPayment" data-id="${o.patient.id}">سداد</button>
+      <div class="acc-actions">
+        ${waBtn(o.patient.phone, 'أهلاً ' + o.patient.name + '، تذكير من ' + db.clinic.name + ': فيه مبلغ ' + o.balance + ' ج.م متبقي. لو حابب تحجز أو تسدد كلمنا. شكراً 🙏', 'تذكير واتساب')}
+        <button class="btn sm" data-act="addPayment" data-id="${o.patient.id}">سداد</button>
+      </div>
     </div>`).join('')}
   </div>` : ''}
 
   <div class="card" style="margin-top:14px">
     <h3>كل الأرصدة</h3>
-    ${rows.length ? `<div class="table-wrap"><table>
+    ${rows.length ? `<div class="table-wrap"><table class="balances-table">
       <thead><tr><th>المريض</th><th>المطلوب</th><th>آخر حركة</th><th></th></tr></thead>
       <tbody>${rows.map(r => `<tr>
         <td><b>${esc(r.p.name)}</b>${r.p.phone ? `<br><small class="muted" dir="ltr">${esc(r.p.phone)}</small>` : ''}</td>
         <td>${r.bal > 0 ? `<span class="pill danger">${money(r.bal)}</span>` : `<span class="pill ok">له ${money(-r.bal)}</span>`}</td>
         <td class="small muted">${r.last ? fmtDateShort(r.last) : '—'}</td>
         <td class="actions">
+          ${waBtn(r.p.phone, 'أهلاً ' + r.p.name + '، تذكير من ' + db.clinic.name + ': فيه مبلغ ' + Math.round(r.bal) + ' ج.م متبقي. لو حابب تحجز أو تسدد كلمنا. شكراً 🙏', 'تذكير واتساب')}
           <button class="btn sm" data-act="addPayment" data-id="${r.p.id}">دفعة</button>
           <button class="btn ghost sm" data-act="openPatient" data-id="${r.p.id}">ملف</button>
         </td></tr>`).join('')}</tbody></table></div>`
@@ -1724,6 +1748,7 @@ function bellModal() {
     <h3>متابعات قريبة (${fus.length})</h3>
     ${fus.length ? fus.map(f => `<div class="list-item">
       <div class="who" style="flex:1"><b>${esc(patientName(f.patientId))}</b><small>${fmtDate(f.date)} · ${esc(f.note || '')}</small></div>
+      ${waBtn((patientById(f.patientId) || {}).phone, followupWaText(f), 'تذكير واتساب بالمتابعة')}
       <button class="btn ghost sm" data-act="openPatient" data-id="${f.patientId}">فتح</button></div>`).join('')
     : `<p class="muted small">مفيش متابعات.</p>`}
     <div class="divider"></div>
