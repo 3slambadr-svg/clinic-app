@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217H';
+const APP_VERSION = '1.0.0 · 20261217I';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -783,6 +783,60 @@ const STATUS = {
   cancelled: { label: 'ملغي', cls: 'danger' }
 };
 
+/* ---------------------------- FOLLOW-UPS ---------------------------- */
+// كل متابعة ليها ميعاد متكرر (كل كام يوم بعد الحضور). الافتراضي يومين.
+const FU_EVERY_DEFAULT = 2;
+const FU_EVERY_OPTS = [1, 2, 3, 5, 7, 14, 30];
+
+function fuEveryOf(f) { return Math.max(1, Number(f && f.everyDays) || FU_EVERY_DEFAULT); }
+function fuEveryLabel(n) {
+  n = Math.max(1, Number(n) || FU_EVERY_DEFAULT);
+  if (n === 1) return 'كل يوم';
+  if (n === 2) return 'كل يومين';
+  if (n === 7) return 'كل أسبوع';
+  if (n === 14) return 'كل أسبوعين';
+  if (n === 30) return 'كل شهر';
+  return 'كل ' + n + ' أيام';
+}
+function fuSoonKind(d) {
+  const t = todayISO();
+  return d === t ? 'today' : d === addDays(t, 1) ? 'tomorrow' : '';
+}
+
+// كارت المتابعة: نفس الشكل في الرئيسية وفي ملف المريض وفي التنبيهات
+// التلات أزرار (حضر / لم يحضر / إلغاء المتابعة) في الفراغ جنب الاسم تحت شارة النهارده/بكره،
+// وفتح وواتساب تحت خالص.
+function fuCard(f, opts) {
+  const o = opts || {};
+  const pid = f.patientId;
+  const soon = fuSoonKind(f.date);
+  const pat = patientById(pid) || {};
+  const miss = Number(f.missedCount) || 0;
+  return `<div class="fu-item${soon ? ' fu-' + soon : ''}" style="margin-top:8px">
+    ${soon ? `<span class="fu-badge">${soon === 'today' ? 'النهارده' : 'بكره'}</span>` : ''}
+    <div class="fu-top">
+      <div class="fu-id">
+        <span class="avatar-lg">${esc(initials(patientName(pid)))}</span>
+        <div class="who">
+          <b>${esc(patientName(pid))}</b>
+          <small class="fu-when">${fmtDate(f.date)}</small>
+          ${(f.note || miss) ? `<small class="fu-note">${f.note ? esc(f.note) : ''}${f.note && miss ? ' · ' : ''}${miss ? 'غاب ' + miss + ' مرة' : ''}</small>` : ''}
+        </div>
+      </div>
+      <div class="fu-quick">
+        <button class="btn soft sm" data-act="fuAttended" data-id="${f.id}">حضر</button>
+        <button class="btn ghost sm" data-act="fuMissed" data-id="${f.id}">لم يحضر</button>
+        <button class="btn ghost sm fu-cancel-btn" data-act="fuCancel" data-id="${f.id}">إلغاء المتابعة</button>
+      </div>
+    </div>
+    <div class="fu-actions">
+      ${o.noWa ? '' : waBtn(pat.phone, followupWaText(f), 'تذكير واتساب بالمتابعة')}
+      ${o.noOpen ? '' : `<button class="btn ghost sm" data-act="fuOpen" data-id="${pid}">فتح</button>`}
+      <button type="button" class="fu-every" data-act="editFollowup" data-id="${f.id}" data-pid="${pid}">${fuEveryLabel(f.everyDays)} · تعديل</button>
+    </div>
+  </div>`;
+}
+
 /* ---------------------------- DASHBOARD ---------------------------- */
 function viewDashboard() {
   const u = currentUser();
@@ -793,9 +847,7 @@ function viewDashboard() {
   const collected = sum(db.payments.filter(p => p.date === today), p => p.amount);
   const debts = db.patients.reduce((t, p) => t + Math.max(0, patientBalance(p.id)), 0);
   const over = overdueList();
-  const followups = db.followups.filter(f => !f.done && f.date <= addDays(today, 7)).sort((a, b) => a.date.localeCompare(b.date));
-  const tomorrow = addDays(today, 1);
-  const fuSoon = (d) => (d === today ? 'today' : d === tomorrow ? 'tomorrow' : '');
+  const followups = db.followups.filter(f => !f.done && !f.cancelled && f.date <= addDays(today, 7)).sort((a, b) => a.date.localeCompare(b.date));
 
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'صباح الخير' : hour < 17 ? 'نهارك سعيد' : 'مساء الخير';
@@ -843,19 +895,7 @@ function viewDashboard() {
 
   <div class="card" style="margin-top:14px">
     <h3>متابعات قريبة</h3>
-    ${followups.length ? followups.slice(0, 6).map(f => {
-      const soon = fuSoon(f.date);
-      return `
-      <div class="fu-item${soon ? ' fu-' + soon : ''}" style="margin-top:8px">
-        ${soon ? `<span class="fu-badge">${soon === 'today' ? 'النهارده' : 'بكره'}</span>` : ''}
-        <span class="avatar-lg">${esc(initials(patientName(f.patientId)))}</span>
-        <div class="who"><b>${esc(patientName(f.patientId))}</b><small>${fmtDate(f.date)} ${f.note ? '· ' + esc(f.note) : ''}</small></div>
-        <div class="fu-actions">
-          ${waBtn((patientById(f.patientId) || {}).phone, followupWaText(f), 'تذكير واتساب بالمتابعة')}
-          <button class="btn ghost sm" data-act="openPatient" data-id="${f.patientId}">فتح</button>
-        </div>
-      </div>`;
-    }).join('') : `<p class="muted small" style="margin-top:8px">مفيش متابعات مسجلة.</p>`}
+    ${followups.length ? followups.slice(0, 6).map(fuCard).join('') : `<p class="muted small" style="margin-top:8px">مفيش متابعات مسجلة.</p>`}
   </div>
 
   ${over.length ? `<div class="card" style="margin-top:14px;border-color:var(--danger)">
@@ -1024,6 +1064,7 @@ function viewPatient() {
   const visits = patientVisits(p.id), pays = patientPayments(p.id);
   const rxs = db.prescriptions.filter(r => r.patientId === p.id).sort((a, b) => b.date.localeCompare(a.date));
   const fus = db.followups.filter(f => f.patientId === p.id).sort((a, b) => b.date.localeCompare(a.date));
+  const activeFus = fus.filter(f => !f.done && !f.cancelled).sort((a, b) => a.date.localeCompare(b.date));
   const tab = state.patientTab;
 
   return `
@@ -1075,10 +1116,8 @@ function viewPatient() {
       </tbody></table></div>` : `<p class="muted small">مفيش مدفوعات مسجلة.</p>`) : ''}
 
     ${tab === 'followups' ? (fus.length ? fus.map(f => `<div class="list-item">
-        <div class="who" style="flex:1"><b>${fmtDate(f.date)}</b><small>${esc(f.note || 'متابعة')}</small></div>
-        <span class="pill ${f.done ? 'ok' : 'warn'}">${f.done ? 'اتعملت' : 'مستنية'}</span>
-        ${waBtn(p.phone, followupWaText(f), 'تذكير واتساب بالمتابعة')}
-        ${!f.done ? `<button class="btn ghost sm" data-act="doneFollowup" data-id="${f.id}">تم</button>` : ''}
+        <div class="who" style="flex:1"><b>${fmtDate(f.date)}</b><small>${esc(f.note || 'متابعة')} · ${fuEveryLabel(f.everyDays)}${Number(f.missedCount) ? ' · غاب ' + Number(f.missedCount) + ' مرة' : ''}</small></div>
+        <span class="pill ${f.done ? 'ok' : f.cancelled ? '' : 'warn'}">${f.done ? 'خلصت' : f.cancelled ? 'ملغية' : 'مستنية'}</span>
       </div>`).join('') : `<p class="muted small">مفيش متابعات.</p>`) : ''}
 
     ${tab === 'rx' ? (rxs.length ? rxs.map(r => `<div class="list-item">
@@ -1086,7 +1125,13 @@ function viewPatient() {
         <button class="btn ghost sm" data-act="printRx" data-id="${r.id}">طباعة</button>
         <button class="btn ghost sm" data-act="openPrescription" data-id="${r.id}">فتح</button>
       </div>`).join('') : `<p class="muted small">مفيش روشتات.</p>`) : ''}
-  </div>`;
+  </div>
+
+  ${activeFus.length ? `<div class="card" style="margin-top:14px" id="fuBottom">
+    <h3>متابعة قائمة</h3>
+    <p class="hint" style="margin-top:-2px">سجّل إنه حضر (الميعاد الجاي بعد المدة المتكررة)، أو إنه محضرش (الميعاد ينقل لبكره)، أو الغي المتابعة خالص.</p>
+    ${activeFus.map(f => fuCard(f, { noOpen: true, noWa: true })).join('')}
+  </div>` : ''}`;
 }
 
 /* ---------------------------- ACCOUNTS ---------------------------- */
@@ -1816,11 +1861,18 @@ function expenseModal() {
 }
 
 /* ---------- follow-up ---------- */
-function followupModal(pid) {
-  openModal('متابعة جديدة — ' + patientName(pid), `
-  <form data-form="followup" data-id="${pid}">
-    <label class="field"><span>تاريخ المتابعة</span><input name="date" type="date" value="${addDays(todayISO(), 7)}" required></label>
-    <label class="field"><span>ملاحظات</span><input name="note" placeholder="مثال: مراجعة حشو / فك خيوط"></label>
+function followupModal(pid, fuId) {
+  const fu = fuId ? db.followups.find(f => f.id === fuId) : null;
+  const every = fuEveryOf(fu);
+  const everyOpts = FU_EVERY_OPTS.slice();
+  if (everyOpts.indexOf(every) < 0) everyOpts.push(every);
+  everyOpts.sort((a, b) => a - b);
+  openModal(fu ? 'تعديل المتابعة — ' + patientName(pid) : 'متابعة جديدة — ' + patientName(pid), `
+  <form data-form="followup" data-id="${fu ? fu.id : pid}" data-mode="${fu ? 'edit' : 'new'}">
+    <label class="field"><span>تاريخ المتابعة</span><input name="date" type="date" value="${fu ? fu.date : addDays(todayISO(), 7)}" required></label>
+    <label class="field"><span>الميعاد بيتكرر كل قد إيه بعد ما يحضر؟</span>
+      <select name="everyDays">${everyOpts.map(n => `<option value="${n}" ${n === every ? 'selected' : ''}>${fuEveryLabel(n)}</option>`).join('')}</select></label>
+    <label class="field"><span>ملاحظات</span><input name="note" value="${fu ? esc(fu.note || '') : ''}" placeholder="مثال: مراجعة حشو / فك خيوط"></label>
     <div class="modal-foot"><button class="btn" type="submit">حفظ</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);
@@ -1876,7 +1928,7 @@ function drugModal(id) {
 function bellModal() {
   const over = overdueList();
   const today = todayISO();
-  const fus = db.followups.filter(f => !f.done && f.date <= addDays(today, 3)).sort((a, b) => a.date.localeCompare(b.date));
+  const fus = db.followups.filter(f => !f.done && !f.cancelled && f.date <= addDays(today, 3)).sort((a, b) => a.date.localeCompare(b.date));
   const perm = (typeof Notification !== 'undefined') ? Notification.permission : 'unsupported';
   openModal('التنبيهات', `
     <h3 style="margin-top:0">${icon('alert', 18)} مديونيات متأخرة (${over.length})</h3>
@@ -1886,11 +1938,7 @@ function bellModal() {
     : `<p class="muted small">مفيش متأخرات.</p>`}
     <div class="divider"></div>
     <h3>متابعات قريبة (${fus.length})</h3>
-    ${fus.length ? fus.map(f => `<div class="list-item">
-      <div class="who" style="flex:1"><b>${esc(patientName(f.patientId))}</b><small>${fmtDate(f.date)} · ${esc(f.note || '')}</small></div>
-      ${waBtn((patientById(f.patientId) || {}).phone, followupWaText(f), 'تذكير واتساب بالمتابعة')}
-      <button class="btn ghost sm" data-act="openPatient" data-id="${f.patientId}">فتح</button></div>`).join('')
-    : `<p class="muted small">مفيش متابعات.</p>`}
+    ${fus.length ? fus.map(fuCard).join('') : `<p class="muted small">مفيش متابعات.</p>`}
     <div class="divider"></div>
     <div class="row wrap">
       <button class="btn ghost sm" data-act="askNotif" ${perm === 'granted' ? 'disabled' : ''}>
@@ -2119,6 +2167,7 @@ const ACTIONS = {
   newPatient: () => patientModal(null),
   editPatient: (el) => patientModal(el.dataset.id),
   openPatient: (el) => { closeModal(); nav('patient', el.dataset.id); },
+  fuOpen: (el) => { state.patientTab = 'followups'; closeModal(); nav('patient', el.dataset.id); },
   patientTab: (el) => { state.patientTab = el.dataset.tab; render(); },
 
   addVisit: (el) => visitModal(el.dataset.id),
@@ -2127,7 +2176,37 @@ const ACTIONS = {
   newPaymentQuick: () => paymentModal(null),
   delPayment: (el) => { if (!confirm('تحذف الدفعة دي؟')) return; delRec('payments', el.dataset.id); render(); },
   addFollowup: (el) => followupModal(el.dataset.id),
-  doneFollowup: (el) => { const f = db.followups.find(x => x.id === el.dataset.id); if (f) { patchRec('followups', f.id, { done: true }); render(); toast('المتابعة اتسجلت'); } },
+  editFollowup: (el) => followupModal(el.dataset.pid, el.dataset.id),
+  // حضر: الميعاد الجاي بعد المدة المتكررة
+  fuAttended: (el) => {
+    const f = db.followups.find(x => x.id === el.dataset.id);
+    if (!f) return;
+    const every = fuEveryOf(f);
+    patchRec('followups', f.id, {
+      date: addDays(todayISO(), every), everyDays: every, missedCount: 0,
+      lastAction: 'attended', lastActionAt: new Date().toISOString()
+    });
+    render(); toast('اتسجل الحضور — الميعاد الجاي ' + fuEveryLabel(every).replace('كل ', 'بعد '));
+  },
+  // محضرش: الميعاد ينقل لبكره، وكل مرة يتأخر يوم
+  fuMissed: (el) => {
+    const f = db.followups.find(x => x.id === el.dataset.id);
+    if (!f) return;
+    const t = todayISO();
+    const base = f.date && f.date > t ? f.date : t;
+    patchRec('followups', f.id, {
+      date: addDays(base, 1), missedCount: (Number(f.missedCount) || 0) + 1,
+      lastAction: 'missed', lastActionAt: new Date().toISOString()
+    });
+    render(); toast('الميعاد اتنقل لبكره');
+  },
+  fuCancel: (el) => {
+    const f = db.followups.find(x => x.id === el.dataset.id);
+    if (!f) return;
+    if (!confirm('تلغي المتابعة دي؟ مش هتظهر تاني في متابعات قريبة.')) return;
+    patchRec('followups', f.id, { cancelled: true, cancelledAt: new Date().toISOString() });
+    render(); toast('المتابعة اتلغت');
+  },
 
   newExpense: () => expenseModal(),
   delExpense: (el) => { if (!confirm('تحذف المصروف ده؟')) return; delRec('expenses', el.dataset.id); render(); },
@@ -2593,7 +2672,13 @@ const FORMS = {
 
   followup: (form) => {
     const d = formData(form), pid = form.dataset.id;
-    addRec('followups', { id: uid('fu'), patientId: pid, date: d.date, note: d.note || '', done: false });
+    const every = Math.max(1, Number(d.everyDays) || FU_EVERY_DEFAULT);
+    if (form.dataset.mode === 'edit') {
+      patchRec('followups', pid, { date: d.date, note: d.note || '', everyDays: every });
+      closeModal(); render(); toast('المتابعة اتعدلت');
+      return;
+    }
+    addRec('followups', { id: uid('fu'), patientId: pid, date: d.date, note: d.note || '', everyDays: every, done: false, cancelled: false });
     closeModal(); render(); toast('المتابعة اتسجلت');
   },
 
