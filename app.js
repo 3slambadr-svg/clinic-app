@@ -74,6 +74,14 @@ function waLink(phone, text) {
   if (!n) return '';
   return 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '');
 }
+function saveRxFiles(files) {
+  (files || []).forEach(f => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(f); a.download = f.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 6000);
+  });
+}
 function toast(msg) {
   const el = $('#toast');
   el.textContent = msg; el.hidden = false;
@@ -1206,7 +1214,7 @@ function viewPrescription() {
       <button class="btn" type="button" data-act="rxImage" data-id="${rx.id}">${waIcon(16)} روشتة على صورة واتساب</button>
       <button class="btn ghost" type="button" data-act="waRx" data-id="${rx.id}">نص واتساب</button>` : ''}
     </div>
-    <p class="hint" style="margin-top:8px">«روشتة على صورة» بتطلع على ورقة العيادة الحقيقية مكتوب عليها اسم المريض والتاريخ والأدوية، وتتبعت على واتساب كصورة.</p>
+    <p class="hint" style="margin-top:8px">«روشتة على صورة» بتطلع على ورقة العيادة الحقيقية مكتوب عليها اسم المريض والتاريخ والأدوية، وبتفتحلك شات المريض على واتساب — الصورة بتكون اتحفظت على تليفونك، تدوس + وترفقها.</p>
   </form>`;
 }
 function rxItemRow(it) {
@@ -2121,12 +2129,13 @@ const ACTIONS = {
       const imgs = canvases.map(c => `<img src="${c.toDataURL('image/jpeg', 0.9)}" alt="روشتة" style="width:100%;border-radius:12px;border:1px solid var(--line);display:block;margin-bottom:8px">`).join('');
       openModal('الروشتة جاهزة', `
         <div class="rx-preview">${imgs}</div>
-        <div class="modal-foot" style="flex-wrap:wrap;gap:8px">
-          <button class="btn" data-act="rxSendWa">${waIcon(16)} إرسال واتساب</button>
-          <button class="btn ghost" data-act="rxDownload">تنزيل الصورة</button>
+        <div class="modal-foot rx-foot">
+          <button class="btn" data-act="rxWaChat">${waIcon(16)} افتح شات المريض على واتساب</button>
+          <button class="btn ghost" data-act="rxSendWa">إرسال الصورة نفسها</button>
           <button class="btn ghost" data-act="closeModal">إغلاق</button>
         </div>
-        <p class="hint" style="margin-top:8px">واتساب مش بيقبل صورة من لينك مباشرة، فهيفتح عندك «مشاركة» تختار منه واتساب والمريض — أو تنزّل الصورة وترفقها بنفسك.</p>`);
+        <p class="hint" style="margin-top:8px">الزرار الكبير بيحفظ الصورة على تليفونك ويفتح شات المريض على واتساب على طول — تدوس علامة <b>+</b> وتختار الصورة من المعرض. الصورة مش بتروح لوحدها لأن واتساب مش بيسمح لتطبيق يرفق صورة من لينك.</p>
+        <p class="hint" style="margin-top:4px">«إرسال الصورة نفسها» بيفتح شاشة المشاركة وتبعت الصورة جوه واتساب على طول، بس بتختار المريض بإيدك.</p>`);
     } catch (e) { toast('فشل تجهيز الصورة: ' + (e.message || e)); }
   },
   rxDownload: () => {
@@ -2138,6 +2147,20 @@ const ACTIONS = {
     });
     toast('الصورة اتنزّلت');
   },
+  rxWaChat: () => {
+    if (!pendingRx) return;
+    const p = pendingRx.patient;
+    const text = 'روشتة ' + db.clinic.name + ' — ' + (p.name || '');
+    saveRxFiles(pendingRx.files);
+    if (!p.phone || !waNumber(p.phone)) {
+      toast('المريض ملوش رقم واتساب — الصورة اتحفظت على جهازك');
+      return;
+    }
+    const link = waLink(p.phone, text);
+    closeModal();
+    window.open(link, '_blank');
+    toast('الصورة اتحفظت في المعرض — دوس + في واتساب وارفقها');
+  },
   rxSendWa: async () => {
     if (!pendingRx) return;
     const p = pendingRx.patient;
@@ -2147,13 +2170,9 @@ const ACTIONS = {
       try { await navigator.share({ files: files, text: text }); return; }
       catch (e) { if (e && e.name === 'AbortError') return; }
     }
-    files.forEach(f => {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(f); a.download = f.name; a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    });
-    if (p.phone) window.open(waLink(p.phone, text + '\n(الصورة اتنزّلت على جهازك — ارفقها من المعرض هنا)'), '_blank');
-    else toast('الصورة اتنزّلت على جهازك');
+    saveRxFiles(files);
+    if (p.phone && waNumber(p.phone)) window.open(waLink(p.phone, text), '_blank');
+    else toast('الصورة اتحفظت على جهازك');
   },
   rxPickDrug: (el) => {
     const wrap = el.closest('.drug-combo');

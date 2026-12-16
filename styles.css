@@ -423,3 +423,7 @@ td.actions{white-space:nowrap; text-align:end}
 .drug-combo .combo-list{max-height:220px; z-index:60}
 .combo-item.add{border-top:1px solid var(--line); margin-top:4px}
 .combo-item.add b{color:var(--primary-2)}
+
+/* أزرار الروشتة جوه النافذة: تحت بعض بعرض كامل */
+.rx-foot{flex-direction:column; align-items:stretch; gap:8px}
+.rx-foot .btn{width:100%}
