@@ -361,7 +361,7 @@ function cloudNotReadyHTML(msg) {
   <div style="text-align:center">
     <div style="font-size:1.8rem;margin-bottom:6px">☁️</div>
     <h2 style="font-size:1.05rem">السحابة لسه مش جاهزة</h2>
-    <p class="muted small">${esc(msg || 'Firebase مش مظبوط لسه. لو لسه بتعمل خطوات Firebase Console، خلّصها وبعدين جرّب تاني.')}</p>
+    <p class="muted small">مش قادر أوصل للسحابة. غالبًا فيه خطوة لسه في إعدادات Firebase (زي إنشاء قاعدة البيانات أو قواعد الأمان). خلّصها وبعدين اضغط «جرّب تاني». وفي الوقت ده تقدر تستخدم التطبيق محليًا عادي.</p>
     <div class="row" style="gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px">
       <button class="btn" data-act="cloudRetry">جرّب تاني</button>
       <button class="btn ghost" data-act="useLocal">استخدم التطبيق محليًا دلوقتي</button>
@@ -431,7 +431,7 @@ async function showCloudAuth() {
   try {
     exists = await Promise.race([
       Cloud.clinicExists(),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 9000))
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 7000))
     ]);
   } catch (e) {
     failed = true;
