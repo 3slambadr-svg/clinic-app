@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AS';
+const APP_VERSION = '1.0.0 · 20261217AU';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -401,6 +401,7 @@ async function startApp() {
   $('#lock').hidden = true; $('#app').hidden = false;
   $('#brandName').textContent = db.clinic.name;
   $('#avatar').textContent = initials(user.name);
+  if ($('#avatar').parentElement) $('#avatar').parentElement.title = user.role === 'admin' ? 'حسابي — الأدمن' : 'حسابي';
   render();
   checkNotifications();
   if (cloudEnabled() && user.role === 'admin') migrateLocalToCloud(false);
@@ -2365,7 +2366,7 @@ function checkoutModal(bid) {
     </div>
     <div class="field-row">
       <label class="field"><span>دفع الآن</span>
-        <input name="paid" type="number" step="1" min="0" value="${base || ''}" placeholder="0" data-act="ckPaid"></label>
+        <input name="paid" type="number" step="1" min="0" value="${settled ? '' : (base || '')}" placeholder="0" data-act="ckPaid"></label>
       <label class="field"><span>طريقة الدفع</span>
         <select name="method"><option>كاش</option><option>إنستاباي</option><option>فودافون كاش</option><option>تحويل بنكي</option></select></label>
     </div>
@@ -2373,7 +2374,7 @@ function checkoutModal(bid) {
       <button type="button" class="btn ghost sm" data-act="ckPaidAll">دفع السعر كله</button>
       <button type="button" class="btn ghost sm" data-act="ckNoPay">مدفعش حاجة</button>
     </div>
-    ${checkoutSumHTML(base, base, settled)}
+    ${checkoutSumHTML(base, settled ? 0 : base, settled)}
     <div class="modal-foot"><button class="btn" type="submit">${settled && !base ? 'تم — سجّل الزيارة (مسدد)' : 'تم — سجّل الزيارة'}</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);

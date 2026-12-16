@@ -49,9 +49,10 @@ input,select,textarea{font:inherit; color:inherit}
   padding:0 14px; background:color-mix(in srgb, var(--surface) 88%, transparent);
   backdrop-filter:blur(12px); border-bottom:1px solid var(--line);
 }
-.brand{display:flex; align-items:center; gap:8px; min-width:0}
+.brand{display:flex; align-items:center; gap:8px; min-width:0; flex:0 0 auto}
+.topbar > .icon-btn{flex:0 0 auto}
 .brand-name{font-weight:700; font-size:.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:34vw}
-.search-wrap{position:relative; flex:1; max-width:520px; margin-inline-start:auto}
+.search-wrap{position:relative; flex:1 1 auto; min-width:0; max-width:520px; margin-inline-start:auto}
 .search-wrap input{
   width:100%; padding:9px 36px 9px 12px; border-radius:12px; border:1px solid var(--line);
   background:var(--surface-2); color:var(--text); outline:none;
@@ -301,8 +302,9 @@ td.actions{white-space:nowrap; text-align:end}
 @keyframes clinic-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @media (max-width: 380px) {
   .topbar { gap: 4px; padding: 0 8px; }
-  #avatar { display: none; }
   .icon-btn { padding: 5px; }
+  .search-wrap input { padding-inline: 26px 8px; font-size: .8rem; }
+  .brand-name { max-width: 26vw; }
 }
 
 /* كروت الإحصائيات: صف أفقي على الموبايل بدل التكديس */
