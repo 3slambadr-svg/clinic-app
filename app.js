@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AI';
+const APP_VERSION = '1.0.0 · 20261217AJ';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -2589,11 +2589,31 @@ const ACTIONS = {
     const f = db.followups.find(x => x.id === el.dataset.id);
     if (!f) return;
     const every = fuEveryOf(f);
+    const t = todayISO();
+    const pat = patientById(f.patientId) || {};
+    // زي الحجز العادي: المريض يدخل طابور «مستنيين الدكتور» على طول، ومن غير أي دفع
+    const live = db.bookings.find(b => b.patientId === f.patientId && b.date === t
+      && b.status !== 'done' && b.status !== 'cancelled');
+    if (!live) {
+      const now = new Date();
+      const hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+      addRec('bookings', {
+        id: uid('bk'), patientId: f.patientId, patientName: patientName(f.patientId),
+        phone: pat.phone || '', serviceId: '', serviceName: 'متابعة',
+        price: 0, date: t, time: hhmm,
+        notes: f.note || '',
+        status: 'arrived', arrivedAt: now.toISOString(),
+        fromFollowup: f.id, createdAt: now.toISOString()
+      });
+    } else if (live.status === 'booked') {
+      patchRec('bookings', live.id, { status: 'arrived', arrivedAt: new Date().toISOString() });
+    }
     patchRec('followups', f.id, {
-      date: addDays(todayISO(), every), everyDays: every, missedCount: 0,
+      date: addDays(t, every), everyDays: every, missedCount: 0,
       lastAction: 'attended', lastActionAt: new Date().toISOString()
     });
-    render(); toast('اتسجل الحضور — الميعاد الجاي ' + fuEveryLabel(every).replace('كل ', 'بعد '));
+    render();
+    toast(live ? 'المريض كان في الطابور خلاص — اتسجل حضوره' : 'دخل الطابور — مستني الدكتور. الميعاد الجاي ' + fuEveryLabel(every).replace('كل ', 'بعد '));
   },
   // محضرش: الميعاد ينقل لبكره، وكل مرة يتأخر يوم
   fuMissed: (el) => {
