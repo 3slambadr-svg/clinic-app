@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AW';
+const APP_VERSION = '1.0.0 · 20261217AX';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -2547,7 +2547,7 @@ function runSearch(q) {
   const mergedBooking = {};
   db.bookings.slice().sort((a, b) => String(a.date + (a.time || '')).localeCompare(String(b.date + (b.time || '')))).forEach(b => {
     const byPerson = hit(b.patientName) || hit(b.phone);
-    const byOther = hit(b.serviceName) || hit(b.notes);
+    const byOther = hit(b.notes);
     if (!byPerson && !byOther) return;
     const row = byPid[b.patientId] || byName[svcKey(b.patientName)];
     if (row && byPerson) { // نفس الشخص ظاهر — الحجز يتلم على سطره بدل سطر تاني
@@ -2560,7 +2560,12 @@ function runSearch(q) {
     out.push({ tag: 'حجز', label: b.patientName, sub: fmtDateShort(b.date) + ' · ' + fmtTime(b.time) + ' · ' + (STATUS[b.status] || {}).label, route: 'bookings', id: b.id, date: b.date });
   });
   db.drugs.forEach(d => { if (hit(d.name)) out.push({ tag: 'دواء', label: d.name, sub: d.dose || '', route: 'prescriptions' }); });
-  db.services.forEach(s => { if (hit(s.name)) out.push({ tag: 'خدمة', label: s.name, sub: s.price + ' ج.م', route: 'settings' }); });
+  // الخدمات مش نتايج بحث — ليها شاشتها. لو البحث طابق خدمات بنحط سطر واحد بيوصلهالها
+  const svcHits = db.services.filter(s => hit(s.name));
+  if (svcHits.length) {
+    const n = svcHits.length;
+    out.push({ tag: 'خدمات', label: n === 1 ? svcHits[0].name : n + (n <= 10 ? ' خدمات' : ' خدمة') + ' فيها «' + q + '»', sub: 'الخدمات والأسعار في الإعدادات', route: 'settings' });
+  }
   const mergedRx = {};
   db.prescriptions.forEach(r => {
     if (hit(r.patientName) || r.items.some(i => hit(i.name))) {
