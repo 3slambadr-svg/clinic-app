@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AG';
+const APP_VERSION = '1.0.0 · 20261217AI';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -916,6 +916,7 @@ function fuCard(f, opts) {
   const o = opts || {};
   const pid = f.patientId;
   const soon = fuSoonKind(f.date);
+  const late = f.date < todayISO() ? daysBetween(f.date, todayISO()) : 0;
   const pat = patientById(pid) || {};
   const miss = Number(f.missedCount) || 0;
   return `<div class="fu-item${soon ? ' fu-' + soon : ''}" style="margin-top:8px">
@@ -926,6 +927,7 @@ function fuCard(f, opts) {
         <div class="who">
           <b>${esc(patientName(pid))}</b>
           <small class="fu-when">${fmtDM(f.date)}</small>
+          ${late ? `<small class="fu-late">${lateText(late)}</small>` : ''}
           ${(f.note || miss) ? `<small class="fu-note">${f.note ? esc(f.note) : ''}${f.note && miss ? ' · ' : ''}${miss ? 'غاب ' + miss + ' مرة' : ''}</small>` : ''}
         </div>
       </div>
@@ -943,6 +945,34 @@ function fuCard(f, opts) {
   </div>`;
 }
 
+// كم يوم متأخر، بالعربي الصح
+function lateText(days) {
+  const n = Number(days) || 0;
+  if (n <= 0) return '';
+  if (n === 1) return 'متأخر يوم';
+  if (n === 2) return 'متأخر يومين';
+  if (n <= 10) return 'متأخر ' + n + ' أيام';
+  return 'متأخر ' + n + ' يوم';
+}
+
+// تجميع المتابعات يوم بيوم: النهارده الأول، وبعده المتأخر (الأحدث الأول)، وبعده الجاي بالترتيب
+function fuDayGroups(list, today) {
+  const map = new Map();
+  (list || []).forEach(function (f) {
+    if (!map.has(f.date)) map.set(f.date, []);
+    map.get(f.date).push(f);
+  });
+  const dates = Array.from(map.keys());
+  const todayG = dates.filter(function (d) { return d === today; });
+  const past = dates.filter(function (d) { return d < today; }).sort(function (a, b) { return b.localeCompare(a); });
+  const future = dates.filter(function (d) { return d > today; }).sort(function (a, b) { return a.localeCompare(b); });
+  return todayG.concat(past, future).map(function (d) {
+    let label = d === today ? 'النهارده' : d === addDays(today, 1) ? 'بكره' : fmtDM(d);
+    if (d < today) label += ' · متأخرة';
+    return { date: d, label: label, items: map.get(d) };
+  });
+}
+
 /* ---------------------------- DASHBOARD ---------------------------- */
 function viewDashboard() {
   const u = currentUser();
@@ -954,8 +984,7 @@ function viewDashboard() {
   const debts = db.patients.reduce((t, p) => t + Math.max(0, patientBalance(p.id)), 0);
   const over = overdueList();
   const followups = db.followups.filter(f => !f.done && !f.cancelled && f.date <= addDays(today, 7)).sort((a, b) => a.date.localeCompare(b.date));
-  const fuDue = followups.filter(f => f.date <= today);
-  const fuSoon = followups.filter(f => f.date > today);
+  const fuGroups = fuDayGroups(followups, today);
 
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'صباح الخير' : hour < 17 ? 'نهارك سعيد' : 'مساء الخير';
@@ -1005,8 +1034,7 @@ function viewDashboard() {
     <div class="row"><h3 style="margin:0">متابعات قريبة (${followups.length})</h3>
       ${followups.length > 4 ? `<span class="hint right">اللي تحت كله موجود — اسحب لجوه</span>` : ''}</div>
     ${followups.length ? `<div class="fu-scroll">
-      ${fuDue.length ? `<div class="fu-sec">معادها النهاردة أو متأخرة (${fuDue.length})</div>${fuDue.map(fuCard).join('')}` : ''}
-      ${fuSoon.length ? `<div class="fu-sec">الـ7 أيام الجاية (${fuSoon.length})</div>${fuSoon.map(fuCard).join('')}` : ''}
+      ${fuGroups.map(g => `<div class="fu-sec">${esc(g.label)} (${g.items.length})</div>${g.items.map(fuCard).join('')}`).join('')}
     </div>` : `<p class="muted small" style="margin-top:8px">مفيش متابعات مسجلة.</p>`}
   </div>
 

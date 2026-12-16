@@ -534,3 +534,4 @@ body{overscroll-behavior-y:contain}
 .fu-scroll{max-height:66vh; overflow-y:auto; overscroll-behavior:contain; padding-inline-end:2px}
 .fu-sec{font-size:.78rem; font-weight:700; color:var(--muted); margin:12px 0 2px}
 .fu-sec:first-child{margin-top:10px}
+.fu-item .fu-late{display:block; color:var(--danger); font-size:.78rem; font-weight:700; margin-top:2px}
