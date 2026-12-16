@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217M';
+const APP_VERSION = '1.0.0 · 20261217O';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -650,7 +650,7 @@ const BOTTOM = ['dashboard', 'bookings', 'patients', 'reports'];
 const state = {
   route: 'dashboard', param: null,
   bookingDate: todayISO(), bookingFilter: null, accFilter: null,
-  reportPeriod: 'month', reportFrom: todayISO(), reportTo: todayISO(), repMore: {},
+  reportPeriod: 'month', reportFrom: todayISO(), reportTo: todayISO(), repPayAll: false,
   expenseMonth: todayISO().slice(0, 7),
   patientTab: 'visits'
 };
@@ -1364,207 +1364,137 @@ function reportRange() {
   }
 }
 
-// جمع عربي صح: 1 / 2 / 3-10 / 11+
-function arCount(n, one, two, few, many) {
-  const c = Math.abs(Number(n) || 0);
-  if (c === 1) return one;
-  if (c === 2) return two;
-  if (c >= 3 && c <= 10) return few;
-  return many;
-}
-function arPatients(n) { return `${n} ${arCount(n, 'مريض', 'مريضين', 'مرضى', 'مريض')}`; }
-function arPayments(n) { return `${n} ${arCount(n, 'دفعة', 'دفعتين', 'دفعات', 'دفعة')}`; }
-function arExpenses(n) { return `${n} ${arCount(n, 'مصروف', 'مصروفين', 'مصروفات', 'مصروف')}`; }
-function arVisits(n) { return `${n} ${arCount(n, 'زيارة', 'زيارتين', 'زيارات', 'زيارة')}`; }
-
-function periodData(from, to) {
-  const inR = (d) => d >= from && d <= to;
-  const visits = db.visits.filter(v => inR(v.date));
-  const payments = db.payments.filter(p => inR(p.date));
-  const expenses = db.expenses.filter(e => inR(e.date));
-  const patients = {};
-  visits.forEach(v => { patients[v.patientId] = (patients[v.patientId] || 0) + 1; });
+function viewReports() {
+  const { from, to, label } = reportRange();
+  const inRange = (d) => d >= from && d <= to;
+  const visits = db.visits.filter(v => inRange(v.date));
+  const payments = db.payments.filter(p => inRange(p.date));
+  const expenses = db.expenses.filter(e => inRange(e.date));
+  const servicesTotal = sum(visits, v => v.price);
   const collected = sum(payments, p => p.amount);
   const expTotal = sum(expenses, e => e.amount);
-  return {
-    from, to, visits, payments, expenses, patients,
-    patientCount: Object.keys(patients).length,
-    servicesTotal: sum(visits, v => v.price),
-    collected, expTotal, netCash: collected - expTotal
-  };
-}
+  const netCash = collected - expTotal;
+  const payRows = payments.slice().sort((a, b) => b.date.localeCompare(a.date));
+  const payShown = state.repPayAll ? payRows : payRows.slice(0, 8);
 
-function repSummary(st) {
-  return `<div class="card rep-sum">
-    <div class="grid stats4">
-      <div class="stat"><div class="lbl">حالات</div><div class="val">${st.visits.length}</div><div class="hint">${arPatients(st.patientCount)}</div></div>
-      <div class="stat"><div class="lbl">قيمة الخدمات</div><div class="val">${money(st.servicesTotal)}</div><div class="hint">إجمالي الأسعار</div></div>
-      <div class="stat ok"><div class="lbl">المحصّل</div><div class="val">${money(st.collected)}</div><div class="hint">${arPayments(st.payments.length)}</div></div>
-      <div class="stat"><div class="lbl">المصروفات</div><div class="val">${money(st.expTotal)}</div><div class="hint">${arExpenses(st.expenses.length)}</div></div>
-    </div>
-    <div class="rep-net ${st.netCash >= 0 ? 'ok' : 'danger'}"><span>صافي الكاش (المحصّل − المصروفات)</span><b>${money(st.netCash)}</b></div>
-  </div>`;
-}
+  const days = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) { days.push(d); if (days.length > 62) break; }
+  const revSeries = days.map(d => sum(payments.filter(p => p.date === d), p => p.amount));
+  const expSeries = days.map(d => sum(expenses.filter(e => e.date === d), e => e.amount));
 
-const REP_CAP = 8;
-function repMoreOpen(key) { return !!(state.repMore && state.repMore[key]); }
+  const patientsIn = {};
+  visits.forEach(v => { patientsIn[v.patientId] = (patientsIn[v.patientId] || 0) + 1; });
 
-function repPatientsCard(title, st, key) {
-  const rows = Object.keys(st.patients).map(pid => ({ pid, count: st.patients[pid] }))
+  // الشهر الحالي والتاريخ النهاردة (مش الفترة المختارة)
+  const nowISO = todayISO();
+  const monthStart = nowISO.slice(0, 8) + '01';
+  const monthVisits = db.visits.filter(v => v.date >= monthStart && v.date <= nowISO);
+  const monthPatients = {};
+  monthVisits.forEach(v => { monthPatients[v.patientId] = (monthPatients[v.patientId] || 0) + 1; });
+  const monthPatientCount = Object.keys(monthPatients).length;
+  const todayVisits = db.visits.filter(v => v.date === nowISO);
+  const todayPatients = {};
+  todayVisits.forEach(v => { todayPatients[v.patientId] = (todayPatients[v.patientId] || 0) + 1; });
+  const todayPatientsArr = Object.keys(todayPatients).map(pid => ({ pid, count: todayPatients[pid] }))
     .sort((x, y) => patientName(x.pid).localeCompare(patientName(y.pid), 'ar'));
-  const open = repMoreOpen(key);
-  const shown = open ? rows : rows.slice(0, REP_CAP);
-  return `<div class="card" style="margin-top:14px">
-    <h3 style="margin:0">${title} (${rows.length})</h3>
-    ${rows.length ? `<div class="rep-list">
-      ${shown.map(x => `<button class="rep-row" data-act="openPatient" data-id="${x.pid}">
-        <span class="rep-name">${esc(patientName(x.pid))}</span>
-        ${x.count > 1 ? `<span class="rep-sub">${arVisits(x.count)}</span>` : ''}
-        <span class="rep-chev" dir="ltr">‹</span></button>`).join('')}
-    </div>
-    ${rows.length > REP_CAP ? `<button class="btn ghost sm" style="margin-top:12px;width:100%" data-act="repMore" data-k="${key}">${open ? 'اعرض أقل' : `شوف كل ${arPatients(rows.length)}`}</button>` : ''}`
-    : `<p class="muted small" style="margin-top:8px">محدش دخل في الفترة دي.</p>`}
-  </div>`;
-}
-
-function repPayersCard(title, pays, key) {
-  const by = {};
-  pays.forEach(p => {
+  const todayPays = db.payments.filter(p => p.date === nowISO);
+  const todayPayers = {};
+  todayPays.forEach(p => {
     const k = p.patientId;
-    if (!by[k]) by[k] = { pid: k, total: 0, count: 0 };
-    by[k].total += Number(p.amount) || 0;
-    by[k].count += 1;
+    if (!todayPayers[k]) todayPayers[k] = { pid: k, total: 0, count: 0 };
+    todayPayers[k].total += Number(p.amount) || 0;
+    todayPayers[k].count += 1;
   });
-  const rows = Object.keys(by).map(k => by[k]).sort((x, y) => y.total - x.total);
-  const open = repMoreOpen(key);
-  const shown = open ? rows : rows.slice(0, REP_CAP);
-  const total = sum(rows, x => x.total);
-  return `<div class="card" style="margin-top:14px">
-    <div class="row"><h3 style="margin:0">${title} (${rows.length})</h3><span class="pill ok right">${money(total)}</span></div>
-    ${rows.length ? `<div class="rep-list">
-      ${shown.map(x => `<button class="rep-row" data-act="openPatient" data-id="${x.pid}">
-        <span class="rep-name">${esc(patientName(x.pid))}</span>
-        ${x.count > 1 ? `<span class="rep-sub">${arPayments(x.count)}</span>` : ''}
-        <span class="rep-amt">${money(x.total)}</span>
-        <span class="rep-chev" dir="ltr">‹</span></button>`).join('')}
-    </div>
-    ${rows.length > REP_CAP ? `<button class="btn ghost sm" style="margin-top:12px;width:100%" data-act="repMore" data-k="${key}">${open ? 'اعرض أقل' : `شوف كل ${arPatients(rows.length)}`}</button>` : ''}`
-    : `<p class="muted small" style="margin-top:8px">مفيش مدفوعات في الفترة دي.</p>`}
-  </div>`;
-}
-
-function repPayCard(title, pays, key, hint) {
-  const rows = pays.slice().sort((a, b) => b.date.localeCompare(a.date));
-  const open = repMoreOpen(key);
-  const shown = open ? rows : rows.slice(0, REP_CAP);
-  const total = sum(rows, p => p.amount);
-  return `<div class="card" style="margin-top:14px">
-    <div class="row"><h3 style="margin:0">${title} (${rows.length})</h3><span class="pill ok right">${money(total)}</span></div>
-    ${hint ? `<p class="hint" style="margin:4px 0 0">${hint}</p>` : ''}
-    ${rows.length ? `<div class="table-wrap"><table><thead><tr><th>المريض</th><th>المبلغ</th><th>التاريخ</th></tr></thead>
-      <tbody>${shown.map(p => `<tr>
-        <td>${esc(patientName(p.patientId))}</td><td>${money(p.amount)}</td><td>${fmtDateShort(p.date)}</td></tr>`).join('')}
-      </tbody></table></div>
-      ${rows.length > REP_CAP ? `<button class="btn ghost sm" style="margin-top:12px;width:100%" data-act="repMore" data-k="${key}">${open ? 'اعرض أقل' : `شوف كل ${arPayments(rows.length)}`}</button>` : ''}`
-      : `<p class="muted small" style="margin-top:8px">مفيش مدفوعات في الفترة دي.</p>`}
-  </div>`;
-}
-
-function repExpCard(title, exps, key, hint) {
-  const rows = exps.slice().sort((a, b) => b.date.localeCompare(a.date));
-  const open = repMoreOpen(key);
-  const shown = open ? rows : rows.slice(0, REP_CAP);
-  const total = sum(rows, e => e.amount);
-  return `<div class="card" style="margin-top:14px">
-    <div class="row"><h3 style="margin:0">${title} (${rows.length})</h3><span class="pill right">${money(total)}</span></div>
-    ${hint ? `<p class="hint" style="margin:4px 0 0">${hint}</p>` : ''}
-    ${rows.length ? shown.map(e => `<div class="row" style="margin-top:8px">
-        <span class="small" style="flex:1">${esc(e.category)} <span class="muted">· ${fmtDateShort(e.date)}</span>${e.note ? ` <span class="muted">· ${esc(e.note)}</span>` : ''}</span><span class="money">${money(e.amount)}</span></div>`).join('')
-      + (rows.length > REP_CAP ? `<button class="btn ghost sm" style="margin-top:12px;width:100%" data-act="repMore" data-k="${key}">${open ? 'اعرض أقل' : `شوف كل ${arExpenses(rows.length)}`}</button>` : '')
-      : `<p class="muted small" style="margin-top:8px">مفيش مصروفات في الفترة دي.</p>`}
-  </div>`;
-}
-
-function repSection(id, title, sub, inner) {
-  return `<section class="rep-sec">
-    <div class="rep-sec-head"><h2>${title}</h2><span class="rep-sec-date">${sub}</span></div>
-    ${inner}
-  </section>`;
-}
-
-function viewReports() {
-  const today = todayISO();
-  const weekFrom = addDays(today, -6);
-  const monthFrom = today.slice(0, 8) + '01';
-  const monthName = fmtDate(monthFrom, { month: 'long' });
-
-  const dToday = periodData(today, today);
-  const dWeek = periodData(weekFrom, today);
-  const dMonth = periodData(monthFrom, today);
-
-  const weekDays = [];
-  for (let d = weekFrom; d <= today; d = addDays(d, 1)) weekDays.push(d);
-  const weekRev = weekDays.map(d => sum(db.payments.filter(p => p.date === d), p => p.amount));
-  const weekExp = weekDays.map(d => sum(db.expenses.filter(e => e.date === d), e => e.amount));
-
+  const todayPayersArr = Object.keys(todayPayers).map(k => todayPayers[k]).sort((x, y) => y.total - x.total);
+  const todayPaidTotal = todayPayersArr.reduce((t, x) => t + x.total, 0);
+  const monthName = fmtDate(monthStart, { month: 'long' });
   const months = monthlySeries(10);
 
-  // النهاردة ليه قسمه، فمش بنكرر حركاته في قوائم الأسبوع والشهر
-  const notToday = (x) => x.date !== today;
-  const wkPays = dWeek.payments.filter(notToday);
-  const wkExps = dWeek.expenses.filter(notToday);
-  const moPays = dMonth.payments.filter(notToday);
-  const moExps = dMonth.expenses.filter(notToday);
-  const hidPayHint = (all, kept) => all.length > kept.length
-    ? `دفعات النهاردة (${all.length - kept.length}) موجودة في قسم النهاردة فوق.` : '';
-  const hidExpHint = (all, kept) => all.length > kept.length
-    ? `مصروفات النهاردة (${all.length - kept.length}) موجودة في قسم النهاردة فوق.` : '';
-  const wkPayHint = hidPayHint(dWeek.payments, wkPays);
-  const wkExpHint = hidExpHint(dWeek.expenses, wkExps);
-  const moPayHint = hidPayHint(dMonth.payments, moPays);
-  const moExpHint = hidExpHint(dMonth.expenses, moExps);
-
-  const todaySection = repSection('today', 'النهاردة', fmtDate(today),
-    repSummary(dToday)
-    + repPatientsCard('مرضى النهاردة', dToday, 'today-pat')
-    + repPayersCard('اللي دفعوا النهاردة', dToday.payments, 'today-pay')
-    + repExpCard('مصروفات النهاردة', dToday.expenses, 'today-exp'));
-
-  const weekSection = repSection('week', 'الأسبوع', `${fmtDateShort(weekFrom)} → ${fmtDateShort(today)}`,
-    repSummary(dWeek)
-    + `<div class="card" style="margin-top:14px">
-        <h3 style="margin:0">حركة الأسبوع يوم بيوم</h3>
-        <p class="hint" style="margin:4px 0 0">تحصيل ومصروفات كل يوم من ${fmtDateShort(weekFrom)} لحد النهاردة.</p>
-        ${barChart(weekDays, weekRev, weekExp)}
-        <div class="legend"><span><i style="background:var(--primary)"></i>تحصيل</span><span><i style="background:var(--accent)"></i>مصروفات</span></div>
-      </div>`
-    + repPayCard('مدفوعات الأسبوع', wkPays, 'week-pay', wkPayHint)
-    + repExpCard('مصروفات الأسبوع', wkExps, 'week-exp', wkExpHint));
-
-  const monthSection = repSection('month', 'الشهر', `${monthName} · من ${fmtDateShort(monthFrom)}`,
-    `<div class="card rep-month">
-      <div class="rep-month-num">${dMonth.patientCount}</div>
-      <div>
-        <div class="rep-month-lbl">مريض دخلوا العيادة في ${esc(monthName)}</div>
-        <div class="hint">${arVisits(dMonth.visits.length)} · عدد المرضى المختلفين</div>
-      </div>
-    </div>`
-    + repSummary(dMonth)
-    + `<div class="card" style="margin-top:14px">
-        <h3 style="margin:0">الإيرادات والمصروفات شهريًا</h3>
-        <p class="hint" style="margin:4px 0 0">آخر 10 شهور، آخرهم ${esc(monthName)}. الإيراد = اللي اتحصّل فعلاً، والمصروف = المصروفات المسجلة.</p>
-        ${monthBars(months)}
-        <div class="legend"><span><i style="background:var(--primary)"></i>إيراد</span><span><i style="background:var(--accent)"></i>مصروف</span></div>
-        ${monthTable(months)}
-      </div>`
-    + repPayCard('مدفوعات الشهر', moPays, 'month-pay', moPayHint)
-    + repExpCard('مصروفات الشهر', moExps, 'month-exp', moExpHint));
-
   return `
-  <div class="page-head"><h1>التقارير</h1></div>
-  ${todaySection}
-  ${weekSection}
-  ${monthSection}`;
+  <div class="page-head"><h1>التقارير</h1><div class="spacer"></div>
+    <div class="seg">
+      ${[['today', 'النهاردة'], ['week', 'أسبوع'], ['month', 'شهر'], ['custom', 'مخصص']].map(([k, l]) =>
+        `<button class="${state.reportPeriod === k ? 'on' : ''}" data-act="reportPeriod" data-p="${k}">${l}</button>`).join('')}
+    </div>
+  </div>
+  ${state.reportPeriod === 'custom' ? `<div class="card" style="margin-bottom:14px"><div class="row wrap" style="gap:8px">
+    <label class="field" style="margin:0"><span>من</span><input type="date" value="${state.reportFrom}" data-act="reportFrom"></label>
+    <label class="field" style="margin:0"><span>لـ</span><input type="date" value="${state.reportTo}" data-act="reportTo"></label>
+  </div></div>` : ''}
+  <p class="muted small" style="margin-bottom:12px">${esc(label)} · ${fmtDate(from)} → ${fmtDate(to)}</p>
+
+  <div class="card rep-month">
+    <div class="rep-month-num">${monthPatientCount}</div>
+    <div>
+      <div class="rep-month-lbl">مريض دخلوا العيادة في ${esc(monthName)}</div>
+      <div class="hint">${monthVisits.length} زيارة من ${fmtDateShort(monthStart)} لحد النهاردة · العدد لمرضى مختلفين</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h3 style="margin:0">مرضى النهاردة (${todayPatientsArr.length})</h3>
+    <p class="hint" style="margin:5px 0 0">${todayVisits.length} زيارات النهاردة</p>
+    ${todayPatientsArr.length ? `<div class="rep-list">
+      ${todayPatientsArr.map(x => `<button class="rep-row" data-act="openPatient" data-id="${x.pid}">
+        <span class="rep-name">${esc(patientName(x.pid))}</span>
+        ${x.count > 1 ? `<span class="rep-sub">${x.count} زيارات</span>` : ''}
+        <span class="rep-chev" dir="ltr">‹</span></button>`).join('')}
+    </div>` : `<p class="muted small" style="margin-top:8px">محدش دخل النهاردة لسه.</p>`}
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <div class="row"><h3 style="margin:0">اللي دفعوا النهاردة (${todayPayersArr.length})</h3>
+      <span class="pill ok right">${money(todayPaidTotal)}</span></div>
+    ${todayPayersArr.length ? `<div class="rep-list">
+      ${todayPayersArr.map(x => `<button class="rep-row" data-act="openPatient" data-id="${x.pid}">
+        <span class="rep-name">${esc(patientName(x.pid))}</span>
+        ${x.count > 1 ? `<span class="rep-sub">${x.count} دفعات</span>` : ''}
+        <span class="rep-amt">${money(x.total)}</span>
+        <span class="rep-chev" dir="ltr">‹</span></button>`).join('')}
+    </div>` : `<p class="muted small" style="margin-top:8px">مفيش مدفوعات النهاردة.</p>`}
+  </div>
+
+  <h3 style="margin:22px 0 0">ملخص الفترة</h3>
+  <div class="grid stats4" style="margin-top:10px">
+    <div class="stat"><div class="lbl">حالات</div><div class="val">${visits.length}</div><div class="hint">${Object.keys(patientsIn).length} مريض</div></div>
+    <div class="stat"><div class="lbl">قيمة الخدمات</div><div class="val">${money(servicesTotal)}</div><div class="hint">إجمالي الأسعار</div></div>
+    <div class="stat ok"><div class="lbl">المحصّل</div><div class="val">${money(collected)}</div><div class="hint">${payments.length} دفعة</div></div>
+    <div class="stat"><div class="lbl">المصروفات</div><div class="val">${money(expTotal)}</div><div class="hint">${expenses.length} مصروف</div></div>
+  </div>
+  <div class="grid k2" style="margin-top:14px">
+    <div class="stat ${netCash >= 0 ? 'ok' : 'danger'}"><div class="lbl">صافي الكاش</div><div class="val">${money(netCash)}</div><div class="hint">المحصّل − المصروفات</div></div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h3>مدفوعات الفترة (${payments.length})</h3>
+    ${payments.length ? `<div class="table-wrap"><table><thead><tr><th>المريض</th><th>المبلغ</th><th>التاريخ</th></tr></thead>
+      <tbody>${payShown.map(p => `<tr>
+        <td>${esc(patientName(p.patientId))}</td><td>${money(p.amount)}</td><td>${fmtDateShort(p.date)}</td></tr>`).join('')}
+      </tbody></table></div>
+      ${payRows.length > 8 ? `<button class="btn ghost sm" style="margin-top:12px;width:100%" data-act="repPayAll">${state.repPayAll ? 'اعرض أقل' : `شوف كل ${payRows.length} دفعة`}</button>` : ''}`
+      : `<p class="muted small">مفيش مدفوعات في الفترة دي.</p>`}
+  </div>
+
+  <div class="card" style="margin-top:22px">
+    <h3>الإيرادات والمصروفات شهريًا</h3>
+    <p class="hint" style="margin-top:-4px">آخر 10 شهور، آخرهم ${esc(monthName)}. الإيراد = اللي اتحصّل فعلاً، والمصروف = المصروفات المسجلة.</p>
+    ${monthBars(months)}
+    <div class="legend"><span><i style="background:var(--primary)"></i>إيراد</span><span><i style="background:var(--accent)"></i>مصروف</span></div>
+    ${monthTable(months)}
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h3>الحركة اليومية</h3>
+    ${barChart(days, revSeries, expSeries)}
+    <div class="legend"><span><i style="background:var(--primary)"></i>تحصيل</span><span><i style="background:var(--accent)"></i>مصروفات</span></div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h3>مصروفات الفترة</h3>
+    ${expenses.length ? expenses.slice().sort((a, b) => b.date.localeCompare(a.date)).map(e => `<div class="row" style="margin-top:6px">
+      <span class="small" style="flex:1">${esc(e.category)} <span class="muted">· ${fmtDateShort(e.date)}</span></span><span class="money">${money(e.amount)}</span></div>`).join('')
+      : `<p class="muted small">مفيش مصروفات.</p>`}
+  </div>`;
 }
 
 // ---------- تقرير شهري: إيراد ومصروف لكل شهر ----------
@@ -2565,8 +2495,8 @@ const ACTIONS = {
     if (first) first.focus();
   },
 
-  reportPeriod: (el) => { state.reportPeriod = el.dataset.p; state.repMore = {}; render(); },
-  repMore: (el) => { const k = el.dataset.k; state.repMore = state.repMore || {}; state.repMore[k] = !state.repMore[k]; render(); },
+  reportPeriod: (el) => { state.reportPeriod = el.dataset.p; state.repPayAll = false; render(); },
+  repPayAll: () => { state.repPayAll = !state.repPayAll; render(); },
 
   addUser: () => {
     if (cloudEnabled()) {
