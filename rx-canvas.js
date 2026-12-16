@@ -32,13 +32,46 @@
     return p[2] + ' / ' + p[1] + ' / ' + p[0];
   }
 
+  // كل سطر دوا بيتقسم أجزاء، وكل جزء بيتكتب لوحده باتجاهه الصح:
+  // الاسم الإنجليزي بيتكتب LTR جوّه نفسه، والعربي RTL، والأجزاء بتترسم من اليمين للشمال.
+  // ترتيب السطر (من اليمين): الرقم، الاسم، الشرطة، الجرعة.
+  const AR = /[\u0600-\u06FF\u0750-\u077F]/;
+  function dirOf(t) { return AR.test(String(t || '')) ? 'rtl' : 'ltr'; }
+
   function buildLines(rx) {
     const out = [];
     (rx.items || []).forEach(function (it, i) {
-      if (it && it.name) out.push((i + 1) + '. ' + it.name + (it.dose ? ' — ' + it.dose : ''));
+      if (!it || !it.name) return;
+      const segs = [{ t: (i + 1) + '.', dir: 'rtl', gap: 16 },
+                    { t: String(it.name), dir: dirOf(it.name), gap: it.dose ? 14 : 0 }];
+      if (it.dose) {
+        segs.push({ t: '—', dir: 'rtl', gap: 14 });
+        segs.push({ t: String(it.dose), dir: dirOf(it.dose), gap: 0 });
+      }
+      out.push({ kind: 'item', segs: segs });
     });
-    if (rx.notes) out.push('ملاحظات: ' + rx.notes);
+    if (rx.notes) out.push({ kind: 'note', segs: [{ t: 'ملاحظات: ' + rx.notes, dir: 'rtl', gap: 0 }] });
     return out;
+  }
+
+  function segsWidth(g, segs) {
+    let w = 0;
+    for (let i = 0; i < segs.length; i++) {
+      g.direction = segs[i].dir;
+      w += g.measureText(segs[i].t).width + (segs[i].gap || 0);
+    }
+    return w;
+  }
+
+  function drawSegs(g, segs, rightX, y) {
+    let x = rightX;
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[i];
+      g.direction = s.dir;
+      g.textAlign = 'right';
+      g.fillText(s.t, x, y);
+      x -= g.measureText(s.t).width + (s.gap || 0);
+    }
   }
 
   async function renderPages(rx, patient) {
@@ -60,6 +93,7 @@
       // ---- الاسم ----
       g.fillStyle = INK;
       g.textAlign = 'right';
+      g.direction = 'rtl';
       g.font = '700 46px ' + FONT;
       g.fillText(String(patient.name || ''), 1120, 468);
 
@@ -74,8 +108,10 @@
       g.fillRect(596, 498, 546, 98);
       g.fillStyle = INK;
       g.textAlign = 'center';
+      g.direction = 'ltr';
       g.font = '700 46px ' + FONT;
       g.fillText(fmtDate(rx.date), 868, 574);
+      g.direction = 'rtl';
 
       // ---- الأدوية ----
       const chunk = lines.slice(p * PER_PAGE, (p + 1) * PER_PAGE);
@@ -88,11 +124,12 @@
         g.restore();
         g.fillStyle = INK;
         g.textAlign = 'right';
-        chunk.forEach(function (t, i) {
+        const maxW = W - 292 - 92 - 30;
+        chunk.forEach(function (line, i) {
           let size = 42;
           g.font = '700 ' + size + 'px ' + FONT;
-          while (size > 26 && g.measureText(t).width > (W - 292 - 92 - 30)) { size -= 2; g.font = '700 ' + size + 'px ' + FONT; }
-          g.fillText(t, 1310, startY + i * lh);
+          while (size > 24 && segsWidth(g, line.segs) > maxW) { size -= 2; g.font = '700 ' + size + 'px ' + FONT; }
+          drawSegs(g, line.segs, 1310, startY + i * lh);
         });
       }
 

@@ -211,7 +211,7 @@ td.actions{white-space:nowrap; text-align:end}
 .hero h2{margin:0; color:#fff}
 .hero p{margin:2px 0 0; color:#d7f4f0; font-size:.88rem}
 .hero .btn{background:rgba(255,255,255,.16); border-color:rgba(255,255,255,.3)}
-.quick{display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-top:14px}
+.quick{display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:10px; margin-top:14px}
 .quick button{display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:13px; border-radius:14px; border:1px solid var(--line);
   background:var(--surface); cursor:pointer; text-align:start; font-weight:600; font-size:.9rem; color:var(--text)}
 .quick button:hover{border-color:var(--primary); background:var(--primary-weak)}
@@ -220,6 +220,8 @@ td.actions{white-space:nowrap; text-align:end}
 .q-item{display:flex; align-items:center; gap:10px; padding:11px 12px; border-radius:13px; border:1px solid var(--line); background:var(--surface); flex-wrap:wrap}
 .q-item .t{font-weight:700; font-variant-numeric:tabular-nums; min-width:56px; color:var(--primary-2)}
 .q-item .who{flex:1 1 140px; min-width:0}
+.q-item .who b{max-width:100%}
+.q-item .who small{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .q-item .who b{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .q-item .who small{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 @media(max-width:560px){
@@ -427,3 +429,24 @@ td.actions{white-space:nowrap; text-align:end}
 /* أزرار الروشتة جوه النافذة: تحت بعض بعرض كامل */
 .rx-foot{flex-direction:column; align-items:stretch; gap:8px}
 .rx-foot .btn{width:100%}
+
+/* كارت المتابعة: الاسم في سطر والأزرار تنزل تحته على الموبايل بدل ما تطفش فوق */
+.fu-item{display:flex; align-items:center; gap:10px; padding:12px; border:1px solid var(--line); border-radius:14px; background:var(--surface); flex-wrap:wrap}
+.fu-item .who{flex:1 1 150px; min-width:0}
+.fu-item .who b{display:block; font-size:.95rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.fu-item .who small{color:var(--muted); display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.fu-item .avatar-lg{flex:0 0 auto}
+.fu-item .fu-actions{display:flex; align-items:center; gap:6px; margin-inline-start:auto}
+@media(max-width:560px){
+  .fu-item .who{flex:1 1 auto}
+  .fu-item .fu-actions{flex:1 1 100%; justify-content:flex-end}
+}
+
+/* طابور النهاردة على الموبايل: الوقت والاسم في سطر، والحالة والزرار في سطر تحته */
+@media(max-width:560px){
+  .q-item .t{order:0}
+  .q-item .who{flex:1 1 100%; order:1}
+  .q-item .pill{order:2; margin-inline-start:auto}
+  .q-item .btn{order:3}
+  .q-item .icon-btn{order:4}
+}

@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217B';
+const APP_VERSION = '1.0.0 · 20261217C';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -359,8 +359,8 @@ async function startApp() {
   $('#avatar').textContent = initials(user.name);
   render();
   checkNotifications();
-  if (cloudEnabled() && u.role === 'admin') migrateLocalToCloud(false);
-  if (u.role === 'admin') {
+  if (cloudEnabled() && user.role === 'admin') migrateLocalToCloud(false);
+  if (user.role === 'admin') {
     const driveOn = window.DriveSync && window.DriveSync.connected;
     if (driveOn) {
       window.DriveSync.ensureFresh();
@@ -819,14 +819,15 @@ function viewDashboard() {
     <button class="stat stat-link ${debts > 0 ? 'danger' : ''}" data-act="statCard" data-target="debts"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(debts)}</div><div class="hint">${over.length} مريض متأخر ${num(db.settings.overdueDays) || 7} يوم+</div><span class="chev">‹</span></button>
   </div>
 
-  ${over.length ? `<div class="card" style="margin-top:14px;border-color:var(--danger)">
-    <div class="row wrap"><h3 style="margin:0">${icon('alert', 18)} مديونيات متأخرة (${over.length})</h3>
-      <button class="btn ghost sm right" data-act="nav" data-route="accounts">عرض الكل</button></div>
-    <div class="wrap" style="margin-top:10px;gap:8px">
-      ${over.slice(0, 6).map(o => `<button class="pill danger" data-act="openPatient" data-id="${o.patient.id}" style="font-size:.8rem;padding:6px 10px">
-        ${esc(o.patient.name)} · ${money(o.balance)} · متأخر ${o.days} يوم</button>`).join('')}
+  <div class="card" style="margin-top:14px">
+    <h3>اختصارات</h3>
+    <div class="quick">
+      <button data-act="newBooking"><span class="ic">${icon('calendar', 20)}</span>حجز جديد</button>
+      <button data-act="newPatient"><span class="ic">${icon('tooth', 20)}</span>مريض جديد</button>
+      <button data-act="newPrescription"><span class="ic">${icon('pill', 20)}</span>روشتة</button>
+      <button data-act="newExpense"><span class="ic">${icon('receipt', 20)}</span>مصروف</button>
     </div>
-  </div>` : ''}
+  </div>
 
   <div class="card" style="margin-top:14px">
     <div class="row"><h3 style="margin:0">طابور النهاردة</h3>
@@ -837,34 +838,34 @@ function viewDashboard() {
       <button class="btn soft sm" data-act="newBooking" style="margin-top:10px">ضيف حجز</button></div>`}
   </div>
 
-  <div class="grid k2" style="margin-top:14px">
-    <div class="card">
-      <h3>متابعات قريبة</h3>
-      ${followups.length ? followups.slice(0, 6).map(f => `
-        <div class="list-item" style="margin-top:8px">
-          <span class="avatar-lg">${esc(initials(patientName(f.patientId)))}</span>
-          <div class="who"><b>${esc(patientName(f.patientId))}</b><small>${fmtDate(f.date)} ${f.note ? '· ' + esc(f.note) : ''}</small></div>
+  <div class="card" style="margin-top:14px">
+    <h3>متابعات قريبة</h3>
+    ${followups.length ? followups.slice(0, 6).map(f => `
+      <div class="fu-item" style="margin-top:8px">
+        <span class="avatar-lg">${esc(initials(patientName(f.patientId)))}</span>
+        <div class="who"><b>${esc(patientName(f.patientId))}</b><small>${fmtDate(f.date)} ${f.note ? '· ' + esc(f.note) : ''}</small></div>
+        <div class="fu-actions">
           ${waBtn((patientById(f.patientId) || {}).phone, followupWaText(f), 'تذكير واتساب بالمتابعة')}
-          <button class="btn ghost sm right" data-act="openPatient" data-id="${f.patientId}">فتح</button>
-        </div>`).join('') : `<p class="muted small" style="margin-top:8px">مفيش متابعات مسجلة.</p>`}
+          <button class="btn ghost sm" data-act="openPatient" data-id="${f.patientId}">فتح</button>
+        </div>
+      </div>`).join('') : `<p class="muted small" style="margin-top:8px">مفيش متابعات مسجلة.</p>`}
+  </div>
+
+  ${over.length ? `<div class="card" style="margin-top:14px;border-color:var(--danger)">
+    <div class="row wrap"><h3 style="margin:0">${icon('alert', 18)} مديونيات متأخرة (${over.length})</h3>
+      <button class="btn ghost sm right" data-act="nav" data-route="accounts">عرض الكل</button></div>
+    <div class="wrap" style="margin-top:10px;gap:8px">
+      ${over.slice(0, 6).map(o => `<button class="pill danger" data-act="openPatient" data-id="${o.patient.id}" style="font-size:.8rem;padding:6px 10px">
+        ${esc(o.patient.name)} · ${money(o.balance)} · متأخر ${o.days} يوم</button>`).join('')}
     </div>
-    <div class="card">
-      <h3>اختصارات</h3>
-      <div class="quick">
-        <button data-act="newBooking"><span class="ic">${icon('calendar', 20)}</span>حجز جديد</button>
-        <button data-act="newPatient"><span class="ic">${icon('tooth', 20)}</span>مريض جديد</button>
-        <button data-act="newPrescription"><span class="ic">${icon('pill', 20)}</span>روشتة</button>
-        <button data-act="newExpense"><span class="ic">${icon('receipt', 20)}</span>مصروف</button>
-      </div>
-    </div>
-  </div>`;
+  </div>` : ''}`;
 }
 
 function queueItem(b) {
   const st = STATUS[b.status] || STATUS.booked;
   return `<div class="q-item ${b.status === 'done' ? 'done' : ''}">
     <span class="t">${fmtTime(b.time)}</span>
-    <div class="who" style="min-width:0;flex:1">
+    <div class="who">
       <b>${esc(b.patientName)}</b>
       <small class="muted">${esc(b.serviceName || '')} ${b.price ? '· ' + money(b.price) : ''} ${b.notes ? '· ' + esc(b.notes) : ''}</small>
     </div>
