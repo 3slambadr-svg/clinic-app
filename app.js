@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217F';
+const APP_VERSION = '1.0.0 · 20261217G';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -794,6 +794,8 @@ function viewDashboard() {
   const debts = db.patients.reduce((t, p) => t + Math.max(0, patientBalance(p.id)), 0);
   const over = overdueList();
   const followups = db.followups.filter(f => !f.done && f.date <= addDays(today, 7)).sort((a, b) => a.date.localeCompare(b.date));
+  const tomorrow = addDays(today, 1);
+  const fuSoon = (d) => (d === today ? 'today' : d === tomorrow ? 'tomorrow' : '');
 
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'صباح الخير' : hour < 17 ? 'نهارك سعيد' : 'مساء الخير';
@@ -841,15 +843,19 @@ function viewDashboard() {
 
   <div class="card" style="margin-top:14px">
     <h3>متابعات قريبة</h3>
-    ${followups.length ? followups.slice(0, 6).map(f => `
-      <div class="fu-item" style="margin-top:8px">
+    ${followups.length ? followups.slice(0, 6).map(f => {
+      const soon = fuSoon(f.date);
+      return `
+      <div class="fu-item${soon ? ' fu-' + soon : ''}" style="margin-top:8px">
+        ${soon ? `<span class="fu-badge">${soon === 'today' ? 'النهارده' : 'بكره'}</span>` : ''}
         <span class="avatar-lg">${esc(initials(patientName(f.patientId)))}</span>
         <div class="who"><b>${esc(patientName(f.patientId))}</b><small>${fmtDate(f.date)} ${f.note ? '· ' + esc(f.note) : ''}</small></div>
         <div class="fu-actions">
           ${waBtn((patientById(f.patientId) || {}).phone, followupWaText(f), 'تذكير واتساب بالمتابعة')}
           <button class="btn ghost sm" data-act="openPatient" data-id="${f.patientId}">فتح</button>
         </div>
-      </div>`).join('') : `<p class="muted small" style="margin-top:8px">مفيش متابعات مسجلة.</p>`}
+      </div>`;
+    }).join('') : `<p class="muted small" style="margin-top:8px">مفيش متابعات مسجلة.</p>`}
   </div>
 
   ${over.length ? `<div class="card" style="margin-top:14px;border-color:var(--danger)">

@@ -2,6 +2,8 @@
   --bg:#f4f6f8; --surface:#ffffff; --surface-2:#eef2f5; --text:#0f1b24; --muted:#5c6b77;
   --line:#dde5ea; --primary:#0d9488; --primary-2:#0f766e; --primary-weak:#e2f5f2;
   --accent:#c19a3e; --danger:#d92d20; --danger-weak:#fdecea; --warn:#b45309; --warn-weak:#fef3c7;
+  --fu-today:#a16207; --fu-today-weak:#fbf1dc; --fu-today-line:#e3c793;
+  --fu-tomorrow:#2563a8; --fu-tomorrow-weak:#e9f1fb; --fu-tomorrow-line:#aec8e6;
   --ok:#15803d; --ok-weak:#e8f6ee;
   --r:16px; --r-sm:10px; --shadow:0 1px 2px rgba(15,27,36,.06),0 8px 24px rgba(15,27,36,.06);
   --nav-w:236px; --top-h:60px;
@@ -10,6 +12,8 @@
   --bg:#0b1117; --surface:#131c24; --surface-2:#1a2530; --text:#e9eff3; --muted:#9aabb8;
   --line:#25333f; --primary:#2dd4bf; --primary-2:#14b8a6; --primary-weak:#10312e;
   --accent:#d9b25c; --danger:#f97066; --danger-weak:#331a18; --warn:#f5b54a; --warn-weak:#2f2513;
+  --fu-today:#f0b95e; --fu-today-weak:#2a2113; --fu-today-line:#5c4720;
+  --fu-tomorrow:#8ab6e8; --fu-tomorrow-weak:#12222f; --fu-tomorrow-line:#294157;
   --ok:#4ade80; --ok-weak:#12281a;
   --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.35);
 }
@@ -437,7 +441,12 @@ td.actions{white-space:nowrap; text-align:end}
 @media(max-width:359px){ .rx-foot{grid-template-columns:1fr 1fr} .rx-foot .btn:last-child{grid-column:1 / -1} }
 
 /* كارت المتابعة: الاسم في سطر والأزرار تنزل تحته على الموبايل بدل ما تطفش فوق */
-.fu-item{display:flex; align-items:center; gap:10px; padding:12px; border:1px solid var(--line); border-radius:14px; background:var(--surface); flex-wrap:wrap}
+.fu-item{display:flex; align-items:center; gap:10px; padding:12px; border:1px solid var(--line); border-radius:14px; background:var(--surface); flex-wrap:wrap; position:relative}
+.fu-item.fu-today{border-color:var(--fu-today-line); background:color-mix(in srgb, var(--fu-today-weak) 60%, var(--surface)); box-shadow:inset 0 0 0 1px var(--fu-today-line)}
+.fu-item.fu-tomorrow{border-color:var(--fu-tomorrow-line); background:color-mix(in srgb, var(--fu-tomorrow-weak) 60%, var(--surface)); box-shadow:inset 0 0 0 1px var(--fu-tomorrow-line)}
+.fu-badge{position:absolute; top:9px; inset-inline-end:12px; display:inline-flex; align-items:center; padding:1px 9px; border-radius:999px; font-size:.68rem; font-weight:800; line-height:1.7; border:1px solid transparent; background:var(--surface-2); color:var(--muted)}
+.fu-item.fu-today .fu-badge{background:var(--fu-today-weak); color:var(--fu-today); border-color:var(--fu-today-line)}
+.fu-item.fu-tomorrow .fu-badge{background:var(--fu-tomorrow-weak); color:var(--fu-tomorrow); border-color:var(--fu-tomorrow-line)}
 .fu-item .who{flex:1 1 150px; min-width:0}
 .fu-item .who b{display:block; font-size:.95rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .fu-item .who small{color:var(--muted); display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}

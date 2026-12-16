@@ -31,28 +31,60 @@
     return p[2] + ' / ' + p[1] + ' / ' + p[0];
   }
 
-  // كل سطر دوا بيتقسم أجزاء، وكل جزء بيتكتب لوحده باتجاهه الصح:
-  // الاسم الإنجليزي بيتكتب LTR جوّه نفسه، والعربي RTL، والأجزاء بتترسم من اليمين للشمال.
-  // ترتيب السطر (من اليمين): الرقم، الاسم، الشرطة، الجرعة.
+  // سطر واحد لكل دوا، زي الروشتة الورقية بتاعته:
+  // الرقم + الاسم الإنجليزي (عريض ومائل) من الشمال، والجرعة العربية من اليمين على نفس السطر،
+  // وخط رفيع تحت السطر من أول الاسم لآخر الجرعة.
   const AR = /[\u0600-\u06FF\u0750-\u077F]/;
-  function dirOf(t) { return AR.test(String(t || '')) ? 'rtl' : 'ltr'; }
+  const ROWX = { left: 330, right: 1240 };
+  const NAME_SIZE = 44, DOSE_SIZE = 34, ROW_H = 138, DOSE_LINE_H = 44;
 
-  function buildRows(rx) {
+  function drugRows(rx) {
     const rows = [];
     (rx.items || []).forEach(function (it, i) {
       if (!it || !it.name) return;
-      // سطر الاسم: الرقم على اليمين وبعده اسم الدوا
-      rows.push({
-        segs: [{ t: (i + 1) + '.', dir: 'rtl', gap: 18 },
-               { t: String(it.name), dir: dirOf(it.name), gap: 0 }],
-        size: 44, gapAfter: it.dose ? 6 : 22
-      });
-      // سطر الجرعة تحت الاسم، برضه من اليمين
-      if (it.dose) {
-        rows.push({ segs: [{ t: String(it.dose), dir: dirOf(it.dose), gap: 0 }], size: 40, gapAfter: 22 });
-      }
+      rows.push({ kind: 'drug', num: i + 1, name: String(it.name), dose: String(it.dose || '') });
     });
-    if (rx.notes) rows.push({ segs: [{ t: 'ملاحظات: ' + rx.notes, dir: 'rtl', gap: 0 }], size: 38, gapAfter: 0 });
+    return rows;
+  }
+
+  function measure(g, t, font, dir) {
+    g.font = font; g.direction = dir || 'rtl';
+    return g.measureText(t).width;
+  }
+
+  function wrapText(g, text, maxW, font) {
+    g.font = font; g.direction = 'rtl';
+    const words = String(text || '').split(/\s+/).filter(Boolean);
+    const lines = [];
+    let cur = '';
+    for (let i = 0; i < words.length; i++) {
+      const t = cur ? cur + ' ' + words[i] : words[i];
+      if (cur && g.measureText(t).width > maxW) { lines.push(cur); cur = words[i]; }
+      else cur = t;
+    }
+    if (cur) lines.push(cur);
+    return lines.length ? lines : [''];
+  }
+
+  // بتحسب شكل كل سطر (مقاس الخط، لفّ الجرعة لو طويلة، ارتفاع السطر) قبل التقسيم لصفحات
+  function layoutRows(g, rx) {
+    const rows = [];
+    const availAll = ROWX.right - ROWX.left;
+    drugRows(rx).forEach(function (r) {
+      const nm = r.num + '. ' + r.name;
+      let size = NAME_SIZE;
+      while (size > 26 && measure(g, nm, 'italic 700 ' + size + 'px ' + FONT, 'ltr') > availAll * 0.60) size -= 2;
+      const nameFont = 'italic 700 ' + size + 'px ' + FONT;
+      const nameW = measure(g, nm, nameFont, 'ltr');
+      const doseFont = '400 ' + DOSE_SIZE + 'px ' + FONT;
+      const doseMax = Math.max(240, ROWX.right - ROWX.left - nameW - 60);
+      const doseLines = r.dose ? wrapText(g, r.dose, doseMax, doseFont) : [];
+      rows.push({
+        kind: 'drug', name: nm, nameFont: nameFont, nameW: nameW,
+        doseFont: doseFont, doseLines: doseLines,
+        h: ROW_H + Math.max(0, doseLines.length - 1) * DOSE_LINE_H
+      });
+    });
     return rows;
   }
 
@@ -60,40 +92,20 @@
     const pages = [];
     let cur = [], h = 0;
     rows.forEach(function (r) {
-      const rh = r.size + 18 + (r.gapAfter || 0);
-      if (h + rh > maxH && cur.length) { pages.push(cur); cur = []; h = 0; }
-      cur.push(r); h += rh;
+      if (h + r.h > maxH && cur.length) { pages.push(cur); cur = []; h = 0; }
+      cur.push(r); h += r.h;
     });
     if (cur.length) pages.push(cur);
     return pages.length ? pages : [[]];
-  }
-
-  function segsWidth(g, segs) {
-    let w = 0;
-    for (let i = 0; i < segs.length; i++) {
-      g.direction = segs[i].dir;
-      w += g.measureText(segs[i].t).width + (segs[i].gap || 0);
-    }
-    return w;
-  }
-
-  function drawSegs(g, segs, rightX, y) {
-    let x = rightX;
-    for (let i = 0; i < segs.length; i++) {
-      const s = segs[i];
-      g.direction = s.dir;
-      g.textAlign = 'right';
-      g.fillText(s.t, x, y);
-      x -= g.measureText(s.t).width + (s.gap || 0);
-    }
   }
 
   async function renderPages(rx, patient) {
     const img = await loadImage();
     if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
     const W = img.naturalWidth, H = img.naturalHeight;
-    const startY = 712, maxBlockH = 960;
-    const pageRows = paginate(buildRows(rx), maxBlockH);
+    const startY = 712, maxBlockH = 1010;
+    const mctx = document.createElement('canvas').getContext('2d');
+    const pageRows = paginate(layoutRows(mctx, rx), maxBlockH);
     const pages = pageRows.length;
     const canvases = [];
 
@@ -128,25 +140,68 @@
       g.fillText(fmtDate(rx.date), 868, 574);
       g.direction = 'rtl';
 
-      // ---- الأدوية: كل دوا سطرين — الاسم فوق والجرعة تحته، الاتنين من اليمين ----
+      // ---- الأدوية: سطر واحد لكل دوا، الاسم من الشمال والجرعة من اليمين وخط تحتهم ----
       const rows = pageRows[p] || [];
       if (rows.length) {
-        const blockH = rows.reduce(function (t, r) { return t + r.size + 18 + (r.gapAfter || 0); }, 0);
+        const blockH = rows.reduce(function (t, r) { return t + r.h; }, 0);
         g.save();
-        g.globalAlpha = 0.9;
+        g.globalAlpha = 0.92;
         g.fillStyle = '#ffffff';
-        g.fillRect(292, startY - 58, W - 292 - 92, blockH + 18);
+        g.fillRect(ROWX.left - 14, startY - 62, ROWX.right - ROWX.left + 28, blockH + 6);
         g.restore();
-        g.fillStyle = INK;
-        g.textAlign = 'right';
-        const maxW = W - 292 - 92 - 30;
+
         let y = startY;
         rows.forEach(function (row) {
-          let size = row.size;
-          g.font = '700 ' + size + 'px ' + FONT;
-          while (size > 22 && segsWidth(g, row.segs) > maxW) { size -= 2; g.font = '700 ' + size + 'px ' + FONT; }
-          drawSegs(g, row.segs, 1310, y);
-          y += row.size + 18 + (row.gapAfter || 0);
+          if (row.kind === 'notes') {
+            g.fillStyle = INK;
+            g.font = row.font;
+            g.direction = 'rtl';
+            g.textAlign = 'right';
+            row.lines.forEach(function (ln, i) { g.fillText(ln, ROWX.right, y + i * DOSE_LINE_H); });
+            y += row.h;
+            return;
+          }
+          // الاسم الإنجليزي: من الشمال، اتجاهه LTR لوحده
+          g.fillStyle = INK;
+          g.font = row.nameFont;
+          g.direction = 'ltr';
+          g.textAlign = 'left';
+          g.fillText(row.name, ROWX.left, y);
+          // الجرعة العربية: من اليمين، اتجاهها RTL لوحدها
+          if (row.doseLines.length) {
+            g.font = row.doseFont;
+            g.direction = 'rtl';
+            g.textAlign = 'right';
+            row.doseLines.forEach(function (ln, i) {
+              g.fillText(ln, ROWX.right, y + 34 + i * DOSE_LINE_H);
+            });
+          }
+          // الخط الرفيع تحت السطر
+          const n = Math.max(1, row.doseLines.length);
+          const ry = y + 34 + (n - 1) * DOSE_LINE_H + 30;
+          g.save();
+          g.strokeStyle = 'rgba(150,126,74,0.55)';
+          g.lineWidth = 1.6;
+          g.beginPath();
+          g.moveTo(ROWX.left, ry);
+          g.lineTo(ROWX.right, ry);
+          g.stroke();
+          g.restore();
+          y += row.h;
+        });
+      }
+
+      // ---- الملاحظات: سطر في آخر صفحة تحت الأدوية ----
+      if (rx.notes && p === pages - 1) {
+        const nFont = '400 ' + DOSE_SIZE + 'px ' + FONT;
+        const nLines = wrapText(g, 'ملاحظات: ' + rx.notes, ROWX.right - ROWX.left, nFont);
+        g.fillStyle = INK;
+        g.font = nFont;
+        g.direction = 'rtl';
+        g.textAlign = 'right';
+        const base = 1730;
+        nLines.forEach(function (ln, i) {
+          g.fillText(ln, ROWX.right, base - (nLines.length - 1 - i) * DOSE_LINE_H);
         });
       }
 
@@ -154,7 +209,7 @@
         g.fillStyle = '#7a7a7a';
         g.textAlign = 'left';
         g.font = '28px ' + FONT;
-        g.fillText('صفحة ' + (p + 1) + ' من ' + pages, 90, H - 196);
+        g.fillText('صفحة ' + (p + 1) + ' من ' + pages, 90, 1752);
       }
 
       canvases.push(cv);
