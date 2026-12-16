@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AO';
+const APP_VERSION = '1.0.0 · 20261217AP';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -2283,8 +2283,14 @@ function checkoutModal(bid) {
     : (db.services || []).find(s => svcKey(s.name) === svcKey(b.serviceName || ''));
   const base = Number(b.price) > 0 ? Number(b.price) : (match ? Number(match.price) || 0 : 0);
   const extraName = (!match && b.serviceName) ? b.serviceName : '';
+  const pbal = patientBalance(b.patientId);
+  const pchg = patientCharges(b.patientId);
+  const pState = pbal > 0.001 ? `<b class="due-text">عليه&nbsp;${money(pbal)}</b>`
+    : pbal < -0.001 ? `<b class="ok-text">له&nbsp;${money(Math.abs(pbal))}</b>`
+    : pchg > 0.001 ? `<b class="ok-text">مسدد</b>` : `<b class="muted">لسه محصلش عليه حساب</b>`;
   openModal('خلص الحساب — ' + b.patientName, `
   <form data-form="checkout" data-id="${b.id}">
+    <p class="hint" style="margin-top:0">حساب المريض دلوقتي: ${pState}</p>
     <div class="field-row">
       <label class="field"><span>الخدمة</span>
         <select name="serviceId" data-act="svcPick">
