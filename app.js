@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BA';
+const APP_VERSION = '1.0.0 · 20261217BB';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1050,10 +1050,7 @@ function viewDashboard() {
       <h2>${greet} يا ${esc(first)}</h2>
       <p>${fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
     </div>
-    <div class="right row wrap" style="gap:8px">
-      <button class="btn" data-act="newBooking">+ حجز جديد</button>
-      <button class="btn" data-act="newPatient">+ مريض جديد</button>
-    </div>
+    <button class="btn hero-cta" data-act="newBooking"><span class="ic">${icon('calendar', 18)}</span>حجز جديد</button>
   </div>
 
   <div class="grid stats4" style="margin-top:14px">
@@ -1067,10 +1064,10 @@ function viewDashboard() {
     <h3>اختصارات</h3>
     <div class="quick">
       <button data-act="newBooking"><span class="ic">${icon('calendar', 20)}</span>حجز جديد</button>
-      <button data-act="newPatient"><span class="ic">${icon('tooth', 20)}</span>مريض جديد</button>
       <button data-act="newPrescription"><span class="ic">${icon('pill', 20)}</span>روشتة</button>
       <button data-act="newExpense"><span class="ic">${icon('receipt', 20)}</span>مصروف</button>
     </div>
+    <p class="hint" style="margin:10px 0 0">المريض الجديد بيتضاف من «حجز جديد» (اكتب اسمه ورقمه في الخانات) أو من صفحة المرضى.</p>
   </div>
 
   <div class="card" style="margin-top:14px">
