@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AD';
+const APP_VERSION = '1.0.0 · 20261217AE';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -47,6 +47,16 @@ function fmtStamp(iso) {
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(h12) + ':' + p(d.getMinutes()) + ' ' + (h < 12 ? 'ص' : 'م');
 }
+// شهر بالشكل شهر/سنة (12/2026)
+function myOf(iso) { const p = String(iso || '').split('-'); return p.length >= 2 ? p[1] + '/' + p[0] : ''; }
+function parseMY(txt) {
+  const m = String(txt || '').trim().match(/^(\d{1,2})\s*[\/\-.]\s*(\d{4})$/);
+  if (!m) return null;
+  const mo = Number(m[1]), y = Number(m[2]);
+  if (mo < 1 || mo > 12 || y < 2000 || y > 2100) return null;
+  return y + '-' + String(mo).padStart(2, '0');
+}
+
 // تاريخ بالشكل يوم/شهر/سنة زي ما بيقراه
 function dmy(iso) {
   const p = String(iso || '').slice(0, 10).split('-');
@@ -1309,7 +1319,7 @@ function viewExpenses() {
   <div class="card">
     <div class="row wrap" style="gap:8px">
       <label class="field" style="margin:0"><span>الشهر</span>
-        <input type="month" value="${m}" data-act="expenseMonth" style="padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--text)"></label>
+        <input type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="12/2026" value="${myOf(m)}" data-act="expenseMonth" style="padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);width:110px"></label>
       <div class="right stat" style="padding:8px 14px"><div class="lbl">إجمالي الشهر</div><div class="val" style="font-size:1.15rem">${money(total)}</div></div>
     </div>
   </div>
@@ -3212,7 +3222,11 @@ function bindEvents() {
       if (hid) hid.value = iso;
       el.value = dmy(iso);
     }
-    if (act === 'expenseMonth') { state.expenseMonth = el.value || todayISO().slice(0, 7); render(); }
+    if (act === 'expenseMonth') {
+      const iso = parseMY(el.value);
+      if (!iso) { toast('الشهر بالشكل ده: شهر/سنة مثال 12/2026'); el.value = myOf(state.expenseMonth); return; }
+      state.expenseMonth = iso; render();
+    }
     if (act === 'reportFrom') { state.reportFrom = el.value; render(); }
     if (act === 'reportTo') { state.reportTo = el.value; render(); }
     if (act === 'reportFromTxt') {
