@@ -529,3 +529,8 @@ body{overscroll-behavior-y:contain}
   /* سفاري على iOS بيعمل زوم لوحده لما تلمس مربع كتابة خطه أصغر من 16 */
   input,select,textarea{font-size:16px}
 }
+
+/* كارت المتابعات في الرئيسية: كل المتابعات ظاهرة، والكارت بيسحب لجوه لو طالت */
+.fu-scroll{max-height:66vh; overflow-y:auto; overscroll-behavior:contain; padding-inline-end:2px}
+.fu-sec{font-size:.78rem; font-weight:700; color:var(--muted); margin:12px 0 2px}
+.fu-sec:first-child{margin-top:10px}

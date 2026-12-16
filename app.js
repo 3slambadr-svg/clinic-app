@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AF'
+const APP_VERSION = '1.0.0 · 20261217AG';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -38,6 +38,13 @@ function fmtDateShort(iso) {
   return isNaN(d) ? '—' : d.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' });
 }
 function fmtTime(t) { return t ? String(t).slice(0, 5) : '—'; }
+// تاريخ قصير بالأرقام: 16/12 (وبالسنة لو مش نفس السنة)
+function fmtDM(iso) {
+  const p = String(iso || '').slice(0, 10).split('-');
+  if (p.length < 3) return '—';
+  const sameYear = p[0] === String(new Date().getFullYear());
+  return sameYear ? p[2] + '/' + p[1] : p[2] + '/' + p[1] + '/' + p[0];
+}
 // تاريخ بالأرقام: 16/12 06:33 ص
 function fmtStamp(iso) {
   const d = new Date(iso);
@@ -918,7 +925,7 @@ function fuCard(f, opts) {
         <span class="avatar-lg">${esc(initials(patientName(pid)))}</span>
         <div class="who">
           <b>${esc(patientName(pid))}</b>
-          <small class="fu-when">${fmtDate(f.date)}</small>
+          <small class="fu-when">${fmtDM(f.date)}</small>
           ${(f.note || miss) ? `<small class="fu-note">${f.note ? esc(f.note) : ''}${f.note && miss ? ' · ' : ''}${miss ? 'غاب ' + miss + ' مرة' : ''}</small>` : ''}
         </div>
       </div>
@@ -947,6 +954,8 @@ function viewDashboard() {
   const debts = db.patients.reduce((t, p) => t + Math.max(0, patientBalance(p.id)), 0);
   const over = overdueList();
   const followups = db.followups.filter(f => !f.done && !f.cancelled && f.date <= addDays(today, 7)).sort((a, b) => a.date.localeCompare(b.date));
+  const fuDue = followups.filter(f => f.date <= today);
+  const fuSoon = followups.filter(f => f.date > today);
 
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'صباح الخير' : hour < 17 ? 'نهارك سعيد' : 'مساء الخير';
@@ -993,8 +1002,12 @@ function viewDashboard() {
   </div>
 
   <div class="card" style="margin-top:14px">
-    <h3>متابعات قريبة</h3>
-    ${followups.length ? followups.slice(0, 6).map(fuCard).join('') : `<p class="muted small" style="margin-top:8px">مفيش متابعات مسجلة.</p>`}
+    <div class="row"><h3 style="margin:0">متابعات قريبة (${followups.length})</h3>
+      ${followups.length > 4 ? `<span class="hint right">اللي تحت كله موجود — اسحب لجوه</span>` : ''}</div>
+    ${followups.length ? `<div class="fu-scroll">
+      ${fuDue.length ? `<div class="fu-sec">معادها النهاردة أو متأخرة (${fuDue.length})</div>${fuDue.map(fuCard).join('')}` : ''}
+      ${fuSoon.length ? `<div class="fu-sec">الـ7 أيام الجاية (${fuSoon.length})</div>${fuSoon.map(fuCard).join('')}` : ''}
+    </div>` : `<p class="muted small" style="margin-top:8px">مفيش متابعات مسجلة.</p>`}
   </div>
 
   ${over.length ? `<div class="card" style="margin-top:14px;border-color:var(--danger)">
