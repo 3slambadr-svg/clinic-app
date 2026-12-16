@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217R';
+const APP_VERSION = '1.0.0 · 20261217S';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1499,11 +1499,11 @@ function viewReports() {
     ${monthTable(months)}
   </div>`}
 
-  ${state.reportPeriod === 'week' ? '' : `<div class="card" style="margin-top:14px">
+  ${state.reportPeriod === 'today' ? `<div class="card" style="margin-top:14px">
     <h3>الحركة اليومية</h3>
     ${barChart(days, revSeries, expSeries)}
     <div class="legend"><span><i style="background:var(--primary)"></i>تحصيل</span><span><i style="background:var(--accent)"></i>مصروفات</span></div>
-  </div>`}
+  </div>` : ''}
 
   <div class="card" style="margin-top:14px">
     <h3>مصروفات الفترة</h3>
