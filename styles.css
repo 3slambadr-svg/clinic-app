@@ -266,3 +266,12 @@ td.actions{white-space:nowrap; text-align:end}
 
 .ic-svg{display:block; flex:0 0 auto}
 .btn .ic-svg{margin-inline-end:2px}
+
+/* refresh button */
+.icon-btn.spinning svg { animation: clinic-spin .9s linear infinite; }
+@keyframes clinic-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@media (max-width: 380px) {
+  .topbar { gap: 4px; padding: 0 8px; }
+  #avatar { display: none; }
+  .icon-btn { padding: 5px; }
+}

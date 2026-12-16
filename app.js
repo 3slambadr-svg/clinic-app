@@ -1283,7 +1283,7 @@ function viewSettings() {
       <span class="avatar-lg">${esc(initials(x.name))}</span>
       <div class="who" style="flex:1"><b>${esc(x.name || 'بدون اسم')}</b><small dir="ltr">${esc(x.email || '')}</small></div>
       <button class="btn sm" data-act="approveUser" data-id="${x.id}">موافقة</button>
-      <button class="icon-btn" data-act="toggleUser" data-id="${x.id}" title="حذف الطلب">${icon('trash', 15)}</button>
+      <button class="icon-btn" data-act="rejectUser" data-id="${x.id}" title="رفض الطلب">${icon('trash', 15)}</button>
     </div>`).join('')}
   </div>` : ''}
 
@@ -1695,6 +1695,25 @@ const ACTIONS = {
   drawer: () => openDrawer(),
   closeDrawer: () => closeDrawer(),
   closeModal: () => closeModal(),
+  refresh: async () => {
+    const btn = document.querySelector('[data-act=refresh]');
+    if (btn) btn.classList.add('spinning');
+    try {
+      if (cloudEnabled() && window.Cloud && Cloud.refresh) {
+        await Cloud.refresh();
+        toast('اتحدث من السحابة');
+      } else {
+        const fresh = loadDB();
+        if (fresh) { db = fresh; applyTheme(); }
+        toast('اتحدث');
+      }
+      render();
+    } catch (e) {
+      toast('التحديث فشل: ' + (e.message || e));
+    } finally {
+      setTimeout(function () { if (btn) btn.classList.remove('spinning'); }, 400);
+    }
+  },
   theme: () => { db.settings.theme = db.settings.theme === 'dark' ? 'light' : 'dark'; applyTheme(); saveDB(); render(); },
   setTheme: (el) => { db.settings.theme = el.dataset.t; applyTheme(); saveDB(); render(); },
   menu: () => { const u = currentUser(); openModal('حسابي', `
@@ -1737,6 +1756,13 @@ const ACTIONS = {
     ALL_PERMS.forEach(p => perms[p.key] = ASSISTANT_PERMS[p.key] || false);
     patchRec('users', u.id, { active: true, perms });
     closeModal(); render(); toast('اتوافق على ' + u.name);
+  },
+  rejectUser: (el) => {
+    const u = db.users.find(x => x.id === el.dataset.id);
+    if (!u) return;
+    if (!confirm('ترفض طلب ' + (u.name || u.email) + '؟ مش هيشوف بيانات العيادة.')) return;
+    delRec('users', u.id);
+    render(); toast('الطلب اترفض');
   },
   bell: () => bellModal(),
   askNotif: async () => {

@@ -298,6 +298,17 @@
     return { set: plan.toSet.length, deleted: plan.toDelete.length };
   }
 
+
+  async function refresh() {
+    if (!booted) return false;
+    try { await store.enableNetwork(); } catch (e) {}
+    for (let i = 0; i < COLLS.length; i++) {
+      try { await clinicDoc().collection(COLLS[i]).get({ source: 'server' }); } catch (e) {}
+    }
+    try { await clinicDoc().get({ source: 'server' }); } catch (e) {}
+    return true;
+  }
+
   window.Cloud = {
     enabled: ENABLED,
     get online() { return online; },
@@ -311,7 +322,7 @@
     myDoc: myDoc, startSync: startSync,
     write: write, patch: patch, remove: remove, writeClinic: writeClinic,
     pushAll: pushAll, cloudIsEmpty: cloudIsEmpty,
-    backupNow: backupNow, listBackups: listBackups, restoreBackup: restoreBackup,
+    refresh: refresh, backupNow: backupNow, listBackups: listBackups, restoreBackup: restoreBackup,
     maybeAutoBackup: maybeAutoBackup, applySnapshot: applySnapshot,
     status: function () {
       if (!ENABLED) return { mode: 'local', label: 'محلي' };
