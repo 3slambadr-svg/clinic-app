@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217W';
+const APP_VERSION = '1.0.0 · 20261217X';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -907,7 +907,7 @@ function viewDashboard() {
   <div class="hero">
     <div>
       <h2>${greet} يا ${esc(first)}</h2>
-      <p>${fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${esc(db.clinic.hours || '')}</p>
+      <p>${fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
     </div>
     <div class="right row wrap" style="gap:8px">
       <button class="btn" data-act="newBooking">+ حجز جديد</button>
