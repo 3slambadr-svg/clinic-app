@@ -540,7 +540,7 @@ body{overscroll-behavior-y:contain}
 
 /* كشف حساب المريض */
 .led{display:flex; flex-direction:column; gap:6px; margin-top:10px}
-.led-row{display:grid; grid-template-columns:56px minmax(0,1fr) auto 74px; gap:8px; align-items:center; padding:9px 10px; border:1px solid var(--line); border-radius:11px; background:var(--surface-2); font-size:.82rem}
+.led-row{display:grid; grid-template-columns:70px minmax(0,1fr) auto 74px; gap:8px; align-items:center; padding:9px 10px; border:1px solid var(--line); border-radius:11px; background:var(--surface-2); font-size:.82rem}
 .led-row .led-date{color:var(--muted); font-size:.74rem; white-space:nowrap}
 .led-row .led-lbl{overflow-wrap:anywhere; font-weight:600}
 .led-row .led-amt{font-weight:700; white-space:nowrap}
@@ -551,9 +551,9 @@ body{overscroll-behavior-y:contain}
 .due-text{color:var(--danger); font-weight:700}
 .led-row .led-bal.ok-text{color:var(--ok)}
 .led-row .led-bal.due-text{color:var(--danger)}
-.led-head{display:grid; grid-template-columns:56px minmax(0,1fr) auto 74px; gap:8px; padding:0 10px 2px; color:var(--muted); font-size:.68rem; font-weight:700}
+.led-head{display:grid; grid-template-columns:70px minmax(0,1fr) auto 74px; gap:8px; padding:0 10px 2px; color:var(--muted); font-size:.68rem; font-weight:700}
 .led-head span:nth-child(3),.led-head span:nth-child(4){text-align:end}
-@media(max-width:400px){ .led-row{grid-template-columns:50px minmax(0,1fr) auto 64px; font-size:.78rem} .led-head{grid-template-columns:50px minmax(0,1fr) auto 64px} }
+@media(max-width:400px){ .led-row{grid-template-columns:64px minmax(0,1fr) auto 60px; font-size:.78rem} .led-head{grid-template-columns:64px minmax(0,1fr) auto 60px} }
 .visits-table{min-width:520px}
 /* حالة الحساب على كارت المتابعة */
 .fu-item .who .fu-money{display:inline-flex; align-items:center; gap:4px; font-size:.72rem; font-weight:800; padding:1px 9px; border-radius:999px; margin-top:5px; border:1px solid var(--line); background:var(--surface-2); color:var(--muted); white-space:nowrap}
@@ -595,3 +595,14 @@ body{overscroll-behavior-y:contain}
 .svc-it .money{font-size:.8rem}
 .svc-disc{color:var(--accent); font-weight:700}
 .led-sub{display:block; font-weight:400; font-size:.7rem; color:var(--muted); margin-top:1px}
+/* ===== تعديل الفلوس (أسعار الزيارات وقيم المدفوعات) ===== */
+.money-sec{font-weight:800; font-size:.84rem; color:var(--muted); margin:14px 0 6px}
+.money-row{display:grid; grid-template-columns:minmax(0,1fr) 92px 26px; grid-template-areas:"who amt del" "date amt del"; column-gap:8px; row-gap:1px; align-items:center; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--surface-2); margin-bottom:6px}
+.money-row .mr-date{grid-area:date; font-size:.72rem; color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums}
+.money-row .mr-name{grid-area:who; font-size:.85rem; font-weight:700; overflow-wrap:anywhere; min-width:0; line-height:1.35}
+.money-row .mr-method{grid-area:who; font:inherit; font-size:.82rem; padding:5px 6px; border-radius:8px; border:1px solid var(--line); background:var(--surface); color:var(--text); min-width:0; width:100%}
+.money-row .mr-amt{grid-area:amt; width:100%; text-align:end; font:inherit; font-size:.88rem; font-weight:800; font-variant-numeric:tabular-nums; padding:5px 7px; border-radius:8px; border:1px solid var(--line); background:var(--surface); color:var(--text)}
+.money-row .mr-amt:focus{outline:none; border-color:var(--primary)}
+.money-row .mr-del{grid-area:del; color:var(--muted)}
+.money-row .mr-del:hover{color:var(--danger); background:var(--danger-weak)}
+@media(max-width:400px){ .money-row{grid-template-columns:minmax(0,1fr) 78px 24px} }

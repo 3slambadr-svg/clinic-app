@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AZ';
+const APP_VERSION = '1.0.0 · 20261217BA';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1266,6 +1266,7 @@ function viewPatient() {
     <h1 style="margin:0">${esc(p.name)}</h1>
     <div class="spacer"></div>
     ${waBtn(p.phone, 'أهلاً ' + p.name + '، معاك عيادة ' + db.clinic.name, 'واتساب')}
+    <button class="btn ghost sm" data-act="editMoney" data-id="${p.id}">تعديل الفلوس</button>
     <button class="btn ghost sm" data-act="editPatient" data-id="${p.id}">تعديل البيانات</button>
     ${can('delete') ? `<button class="btn danger sm" data-act="delPatient" data-id="${p.id}">مسح الملف بالكامل</button>` : ''}
   </div>
@@ -1280,6 +1281,7 @@ function viewPatient() {
     <div class="row wrap" style="gap:8px">
       <button class="btn" data-act="addVisit" data-id="${p.id}">+ زيارة / خدمة</button>
       <button class="btn soft" data-act="addPayment" data-id="${p.id}">+ دفعة</button>
+      <button class="btn ghost" data-act="editMoney" data-id="${p.id}">تعديل الفلوس</button>
       <button class="btn ghost" data-act="addFollowup" data-id="${p.id}">+ متابعة</button>
       <button class="btn ghost" data-act="newPrescriptionFor" data-id="${p.id}">+ روشتة</button>
     </div>
@@ -2464,6 +2466,55 @@ function paymentModal(pid) {
   </form>`);
 }
 
+/* ---------- تعديل الفلوس: أسعار الزيارات وقيم المدفوعات ---------- */
+function moneyPreview(form) {
+  if (!form) return;
+  let chg = 0, paid = 0;
+  Array.from(form.querySelectorAll('.money-row')).forEach(r => {
+    const amt = num((r.querySelector('.mr-amt') || {}).value);
+    if (r.dataset.kind === 'visit') chg += amt; else paid += amt;
+  });
+  const bal = Math.round((chg - paid) * 100) / 100;
+  const el = form.querySelector('#moneySum');
+  if (!el) return;
+  el.innerHTML = 'الخدمات ' + money(chg) + ' − المدفوع ' + money(paid) + ' = ' +
+    (bal > 0.001 ? '<b class="due-text">عليه ' + money(bal) + '</b>'
+      : bal < -0.001 ? '<b class="ok-text">له ' + money(Math.abs(bal)) + '</b>'
+        : '<b class="ok-text">مسدد</b>');
+}
+function moneyModal(pid) {
+  const p = patientById(pid);
+  if (!p) return;
+  const visits = patientVisits(pid);
+  const pays = patientPayments(pid);
+  const bal = patientBalance(pid);
+  const methods = ['كاش', 'إنستاباي', 'فودافون كاش', 'تحويل بنكي'];
+  openModal('تعديل الفلوس — ' + p.name, `
+  <form data-form="money" data-id="${pid}">
+    <p class="hint" style="margin-top:0">غيّر أي مبلغ من هنا — سعر الزيارة أو قيمة الدفعة — والرصيد بيتحسب من جديد لوحده.
+      الرصيد دلوقتي: ${bal > 0.001 ? 'عليه ' + money(bal) : bal < -0.001 ? 'له ' + money(Math.abs(bal)) : 'مسدد'}.</p>
+    <div class="money-sec">الزيارات (${visits.length})</div>
+    ${visits.length ? visits.map(v => `<div class="money-row" data-kind="visit" data-id="${v.id}">
+      <span class="mr-name">${esc(recNames(v) || v.serviceName || 'خدمة')}</span>
+      <span class="mr-date">${dmy(v.date)}</span>
+      <input class="mr-amt" type="number" step="1" min="0" inputmode="numeric" value="${Number(v.price) || 0}" aria-label="سعر الزيارة">
+      <button class="icon-btn mr-del" type="button" data-act="moneyDel" aria-label="امسح الزيارة">${icon('trash', 15)}</button>
+    </div>`).join('') : '<p class="muted small">مفيش زيارات.</p>'}
+    <div class="money-sec">المدفوعات (${pays.length})</div>
+    ${pays.length ? pays.map(x => `<div class="money-row" data-kind="pay" data-id="${x.id}">
+      <select class="mr-method" aria-label="طريقة الدفع">${methods.map(m => `<option ${String(x.method || 'كاش') === m ? 'selected' : ''}>${m}</option>`).join('')}${methods.indexOf(String(x.method || 'كاش')) < 0 ? `<option selected>${esc(x.method || 'كاش')}</option>` : ''}</select>
+      <span class="mr-date">${dmy(x.date)}</span>
+      <input class="mr-amt" type="number" step="1" min="0" inputmode="numeric" value="${Number(x.amount) || 0}" aria-label="قيمة الدفعة">
+      <button class="icon-btn mr-del" type="button" data-act="moneyDel" aria-label="امسح الدفعة">${icon('trash', 15)}</button>
+    </div>`).join('') : '<p class="muted small">مفيش مدفوعات.</p>'}
+    <p class="hint" id="moneySum" style="margin-top:12px"></p>
+    <p class="hint">لو محتاج تغيّر الخدمة نفسها، امسح الزيارة وضيفها من جديد — هنا بيتعدل المبلغ بس. علامة 🗑 بتشيل السطر، والحفظ بيطبّق كل اللي في الشاشة.</p>
+    <div class="modal-foot"><button class="btn" type="submit">حفظ التعديلات</button>
+      <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+  </form>`);
+  moneyPreview(document.querySelector('#modalBody form[data-form=money]'));
+}
+
 /* ---------- checkout a booking ---------- */
 // ملخص الحساب: السعر ناقص اللي اتدفع = الباقي، وده اللي بيتسجل مديونية على المريض
 function checkoutSumHTML(price, paid, settled, pbal) {
@@ -2931,6 +2982,14 @@ const ACTIONS = {
   patientTab: (el) => { state.patientTab = el.dataset.tab; render(); },
 
   addVisit: (el) => visitModal(el.dataset.id),
+  editMoney: (el) => moneyModal(el.dataset.id),
+  moneyDel: (el) => {
+    const form = el.closest('form');
+    const row = el.closest('.money-row');
+    if (!row) return;
+    row.remove();
+    moneyPreview(form);
+  },
   delVisit: (el) => { if (!confirm('تحذف الزيارة دي؟')) return; delRec('visits', el.dataset.id); render(); },
   addPayment: (el) => paymentModal(el.dataset.id),
   newPaymentQuick: () => paymentModal(null),
@@ -3504,6 +3563,50 @@ const FORMS = {
     closeModal(); render(); toast('الزيارة اتسجلت');
   },
 
+  money: (form) => {
+    const pid = form.dataset.id;
+    const rows = Array.from(form.querySelectorAll('.money-row'));
+    let changed = 0;
+    rows.forEach(r => {
+      const id = r.dataset.id;
+      const amt = num((r.querySelector('.mr-amt') || {}).value);
+      if (r.dataset.kind === 'visit') {
+        const v = db.visits.find(x => x.id === id);
+        if (!v) return;
+        const old = Number(v.price) || 0;
+        if (Math.abs(amt - old) > 0.001) {
+          const patchObj = { price: amt };
+          // بنود الزيارة بتتحرك بنفس الفرق، عشان «الخدمات − الخصم = السعر» يفضل مظبوط في كشف الحساب
+          if (Array.isArray(v.items) && v.items.length) {
+            const items = v.items.map(i => Object.assign({}, i));
+            items[0].price = Math.round(((Number(items[0].price) || 0) + (amt - old)) * 100) / 100;
+            patchObj.items = items;
+          }
+          patchRec('visits', id, patchObj);
+          changed++;
+        }
+      } else {
+        const x = db.payments.find(y => y.id === id);
+        if (!x) return;
+        const method = (r.querySelector('.mr-method') || {}).value || x.method || 'كاش';
+        if (Math.abs(amt - (Number(x.amount) || 0)) > 0.001 || method !== x.method) {
+          patchRec('payments', id, { amount: amt, method: method });
+          changed++;
+        }
+      }
+    });
+    const keepV = rows.filter(r => r.dataset.kind === 'visit').map(r => r.dataset.id);
+    const keepP = rows.filter(r => r.dataset.kind === 'pay').map(r => r.dataset.id);
+    const goneV = db.visits.filter(v => v.patientId === pid && keepV.indexOf(v.id) < 0).map(v => v.id);
+    const goneP = db.payments.filter(x => x.patientId === pid && keepP.indexOf(x.id) < 0).map(x => x.id);
+    goneV.forEach(id => delRec('visits', id));
+    goneP.forEach(id => delRec('payments', id));
+    closeModal(); render();
+    const removed = goneV.length + goneP.length;
+    if (!changed && !removed) return toast('مفيش حاجة اتغيرت');
+    toast((changed ? 'اتعدل ' + changed + ' مبلغ' : '') + (changed && removed ? ' و' : '') + (removed ? 'اتمسح ' + removed + ' سطر' : ''));
+  },
+
   payment: (form) => {
     const d = formData(form);
     if (!d.patientId) return toast('اختار المريض');
@@ -3724,6 +3827,7 @@ function bindEvents() {
   });
 
   document.addEventListener('change', (e) => {
+    if (e.target.closest && e.target.closest('form[data-form=money]')) { moneyPreview(e.target.closest('form[data-form=money]')); return; }
     if (e.target.matches('[data-act="svcAdd"]')) {
       const sel = e.target;
       const box = sel.closest('[data-svc-editor]');
@@ -3745,6 +3849,8 @@ function bindEvents() {
   });
 
   document.addEventListener('input', (e) => {
+    const moneyForm = e.target.closest && e.target.closest('form[data-form=money]');
+    if (moneyForm) { moneyPreview(moneyForm); return; }
     const svcBox = e.target.closest && e.target.closest('[data-svc-editor]');
     if (svcBox) { svcTouch(svcBox); return; }
     if (e.target.closest && e.target.closest('form[data-form=checkout]')) {
