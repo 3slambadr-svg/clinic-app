@@ -406,3 +406,13 @@ td.actions{white-space:nowrap; text-align:end}
   .rx-item input{flex:1 1 100%}
   .rx-item .icon-btn{align-self:flex-end}
 }
+
+/* الكروت القابلة للدوس */
+.stat-link{display:block; width:100%; text-align:start; font:inherit; color:inherit; cursor:pointer; position:relative; transition:transform .12s, box-shadow .12s}
+.stat-link:active{transform:scale(.98)}
+.stat-link .chev{position:absolute; inset-inline-start:10px; top:8px; color:var(--muted); font-size:1.1rem; line-height:1}
+.stat-link:hover{box-shadow:0 4px 14px rgba(0,0,0,.10)}
+/* شريط الفلتر */
+.filter-bar{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px}
+.chip{display:inline-flex; align-items:center; gap:6px; background:var(--primary-weak); color:var(--primary-2);
+  border-radius:999px; padding:6px 12px; font-size:.82rem; font-weight:700}

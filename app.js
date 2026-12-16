@@ -329,6 +329,7 @@ async function startApp() {
   me = sessionGet();
   const user = currentUser();
   if (!user) { showLock(); return; }
+  applyHash();
   $('#lock').hidden = true; $('#app').hidden = false;
   $('#brandName').textContent = db.clinic.name;
   $('#avatar').textContent = initials(user.name);
@@ -623,14 +624,39 @@ const BOTTOM = ['dashboard', 'bookings', 'patients', 'reports'];
 
 const state = {
   route: 'dashboard', param: null,
-  bookingDate: todayISO(), bookingFilter: 'today',
+  bookingDate: todayISO(), bookingFilter: null, accFilter: null,
   reportPeriod: 'month', reportFrom: todayISO(), reportTo: todayISO(),
   expenseMonth: todayISO().slice(0, 7),
   patientTab: 'visits'
 };
 
+function hashFor(route, param) {
+  const q = [];
+  if (route === 'bookings' && state.bookingFilter) q.push('f=' + state.bookingFilter);
+  if (route === 'accounts' && state.accFilter) q.push('f=' + state.accFilter);
+  if (param) q.push('id=' + encodeURIComponent(param));
+  return '#/' + route + (q.length ? '?' + q.join('&') : '');
+}
+
+function applyHash() {
+  const raw = String(location.hash || '').replace(/^#\/?/, '');
+  if (!raw) return false;
+  const parts = raw.split('?');
+  const route = parts[0];
+  const p = new URLSearchParams(parts[1] || '');
+  const known = ROUTES.some(r => r.id === route) || route === 'patient' || route === 'prescription';
+  if (!known) return false;
+  state.bookingFilter = route === 'bookings' ? (p.get('f') || null) : null;
+  state.accFilter = route === 'accounts' ? (p.get('f') || null) : null;
+  state.route = route;
+  state.param = p.get('id') || null;
+  return true;
+}
+
 function nav(route, param) {
   state.route = route; state.param = param || null;
+  const h = hashFor(route, param);
+  if (location.hash !== h) { try { history.replaceState(null, '', h); } catch (e) { location.hash = h; } }
   closeDrawer();
   render();
   $('#view').scrollIntoView({ block: 'start' });
@@ -754,10 +780,10 @@ function viewDashboard() {
   </div>
 
   <div class="grid stats4" style="margin-top:14px">
-    <div class="stat"><div class="lbl">حجوزات النهاردة</div><div class="val">${tBookings.length}</div><div class="hint">${doneToday.length} خلصوا</div></div>
-    <div class="stat ${arrived.length ? 'warn' : ''}"><div class="lbl">مستنيين الدكتور</div><div class="val">${arrived.length}</div><div class="hint">${tBookings.filter(b => b.status === 'arrived').length} في الانتظار · ${tBookings.filter(b => b.status === 'inchair').length} في الكرسي</div></div>
-    <div class="stat ok"><div class="lbl">محصّل النهاردة</div><div class="val">${money(collected)}</div><div class="hint">${db.payments.filter(p => p.date === today).length} دفعة</div></div>
-    <div class="stat ${debts > 0 ? 'danger' : ''}"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(debts)}</div><div class="hint">${over.length} مريض متأخر ${num(db.settings.overdueDays) || 7} يوم+</div></div>
+    <button class="stat stat-link" data-act="statCard" data-target="bookings"><div class="lbl">حجوزات النهاردة</div><div class="val">${tBookings.length}</div><div class="hint">${doneToday.length} خلصوا</div><span class="chev">‹</span></button>
+    <button class="stat stat-link ${arrived.length ? 'warn' : ''}" data-act="statCard" data-target="waiting"><div class="lbl">مستنيين الدكتور</div><div class="val">${arrived.length}</div><div class="hint">${tBookings.filter(b => b.status === 'arrived').length} في الانتظار · ${tBookings.filter(b => b.status === 'inchair').length} في الكرسي</div><span class="chev">‹</span></button>
+    <button class="stat stat-link ok" data-act="statCard" data-target="collected"><div class="lbl">محصّل النهاردة</div><div class="val">${money(collected)}</div><div class="hint">${db.payments.filter(p => p.date === today).length} دفعة</div><span class="chev">‹</span></button>
+    <button class="stat stat-link ${debts > 0 ? 'danger' : ''}" data-act="statCard" data-target="debts"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(debts)}</div><div class="hint">${over.length} مريض متأخر ${num(db.settings.overdueDays) || 7} يوم+</div><span class="chev">‹</span></button>
   </div>
 
   ${over.length ? `<div class="card" style="margin-top:14px;border-color:var(--danger)">
@@ -819,8 +845,11 @@ function queueItem(b) {
 
 /* ---------------------------- BOOKINGS ---------------------------- */
 function viewBookings() {
-  const date = state.bookingDate;
-  const list = db.bookings.filter(b => b.date === date).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  const bf = state.bookingFilter;
+  const date = bf ? todayISO() : state.bookingDate;
+  let list = db.bookings.filter(b => b.date === date);
+  if (bf === 'waiting') list = list.filter(b => b.status === 'arrived' || b.status === 'inchair');
+  list = list.sort((a, b) => (a.time || '').localeCompare(b.time || ''));
   const counts = { booked: 0, arrived: 0, inchair: 0, done: 0, cancelled: 0 };
   list.forEach(b => counts[b.status] = (counts[b.status] || 0) + 1);
   return `
@@ -829,6 +858,11 @@ function viewBookings() {
     <div class="spacer"></div>
     <button class="btn" data-act="newBooking">+ حجز جديد</button>
   </div>
+
+  ${bf ? `<div class="filter-bar">
+    <span class="chip">${bf === 'waiting' ? 'مستنيين الدكتور النهاردة' : 'حجوزات النهاردة'}</span>
+    <button class="btn ghost sm" data-act="clearFilter">عرض كل الأيام</button>
+  </div>` : ''}
 
   <div class="card">
     <div class="row wrap" style="gap:8px">
@@ -1016,6 +1050,7 @@ function viewPatient() {
 
 /* ---------------------------- ACCOUNTS ---------------------------- */
 function viewAccounts() {
+  const af = state.accFilter;
   const rows = db.patients.map(p => ({ p, bal: patientBalance(p.id), last: lastActivity(p.id) }))
     .filter(r => Math.abs(r.bal) > 0.001)
     .sort((a, b) => b.bal - a.bal);
@@ -1026,6 +1061,21 @@ function viewAccounts() {
   return `
   <div class="page-head"><h1>الحسابات والمديونيات</h1><div class="spacer"></div>
     <button class="btn" data-act="newPaymentQuick">+ تسجيل دفعة</button></div>
+
+  ${af === 'payments' ? `<div class="filter-bar">
+    <span class="chip">مدفوعات النهاردة</span>
+    <button class="btn ghost sm" data-act="clearFilter">عرض الكل</button>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">مدفوعات النهاردة (${db.payments.filter(p => p.date === today).length})</h3>
+    ${db.payments.filter(p => p.date === today).length ? db.payments.filter(p => p.date === today)
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+      .map(p => `<div class="list-item">
+        <div class="who"><b>${esc(patientName(p.patientId))}</b><small>${esc(p.method || 'كاش')}${p.note ? ' · ' + esc(p.note) : ''}</small></div>
+        <span class="pill ok">${money(p.amount)}</span>
+      </div>`).join('') : '<p class="muted small">مفيش مدفوعات النهاردة.</p>'}
+    <p class="small" style="margin-top:10px">إجمالي النهاردة: <b>${money(sum(db.payments.filter(p => p.date === today), p => p.amount))}</b></p>
+  </div>` : ''}
 
   <div class="grid stats3">
     <div class="stat danger"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(totalDebt)}</div><div class="hint">${rows.filter(r => r.bal > 0).length} مريض عليه فلوس</div></div>
@@ -1966,6 +2016,18 @@ const ACTIONS = {
 
   newBooking: () => bookingModal(null),
   editBooking: (el) => bookingModal(el.dataset.id),
+  statCard: (el) => {
+    const t = el.dataset.target;
+    if (t === 'bookings') { state.bookingFilter = 'today'; state.accFilter = null; state.bookingDate = todayISO(); nav('bookings'); }
+    else if (t === 'waiting') { state.bookingFilter = 'waiting'; state.accFilter = null; state.bookingDate = todayISO(); nav('bookings'); }
+    else if (t === 'collected') { state.bookingFilter = null; state.accFilter = 'payments'; nav('accounts'); }
+    else if (t === 'debts') { state.bookingFilter = null; state.accFilter = null; nav('accounts'); }
+  },
+  clearFilter: () => {
+    state.bookingFilter = null;
+    state.accFilter = null;
+    nav(state.route);
+  },
   delPatient: (el) => {
     const id = el.dataset.id;
     const p = patientById(id);
@@ -2601,6 +2663,10 @@ function init() {
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
+  window.addEventListener('hashchange', () => {
+    if (!currentUser()) return;
+    if (applyHash()) render();
+  });
   window.addEventListener('beforeunload', () => { if (db) { try { localStorage.setItem(dbKey(), JSON.stringify(db)); } catch (e) {} } });
 }
 
