@@ -388,8 +388,11 @@ td.actions{white-space:nowrap; text-align:end}
 .combo{position:relative}
 .combo-list{position:absolute; inset-inline:0; top:calc(100% + 4px); z-index:30; background:var(--surface);
   border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); max-height:240px; overflow:auto; padding:4px}
-.combo-item{display:flex; flex-direction:column; align-items:flex-start; gap:2px; width:100%; text-align:start;
-  padding:9px 10px; border:0; border-radius:9px; background:transparent; color:var(--text); cursor:pointer; font:inherit}
+.combo-item{display:flex; flex-direction:column; align-items:flex-start; gap:3px; width:100%; text-align:start;
+  padding:9px 10px; border:0; border-radius:9px; background:transparent; color:var(--text); cursor:pointer; font:inherit;
+  white-space:normal; overflow:visible}
+.combo-item b{display:block; width:100%; white-space:normal; overflow-wrap:anywhere; line-height:1.35}
+.combo-item small{display:block; width:100%; white-space:normal; overflow-wrap:anywhere; line-height:1.35}
 .combo-item:hover,.combo-item:focus-visible{background:var(--surface-2)}
 .combo-item small{color:var(--muted); font-size:.78rem}
 .combo-empty{padding:10px; color:var(--muted); font-size:.85rem}
@@ -423,7 +426,8 @@ td.actions{white-space:nowrap; text-align:end}
 /* قايمة الأدوية في الروشتة */
 .drug-combo{position:relative; flex:1 1 100%}
 .rx-item .drug-combo .combo-list{inset-inline:0}
-.drug-combo .combo-list{max-height:220px; z-index:60}
+.drug-combo .combo-list{max-height:260px; z-index:60}
+.rx-del{flex:0 0 auto; color:var(--danger); font-size:1.05rem}
 .combo-item.add{border-top:1px solid var(--line); margin-top:4px}
 .combo-item.add b{color:var(--primary-2)}
 

@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217D';
+const APP_VERSION = '1.0.0 · 20261217E';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1251,7 +1251,7 @@ function rxItemRow(it) {
       <div class="combo-list" hidden></div>
     </div>
     <input name="dose" value="${esc(it.dose || '')}" placeholder="الجرعة (مثال: قرص كل 8 ساعات)" style="flex:3;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--text)">
-    <button type="button" class="icon-btn" data-act="rxDelItem">✕</button>
+    <button type="button" class="icon-btn rx-del" data-act="rxDelItem" title="مسح الدواء" aria-label="مسح الدواء">✕</button>
   </div>`;
 }
 
@@ -2249,7 +2249,18 @@ const ACTIONS = {
     }
   },
   rxAddItem: () => { $('#rxItems').insertAdjacentHTML('beforeend', rxItemRow({ name: '', dose: '' })); },
-  rxDelItem: (el) => { const row = el.closest('.rx-item'); if (row && $('#rxItems').children.length > 1) row.remove(); },
+  rxDelItem: (el) => {
+    const row = el.closest('.rx-item');
+    if (!row) return;
+    const box = $('#rxItems');
+    if (box.children.length > 1) { row.remove(); return; }
+    // آخر سطر: بنفضّيه بدل ما نشيله، عشان يفضل قدامه سطر يكتب فيه
+    row.querySelectorAll('input').forEach(i => { i.value = ''; });
+    const list = row.querySelector('.combo-list');
+    if (list) { list.hidden = true; list.innerHTML = ''; }
+    const first = row.querySelector('input');
+    if (first) first.focus();
+  },
 
   reportPeriod: (el) => { state.reportPeriod = el.dataset.p; render(); },
 
@@ -2730,8 +2741,8 @@ function bindEvents() {
       const all = db.drugs || [];
       const hits = (q ? all.filter(d => String(d.name || '').toLowerCase().includes(q)) : all).slice(0, 8);
       let html = hits.map(d =>
-        `<button type="button" class="combo-item" data-act="rxPickDrug" data-name="${esc(d.name)}" data-dose="${esc(d.dose || '')}">
-          <b>${esc(d.name)}</b>${d.dose ? `<small>${esc(d.dose)}</small>` : ''}
+        `<button type="button" class="combo-item drug-hit" data-act="rxPickDrug" data-name="${esc(d.name)}" data-dose="${esc(d.dose || '')}">
+          <b>${esc(d.name)}</b>${d.dose ? `<small>${esc(d.dose)}</small>` : `<small class="muted">من غير جرعة محفوظة</small>`}
         </button>`).join('');
       if (raw && !all.some(d => String(d.name || '').trim().toLowerCase() === q)) {
         html += `<button type="button" class="combo-item add" data-act="rxAddDrug" data-name="${esc(raw)}"><b>+ إضافة «${esc(raw)}» لقائمة الأدوية</b><small>هتلاقيه بعد كده في الاقتراحات</small></button>`;
