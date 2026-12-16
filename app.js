@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217S';
+const APP_VERSION = '1.0.0 · 20261217T';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1410,6 +1410,51 @@ function viewReports() {
   const monthName = fmtDate(monthStart, { month: 'long' });
   const months = monthlySeries(10);
   const periodPatients = Object.keys(patientsIn).length;
+  const isCustom = state.reportPeriod === 'custom';
+
+  // مخصص: كل حاجة بالتفصيل — كل مريض باسمه، وكل دفعة، وكل مصروف
+  const patientRows = Object.keys(patientsIn).map(pid => {
+    const pv = visits.filter(v => v.patientId === pid);
+    const pp = payments.filter(p => p.patientId === pid);
+    return {
+      pid: pid, name: patientName(pid), visits: pv.length,
+      services: sum(pv, v => v.price), paid: sum(pp, p => p.amount)
+    };
+  }).sort((a, b) => b.services - a.services || a.name.localeCompare(b.name, 'ar'));
+  const patientsCard = isCustom ? `<div class="card" style="margin-top:22px">
+    <div class="row"><h3 style="margin:0">كل المرضى في الفترة (${patientRows.length})</h3>
+      <span class="pill right">${money(servicesTotal)}</span></div>
+    <p class="hint" style="margin:5px 0 0">كل مريض دخل في الفترة، الأعلى قيمة الأول. الأرقام بالجنيه، واضغط على أي سطر تفتح ملفه.</p>
+    ${patientRows.length ? `<div class="table-wrap" style="margin-top:10px"><table class="dtab"><thead><tr>
+        <th>المريض</th><th>زيارات</th><th>الخدمات</th><th>دفع</th><th>الباقي</th></tr></thead><tbody>
+      ${patientRows.map(r => `<tr data-act="openPatient" data-id="${r.pid}" style="cursor:pointer">
+        <td>${esc(r.name)}</td><td>${r.visits}</td><td>${plainMoney(r.services)}</td>
+        <td>${plainMoney(r.paid)}</td><td class="${r.services - r.paid > 0 ? 'neg' : ''}">${plainMoney(r.services - r.paid)}</td></tr>`).join('')}
+      <tr class="tot"><td>الإجمالي</td><td>${visits.length}</td><td>${plainMoney(servicesTotal)}</td><td>${plainMoney(collected)}</td><td class="${servicesTotal - collected > 0 ? 'neg' : ''}">${plainMoney(servicesTotal - collected)}</td></tr>
+      </tbody></table></div>` : `<p class="muted small" style="margin-top:8px">مفيش مرضى في الفترة دي.</p>`}
+  </div>` : '';
+
+  const paymentsCustom = `<div class="card" style="margin-top:14px">
+    <div class="row"><h3 style="margin:0">كل المدفوعات (${payments.length})</h3>
+      <span class="pill ok right">${money(collected)}</span></div>
+    ${payments.length ? `<div class="table-wrap" style="margin-top:10px"><table class="dtab"><thead><tr>
+        <th>المريض</th><th>المبلغ</th><th>التاريخ</th><th>ملاحظة</th></tr></thead><tbody>
+      ${payRows.map(p => `<tr data-act="openPatient" data-id="${p.patientId}" style="cursor:pointer">
+        <td>${esc(patientName(p.patientId))}</td><td>${plainMoney(p.amount)}</td>
+        <td>${fmtDateShort(p.date)}</td><td class="muted small">${esc(p.note || p.method || '')}</td></tr>`).join('')}
+      </tbody></table></div>` : `<p class="muted small">مفيش مدفوعات في الفترة دي.</p>`}
+  </div>`;
+
+  const expensesCustom = `<div class="card" style="margin-top:14px">
+    <div class="row"><h3 style="margin:0">كل المصروفات (${expenses.length})</h3>
+      <span class="pill danger right">${money(expTotal)}</span></div>
+    ${expenses.length ? `<div class="table-wrap" style="margin-top:10px"><table class="dtab"><thead><tr>
+        <th>النوع</th><th>المبلغ</th><th>التاريخ</th><th>ملاحظة</th></tr></thead><tbody>
+      ${expenses.slice().sort((a, b) => b.date.localeCompare(a.date)).map(e => `<tr>
+        <td>${esc(e.category)}</td><td>${plainMoney(e.amount)}</td>
+        <td>${fmtDateShort(e.date)}</td><td class="muted small">${esc(e.note || '')}</td></tr>`).join('')}
+      </tbody></table></div>` : `<p class="muted small">مفيش مصروفات.</p>`}
+  </div>`;
 
   // عدّاد المرضى: النهارده مفيش كارت (قايمة مرضى النهاردة بتغطيه)، الأسبوع عداد الأسبوع، الشهر عداد الشهر
   const counterCard = state.reportPeriod === 'today' ? '' : `<div class="card rep-month">
@@ -1476,7 +1521,9 @@ function viewReports() {
     <div class="stat ${netCash >= 0 ? 'ok' : 'danger'}"><div class="lbl">صافي الكاش</div><div class="val">${money(netCash)}</div><div class="hint">المحصّل − المصروفات</div></div>
   </div>
 
-  <div class="card" style="margin-top:14px">
+  ${patientsCard}
+
+  ${isCustom ? paymentsCustom : `<div class="card" style="margin-top:14px">
     <h3>مدفوعات الفترة (${payments.length})</h3>
     ${payments.length ? `<div class="table-wrap"><table><thead><tr><th>المريض</th><th>المبلغ</th><th>التاريخ</th></tr></thead>
       <tbody>${payShown.map(p => `<tr>
@@ -1484,9 +1531,14 @@ function viewReports() {
       </tbody></table></div>
       ${payRows.length > 8 ? `<button class="btn ghost sm" style="margin-top:12px;width:100%" data-act="repPayAll">${state.repPayAll ? 'اعرض أقل' : `شوف كل ${payRows.length} دفعة`}</button>` : ''}`
       : `<p class="muted small">مفيش مدفوعات في الفترة دي.</p>`}
-  </div>
+  </div>`}
 
-  ${state.reportPeriod === 'today' ? '' : state.reportPeriod === 'week' ? `<div class="card" style="margin-top:22px">
+  ${state.reportPeriod === 'today' ? '' : isCustom ? `<div class="card" style="margin-top:22px">
+    <h3>حركة الفترة يوم بيوم</h3>
+    <p class="hint" style="margin-top:-4px">تحصيل ومصروفات كل يوم من ${fmtDateShort(from)} لحد ${fmtDateShort(to)}.</p>
+    ${barChart(days, revSeries, expSeries)}
+    <div class="legend"><span><i style="background:var(--primary)"></i>تحصيل</span><span><i style="background:var(--accent)"></i>مصروفات</span></div>
+  </div>` : state.reportPeriod === 'week' ? `<div class="card" style="margin-top:22px">
     <h3>حركة الأسبوع يوم بيوم</h3>
     <p class="hint" style="margin-top:-4px">تحصيل ومصروفات كل يوم من ${fmtDateShort(from)} لحد ${fmtDateShort(to)}.</p>
     ${barChart(days, revSeries, expSeries)}
@@ -1505,11 +1557,12 @@ function viewReports() {
     <div class="legend"><span><i style="background:var(--primary)"></i>تحصيل</span><span><i style="background:var(--accent)"></i>مصروفات</span></div>
   </div>` : ''}
 
-  <div class="card" style="margin-top:14px">
+  ${isCustom ? expensesCustom : `<div class="card" style="margin-top:14px">
     <h3>مصروفات الفترة</h3>
     ${expenses.length ? expenses.slice().sort((a, b) => b.date.localeCompare(a.date)).map(e => `<div class="row" style="margin-top:6px">
       <span class="small" style="flex:1">${esc(e.category)} <span class="muted">· ${fmtDateShort(e.date)}</span></span><span class="money">${money(e.amount)}</span></div>`).join('')
       : `<p class="muted small">مفيش مصروفات.</p>`}
+</div>`}
   </div>`;
 }
 
@@ -2517,7 +2570,12 @@ const ACTIONS = {
     if (first) first.focus();
   },
 
-  reportPeriod: (el) => { state.reportPeriod = el.dataset.p; state.repPayAll = false; render(); },
+  reportPeriod: (el) => {
+    state.reportPeriod = el.dataset.p; state.repPayAll = false;
+    // أول مرة يفتح مخصص يبدأ من أول الشهر لحد النهاردة، وهو يعدّل من بعد كده
+    if (el.dataset.p === 'custom' && state.reportFrom === state.reportTo) state.reportFrom = todayISO().slice(0, 8) + '01';
+    render();
+  },
   repPayAll: () => { state.repPayAll = !state.repPayAll; render(); },
 
   addUser: () => {

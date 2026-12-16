@@ -516,3 +516,8 @@ td.actions{white-space:nowrap; text-align:end}
 .mtab tr.on td{background:color-mix(in srgb, var(--primary-weak) 65%, transparent); font-weight:700}
 .mtab tbody tr:last-child td{border-bottom:0}
 @media(max-width:560px){ .mtab{font-size:.78rem} .mtab td{padding:8px 4px} .mtab th{padding:7px 4px} }
+
+/* جداول التفاصيل في خانة مخصص */
+.dtab td, .dtab th{padding:8px 6px; font-size:.86rem}
+.dtab td.neg{color:var(--danger); font-weight:700}
+.dtab tr.tot td{border-top:1px solid var(--line); font-weight:800}
