@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AK';
+const APP_VERSION = '1.0.0 · 20261217AM';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -857,6 +857,21 @@ function activeServices() { return orderedServices().filter(s => s.active !== fa
 function patientCharges(pid) { return sum(db.visits.filter(v => v.patientId === pid), v => v.price); }
 function patientPaid(pid) { return sum(db.payments.filter(p => p.patientId === pid), p => p.amount); }
 function patientBalance(pid) { return Math.round((patientCharges(pid) - patientPaid(pid)) * 100) / 100; }
+function visitPaid(vid) { return sum(db.payments.filter(p => p.visitId === vid), p => p.amount); }
+// كشف حساب المريض: كل زيارة بتتضاف (+) وكل دفعة بتتخصم (−) والرصيد بعد كل حركة
+function patientLedger(pid) {
+  const rows = [];
+  db.visits.filter(v => v.patientId === pid).forEach(v => rows.push({
+    date: v.date, at: v.createdAt || '', kind: 'visit', label: v.serviceName || 'خدمة', amount: Number(v.price) || 0
+  }));
+  db.payments.filter(p => p.patientId === pid).forEach(p => rows.push({
+    date: p.date, at: p.createdAt || '', kind: 'pay', label: (p.method || 'كاش') + (p.note ? ' · ' + p.note : ''), amount: -(Number(p.amount) || 0)
+  }));
+  rows.sort((a, b) => (a.date === b.date ? String(a.at).localeCompare(String(b.at)) : a.date.localeCompare(b.date)));
+  let run = 0;
+  rows.forEach(r => { run = Math.round((run + r.amount) * 100) / 100; r.balance = run; });
+  return rows;
+}
 function lastActivity(pid) {
   const dates = [];
   db.visits.filter(v => v.patientId === pid).forEach(v => dates.push(v.date));
@@ -934,6 +949,7 @@ function fuCard(f, opts) {
       <div class="fu-quick">
         <button class="btn soft sm" data-act="fuAttended" data-id="${f.id}">حضر</button>
         <button class="btn ghost sm" data-act="fuMissed" data-id="${f.id}">لم يحضر</button>
+        ${fuUndoable(f) ? `<button class="btn soft sm fu-undo-btn" data-act="fuUndo" data-id="${f.id}">رجّعه النهاردة</button>` : ''}
         <button class="btn ghost sm fu-cancel-btn" data-act="fuCancel" data-id="${f.id}">إلغاء المتابعة</button>
       </div>
     </div>
@@ -943,6 +959,12 @@ function fuCard(f, opts) {
       <button type="button" class="fu-every" data-act="editFollowup" data-id="${f.id}" data-pid="${pid}">${fuEveryLabel(f.everyDays)} · تعديل</button>
     </div>
   </div>`;
+}
+
+// لو اتعلّم «لم يحضر» النهاردة واتنقل لبكره، ينفع نرجّعه النهاردة تاني
+function fuUndoable(f) {
+  return !!f && !f.done && !f.cancelled && f.lastAction === 'missed'
+    && f.missedOn === todayISO() && f.date > todayISO();
 }
 
 // كم يوم متأخر، بالعربي الصح
@@ -1233,6 +1255,27 @@ function viewPatient() {
     ${p.notes ? `<p class="small muted" style="margin-top:10px">📝 ${esc(p.notes)}</p>` : ''}
   </div>
 
+  ${(() => {
+    const led = patientLedger(p.id);
+    if (!led.length) return '';
+    const shown = led.slice(-15);
+    return `<div class="card" style="margin-top:14px">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <h3 style="margin:0">كشف الحساب</h3>
+        <span class="pill ${bal > 0 ? 'danger' : 'ok'}">الرصيد: ${money(Math.abs(bal))}${bal < 0 ? ' له' : ''}</span>
+      </div>
+      <p class="hint">كل زيارة بتتضاف على نفس حساب المريض، وكل دفعة بتتخصم منه — الرصيد اللي تحت هو اللي عليه دلوقتي.</p>
+      <div class="led">
+        ${shown.map(r => `<div class="led-row ${r.kind}">
+          <span class="led-date">${fmtDateShort(r.date)}</span>
+          <span class="led-lbl">${esc(r.label)}</span>
+          <span class="led-amt">${r.kind === 'pay' ? '−' : '+'}${money(Math.abs(r.amount))}</span>
+          <span class="led-bal">${money(r.balance)}</span>
+        </div>`).join('')}
+      </div>
+    </div>`;
+  })()}
+
   <div class="card">
     <div class="seg" style="margin-bottom:12px">
       ${[['visits', 'الزيارات (' + visits.length + ')'], ['payments', 'المدفوعات (' + pays.length + ')'], ['followups', 'المتابعات (' + fus.length + ')'], ['rx', 'الروشتات (' + rxs.length + ')']]
@@ -1240,11 +1283,13 @@ function viewPatient() {
     </div>
 
     ${tab === 'visits' ? (visits.length ? `<div class="table-wrap"><table>
-      <thead><tr><th>التاريخ</th><th>الخدمة</th><th>السعر</th><th>ملاحظات</th><th></th></tr></thead>
-      <tbody>${visits.map(v => `<tr>
+      <thead><tr><th>التاريخ</th><th>الخدمة</th><th>السعر</th><th>اتدفع</th><th>الباقي</th><th>ملاحظات</th><th></th></tr></thead>
+      <tbody>${visits.map(v => { const vp = visitPaid(v.id); const rest = Math.round(((Number(v.price) || 0) - vp) * 100) / 100; return `<tr>
         <td>${fmtDateShort(v.date)}</td><td>${esc(v.serviceName || '—')}</td><td>${money(v.price)}</td>
+        <td class="ok-text">${vp ? money(vp) : '—'}</td>
+        <td class="${rest > 0 ? 'due-text' : 'ok-text'}">${rest > 0 ? money(rest) : 'مسدد'}</td>
         <td class="small muted">${esc(v.notes || '')}</td>
-        <td class="actions">${can('delete') ? `<button class="icon-btn" data-act="delVisit" data-id="${v.id}">${icon('trash', 15)}</button>` : ''}</td></tr>`).join('')}
+        <td class="actions">${can('delete') ? `<button class="icon-btn" data-act="delVisit" data-id="${v.id}">${icon('trash', 15)}</button>` : ''}</td></tr>`; }).join('')}
       </tbody></table></div>` : `<p class="muted small">مفيش زيارات مسجلة.</p>`) : ''}
 
     ${tab === 'payments' ? (pays.length ? `<div class="table-wrap"><table>
@@ -2209,21 +2254,52 @@ function paymentModal(pid) {
 }
 
 /* ---------- checkout a booking ---------- */
+// ملخص الحساب: السعر ناقص اللي اتدفع = الباقي، وده اللي بيتسجل مديونية على المريض
+function checkoutSumHTML(price, paid) {
+  const p = Math.round((Number(price) || 0) * 100) / 100;
+  const q = Math.round((Number(paid) || 0) * 100) / 100;
+  const left = Math.round((p - q) * 100) / 100;
+  if (!p) return `<p class="hint" id="ckSum">اكتب سعر الخدمة الأول — لو الخدمة مجانية اكتب 0.</p>`;
+  if (left <= 0) return `<p class="hint" id="ckSum">الحساب مسدد بالكامل.</p>`;
+  return `<p class="hint" id="ckSum">الباقي <b>${money(left)}</b> هيتسجل مديونية على حساب المريض.</p>`;
+}
+function refreshCheckoutSum(form) {
+  const box = form && form.querySelector('#ckSum');
+  if (!box) return;
+  const pr = form.querySelector('[name=price]');
+  const pa = form.querySelector('[name=paid]');
+  box.outerHTML = checkoutSumHTML(pr ? pr.value : 0, pa ? pa.value : 0);
+}
 function checkoutModal(bid) {
   const b = db.bookings.find(x => x.id === bid);
   if (!b) return;
+  const match = b.serviceId ? serviceById(b.serviceId)
+    : (db.services || []).find(s => svcKey(s.name) === svcKey(b.serviceName || ''));
+  const base = Number(b.price) > 0 ? Number(b.price) : (match ? Number(match.price) || 0 : 0);
+  const extraName = (!match && b.serviceName) ? b.serviceName : '';
   openModal('خلص الحساب — ' + b.patientName, `
   <form data-form="checkout" data-id="${b.id}">
     <div class="field-row">
-      <label class="field"><span>الخدمة</span><input name="serviceName" value="${esc(b.serviceName || '')}"></label>
-      <label class="field"><span>السعر</span><input name="price" type="number" step="1" min="0" value="${b.price || ''}" required></label>
+      <label class="field"><span>الخدمة</span>
+        <select name="serviceId" data-act="svcPick">
+          <option value="">— خدمة / سعر مخصص —</option>
+          ${extraName ? `<option value="" data-price="${base}" selected>${esc(extraName)}${base ? ' — ' + base : ''}</option>` : ''}
+          ${serviceOptions(match ? match.id : '')}
+        </select></label>
+      <label class="field"><span>السعر</span>
+        <input name="price" type="number" step="1" min="0" value="${base || ''}" placeholder="اكتب السعر" data-act="ckPrice"></label>
     </div>
     <div class="field-row">
-      <label class="field"><span>دفع الآن</span><input name="paid" type="number" step="1" min="0" value="${b.price || ''}"></label>
+      <label class="field"><span>دفع الآن</span>
+        <input name="paid" type="number" step="1" min="0" value="${base || ''}" placeholder="0" data-act="ckPaid"></label>
       <label class="field"><span>طريقة الدفع</span>
         <select name="method"><option>كاش</option><option>إنستاباي</option><option>فودافون كاش</option><option>تحويل بنكي</option></select></label>
     </div>
-    <p class="hint">لو دفع أقل من السعر، الباقي هيتسجل مديونية على المريض.</p>
+    <div class="row" style="gap:6px;margin:0 0 6px">
+      <button type="button" class="btn ghost sm" data-act="ckPaidAll">دفع السعر كله</button>
+      <button type="button" class="btn ghost sm" data-act="ckNoPay">مدفعش حاجة</button>
+    </div>
+    ${checkoutSumHTML(base, base)}
     <div class="modal-foot"><button class="btn" type="submit">تم — سجّل الزيارة</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);
@@ -2616,6 +2692,17 @@ const ACTIONS = {
     toast(live ? 'المريض كان في الطابور خلاص — اتسجل حضوره' : 'دخل الطابور — مستني الدكتور. الميعاد الجاي ' + fuEveryLabel(every).replace('كل ', 'بعد '));
   },
   // محضرش: الميعاد ينقل لبكره، وكل مرة يتأخر يوم
+  ckPaidAll: (el) => {
+    const form = el.closest('form');
+    const pr = form && form.querySelector('[name=price]');
+    const pa = form && form.querySelector('[name=paid]');
+    if (pr && pa) { pa.value = pr.value || ''; refreshCheckoutSum(form); }
+  },
+  ckNoPay: (el) => {
+    const form = el.closest('form');
+    const pa = form && form.querySelector('[name=paid]');
+    if (pa) { pa.value = '0'; refreshCheckoutSum(form); }
+  },
   fuMissed: (el) => {
     const f = db.followups.find(x => x.id === el.dataset.id);
     if (!f) return;
@@ -2623,9 +2710,21 @@ const ACTIONS = {
     const base = f.date && f.date > t ? f.date : t;
     patchRec('followups', f.id, {
       date: addDays(base, 1), missedCount: (Number(f.missedCount) || 0) + 1,
-      lastAction: 'missed', lastActionAt: new Date().toISOString()
+      lastAction: 'missed', lastActionAt: new Date().toISOString(),
+      prevDate: f.date, missedOn: t
     });
-    render(); toast('الميعاد اتنقل لبكره');
+    render(); toast('الميعاد اتنقل لبكره — لو حضر النهاردة دوس «رجّعه النهاردة»');
+  },
+  fuUndo: (el) => {
+    const f = db.followups.find(x => x.id === el.dataset.id);
+    if (!f) return;
+    patchRec('followups', f.id, {
+      date: f.prevDate || todayISO(),
+      missedCount: Math.max(0, (Number(f.missedCount) || 0) - 1),
+      lastAction: 'restored', lastActionAt: new Date().toISOString(),
+      prevDate: '', missedOn: ''
+    });
+    render(); toast('رجّعته تاني — ' + fmtDM(f.prevDate || todayISO()));
   },
   fuCancel: (el) => {
     const f = db.followups.find(x => x.id === el.dataset.id);
@@ -3109,9 +3208,9 @@ const FORMS = {
   visit: (form) => {
     const d = formData(form), pid = form.dataset.id;
     const svc = d.serviceId ? serviceById(d.serviceId) : null;
-    addRec('visits', { id: uid('v'), patientId: pid, date: d.date, serviceId: d.serviceId || '', serviceName: svc ? svc.name : 'خدمة مخصصة', price: num(d.price), notes: d.notes || '', createdAt: new Date().toISOString() });
+    const vRec = addRec('visits', { id: uid('v'), patientId: pid, date: d.date, serviceId: d.serviceId || '', serviceName: svc ? svc.name : 'خدمة مخصصة', price: num(d.price), notes: d.notes || '', createdAt: new Date().toISOString() });
     const paid = num(d.paid);
-    if (paid > 0) addRec('payments', { id: uid('pay'), patientId: pid, amount: paid, date: d.date, method: 'كاش', note: 'مع الزيارة', createdAt: new Date().toISOString() });
+    if (paid > 0) addRec('payments', { id: uid('pay'), patientId: pid, amount: paid, date: d.date, method: 'كاش', note: 'مع الزيارة', visitId: vRec.id, createdAt: new Date().toISOString() });
     closeModal(); render(); toast('الزيارة اتسجلت');
   },
 
@@ -3125,11 +3224,19 @@ const FORMS = {
   checkout: (form) => {
     const d = formData(form), b = db.bookings.find(x => x.id === form.dataset.id);
     if (!b) return;
-    addRec('visits', { id: uid('v'), patientId: b.patientId, date: b.date, serviceId: b.serviceId || '', serviceName: d.serviceName || b.serviceName, price: num(d.price), notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
+    const priceRaw = String(d.price == null ? '' : d.price).trim();
+    if (priceRaw === '') return toast('اكتب سعر الخدمة الأول — لو الخدمة مجانية اكتب 0');
+    const price = num(priceRaw);
     const paid = num(d.paid);
-    if (paid > 0) addRec('payments', { id: uid('pay'), patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', createdAt: new Date().toISOString() });
-    patchRec('bookings', b.id, { status: 'done', doneAt: new Date().toISOString() });
-    closeModal(); render(); toast('الزيارة اتسجلت' + (num(d.price) - paid > 0 ? ' والباقي مديونية' : ''));
+    if (paid > price) return toast('دفع الآن أكتر من السعر — راجع المبلغ');
+    const svc = d.serviceId ? serviceById(d.serviceId) : null;
+    const serviceName = svc ? svc.name : (b.serviceName || 'خدمة مخصصة');
+    const vRec = addRec('visits', { id: uid('v'), patientId: b.patientId, date: b.date, serviceId: svc ? svc.id : (b.serviceId || ''), serviceName: serviceName, price: price, notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
+    if (paid > 0) addRec('payments', { id: uid('pay'), patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', visitId: vRec.id, createdAt: new Date().toISOString() });
+    patchRec('bookings', b.id, { status: 'done', doneAt: new Date().toISOString(), serviceName: serviceName, price: price });
+    closeModal(); render();
+    const left = Math.round((price - paid) * 100) / 100;
+    toast(left > 0 ? 'الزيارة اتسجلت — الباقي ' + money(left) + ' مديونية على ' + b.patientName : 'الزيارة اتسجلت — الحساب مسدد');
   },
 
   expenseCat: (form) => {
@@ -3323,10 +3430,15 @@ function bindEvents() {
       const form = e.target.closest('form');
       const priceInput = form && form.querySelector('[name=price]');
       if (opt && priceInput && opt.dataset.price) priceInput.value = opt.dataset.price;
+      if (form && form.dataset.form === 'checkout') refreshCheckoutSum(form);
     }
   });
 
   document.addEventListener('input', (e) => {
+    if (e.target.closest && e.target.closest('form[data-form=checkout]')) {
+      refreshCheckoutSum(e.target.closest('form[data-form=checkout]'));
+      return;
+    }
     if (e.target.id === 'rxPatientSearch') {
       const box = $('#rxPatientList');
       const hid = $('#rxPatientId');
