@@ -8,7 +8,9 @@
 (function () {
   'use strict';
 
-  const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+  const SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
+  const SCOPE_VERSION = 'v2';
+  const SCOPE_KEY = 'clinic_drive_scope';
   const FOLDER_NAME = 'Clinic App Backups';
   const MAX = 15;
   const EVERY_MS = 12 * 60 * 60 * 1000;
@@ -16,12 +18,23 @@
   const LINK_KEY = 'clinic_drive_linked';
   let token = null, tokenExp = 0, tokenClient = null, tokenClientCid = '', gisLoading = null;
   let busy = false, lastError = '', lastSyncAt = null;
-  let linked = (function () { try { return localStorage.getItem(LINK_KEY) === '1'; } catch (e) { return false; } })();
+  let scopeStale = (function () {
+    try {
+      return localStorage.getItem(LINK_KEY) === '1' && localStorage.getItem(SCOPE_KEY) !== SCOPE_VERSION;
+    } catch (e) { return false; }
+  })();
+  let linked = (function () {
+    try { return localStorage.getItem(LINK_KEY) === '1' && localStorage.getItem(SCOPE_KEY) === SCOPE_VERSION; }
+    catch (e) { return false; }
+  })();
   let needsReconnect = false;
 
   function setLinked(v) {
     linked = !!v;
-    try { v ? localStorage.setItem(LINK_KEY, '1') : localStorage.removeItem(LINK_KEY); } catch (e) {}
+    try {
+      if (v) { localStorage.setItem(LINK_KEY, '1'); localStorage.setItem(SCOPE_KEY, SCOPE_VERSION); }
+      else { localStorage.removeItem(LINK_KEY); localStorage.removeItem(SCOPE_KEY); }
+    } catch (e) {}
   }
 
   const api = () => (window.ClinicApp && window.ClinicApp.getDB) ? window.ClinicApp.getDB() : null;
@@ -59,7 +72,7 @@
           if (resp && resp.access_token) {
             token = resp.access_token;
             tokenExp = Date.now() + (Number(resp.expires_in || 3500) * 1000);
-            lastError = ''; needsReconnect = false; setLinked(true);
+            lastError = ''; needsReconnect = false; scopeStale = false; setLinked(true);
             resolve(token);
           } else {
             const err = (resp && (resp.error || resp.error_description)) || 'لم يتم الربط';
@@ -194,14 +207,26 @@
     return await window.BackupCore.decodePayload('gzip+b64', text);
   }
 
-  // ملفات النسخ القديمة (ClinicBackup-*.txt) اللي في جذر درايف
+  // ملفات النسخ القديمة: اسم ClinicBackup-*.txt بس (مش نسخ التطبيق الجديد)
+  const OLD_RE = /^ClinicBackup-.*\.txt$/i;
+  const NEW_RE = /^clinic-backup-/i;
   async function findOldBackups() {
     await getToken(false);
-    const q = encodeURIComponent("name contains 'ClinicBackup' and trashed=false");
-    const res = await jfetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&orderBy=modifiedTime desc&fields=files(id,name,modifiedTime,size)&pageSize=50');
-    return (res.files || []).map(function (f) {
-      return { id: f.id, name: f.name, modifiedAt: f.modifiedTime, bytes: Number(f.size || 0) };
+    const q = encodeURIComponent("trashed=false and mimeType != 'application/vnd.google-apps.folder'");
+    const res = await jfetch('https://www.googleapis.com/drive/v3/files?q=' + q +
+      '&orderBy=modifiedTime desc&fields=files(id,name,parents,modifiedTime,size,mimeType)&pageSize=200');
+    const list = (res.files || []).filter(function (f) {
+      const nm = String(f.name || '');
+      return OLD_RE.test(nm) && !NEW_RE.test(nm);
+    }).map(function (f) {
+      return {
+        id: f.id, name: f.name, modifiedAt: f.modifiedTime, bytes: Number(f.size || 0),
+        inRoot: (f.parents || []).indexOf('root') >= 0
+      };
     });
+    // اللي في جذر درايف الأول
+    list.sort(function (a, b) { return (b.inRoot ? 1 : 0) - (a.inRoot ? 1 : 0); });
+    return list;
   }
 
   // قراءة نص أي ملف من درايف (بتجديد صامت لو التوكن وقع)
@@ -236,6 +261,9 @@
     status() {
       if (!this.configured) {
         return { configured: false, connected: false, needsReconnect: false, label: 'مش متظبط', message: 'محتاج OAuth Client ID من Google Cloud بتاعك. لحد ما تحطه، النسخ الاحتياطي بيتحفظ في قاعدة البيانات السحابية.' };
+      }
+      if (scopeStale) {
+        return { configured: true, connected: false, needsReconnect: false, label: 'محتاج تجديد الربط', message: 'التطبيق بقى يقدر يشوف ملفات النسخ القديمة اللي في درايف، وده محتاج موافقة جديدة مرة واحدة. اضغط «ربط حساب جوجل» ووافق على القراءة من درايف.' };
       }
       if (needsReconnect) {
         return { configured: true, connected: false, needsReconnect: true, label: 'محتاج إعادة ربط', message: 'جوجل وقف الربط (غالبًا لأنك سجّلت خروج من حساب جوجل في المتصفح). اضغط «إعادة ربط» مرة واحدة، وبعدها هيفضل متصل وبيتجدد لوحده.' };

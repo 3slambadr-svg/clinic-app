@@ -1413,6 +1413,9 @@ let pendingOldBackup = null;
 
 async function applyIncoming(incoming) {
   if (!incoming || !Array.isArray(incoming.patients)) throw new Error('الملف مش نسخة صحيحة');
+  const records = (incoming.patients || []).length + (incoming.visits || []).length +
+    (incoming.payments || []).length + (incoming.bookings || []).length;
+  if (!records) throw new Error('الملف ده مفيهوش أي سجلات — مش هستورده');
   const base = defaultDB();
   const prevClinic = Object.assign({}, db.clinic);
   const prevSettings = Object.assign({}, db.settings);
@@ -1960,27 +1963,31 @@ const ACTIONS = {
     if (!box) return;
     if (!window.DriveSync || !DriveSync.configured) return toast('حط الـ OAuth Client ID الأول واضغط حفظ');
     box.innerHTML = '<span class="muted">بيدور على ملفات النسخ في درايف…</span>';
-    let own = [], old = [];
+    let own = [], old = [], oldErr = '';
     try { own = await DriveSync.listBackups(); } catch (e) { own = []; }
-    try { old = await DriveSync.listOldBackups(); } catch (e) { old = []; }
+    try { old = await DriveSync.listOldBackups(); } catch (e) { oldErr = e.message || String(e); }
     const when = (iso) => iso ? new Date(iso).toLocaleString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
     const kb = (n) => Math.max(1, Math.round((n || 0) / 1024)) + ' كيلوبايت';
     let html = '';
+    html += '<div class="small" style="margin:10px 0 4px"><b>نسخ التطبيق القديم</b> <span class="muted">(ملفات ClinicBackup-*.txt)</span></div>';
     if (old.length) {
-      html += '<div class="small" style="margin:10px 0 4px"><b>نسخ التطبيق القديم</b> <span class="muted">(بتتحول وتتستورد)</span></div>';
       html += old.map(function (b) {
-        return '<div class="list-item" style="margin-top:6px"><div class="who" style="flex:1"><b dir="ltr">' + esc(b.name) + '</b><small>' + esc(when(b.modifiedAt)) + ' · ' + kb(b.bytes) + '</small></div>' +
+        return '<div class="list-item" style="margin-top:6px"><div class="who" style="flex:1"><b dir="ltr">' + esc(b.name) + '</b><small>' + esc(when(b.modifiedAt)) + ' · ' + kb(b.bytes) + (b.inRoot ? '' : ' · في مجلد') + '</small></div>' +
           '<button class="btn soft sm" data-act="oldImport" data-id="' + esc(b.id) + '" data-name="' + esc(b.name) + '">تحويل واستيراد</button></div>';
       }).join('');
+    } else {
+      html += '<p class="hint" style="margin:4px 0">' + (oldErr ? 'مش قادر أقرا الملفات: ' + esc(oldErr) : 'مفيش ملفات ClinicBackup-*.txt ظاهرة في درايف. لو الملف موجود عندك، اضغط «ربط حساب جوجل» ووافق على القراءة من درايف.') + '</p>';
     }
+    html += '<div class="small" style="margin:14px 0 4px"><b>نسخ التطبيق الجديدة</b> <span class="muted">(clinic-backup-*.json)</span></div>';
     if (own.length) {
-      html += '<div class="small" style="margin:14px 0 4px"><b>نسخ التطبيق الجديدة</b></div>';
       html += own.map(function (b) {
         return '<div class="list-item" style="margin-top:6px"><div class="who" style="flex:1"><b>' + esc(when(b.createdAt)) + '</b><small>' + kb(b.bytes) + '</small></div>' +
           '<button class="btn ghost sm" data-act="driveRestore" data-id="' + esc(b.id) + '">استعادة</button></div>';
       }).join('');
+    } else {
+      html += '<p class="hint" style="margin:4px 0">مفيش نسخ جديدة على درايف لسه.</p>';
     }
-    box.innerHTML = html || '<span class="muted">مفيش ملفات نسخ في درايف.</span>';
+    box.innerHTML = html;
   },
   oldImport: async (el) => {
     const id = el.dataset.id, name = el.dataset.name || '';
@@ -1988,7 +1995,10 @@ const ACTIONS = {
       toast('بيقرا الملف من درايف…');
       const text = await DriveSync.readText(id);
       if (!window.OldBackup || !OldBackup.detect(text)) { toast('الملف ده مش نسخة من التطبيق القديم'); return; }
+      if (/^\s*\{/.test(text) && /"patients"\s*:/.test(text.slice(0, 400))) { toast('ده ملف نسخة جديدة مش قديمة — استخدم «استعادة»'); return; }
       const res = OldBackup.convert(text, name);
+      const total = res.summary.patients + res.summary.visits + res.summary.payments;
+      if (!total) { toast('الملف ده مفيهوش أي سجلات — مش هستورده'); return; }
       pendingOldBackup = res;
       const s = res.summary;
       openModal('ملخص النسخة القديمة', `
