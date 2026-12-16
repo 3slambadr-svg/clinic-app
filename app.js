@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217V';
+const APP_VERSION = '1.0.0 · 20261217W';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -3185,6 +3185,12 @@ function init() {
   if (cloudEnabled()) {
     cloudBoot();
   } else if (me && currentUser()) startApp(); else showLock();
+  // منع الزوم بالغلط (بينش بالإصبعين أو دبل تاتش) — الصفحة تفضل على مقاس الشاشة
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+
   window.ClinicApp = {
     getDB: () => db,
     save: () => saveDB(true),

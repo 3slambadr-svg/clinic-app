@@ -521,3 +521,11 @@ td.actions{white-space:nowrap; text-align:end}
 .dtab td, .dtab th{padding:8px 6px; font-size:.86rem}
 .dtab td.neg{color:var(--danger); font-weight:700}
 .dtab tr.tot td{border-top:1px solid var(--line); font-weight:800}
+
+/* منع الزوم بالغلط: الصفحة تفضل على مقاس شاشة الموبايل */
+html{touch-action:pan-x pan-y; -ms-content-zooming:none; -webkit-text-size-adjust:100%; text-size-adjust:100%}
+body{overscroll-behavior-y:contain}
+@supports (-webkit-touch-callout: none){
+  /* سفاري على iOS بيعمل زوم لوحده لما تلمس مربع كتابة خطه أصغر من 16 */
+  input,select,textarea{font-size:16px}
+}
