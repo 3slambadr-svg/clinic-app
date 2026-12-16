@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AV';
+const APP_VERSION = '1.0.0 · 20261217AW';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1030,6 +1030,7 @@ function viewDashboard() {
   const tBookings = todayBookings().sort((a, b) => (a.time || '').localeCompare(b.time || ''));
   const arrived = tBookings.filter(b => b.status === 'arrived' || b.status === 'inchair');
   const doneToday = tBookings.filter(b => b.status === 'done');
+  const queue = tBookings.filter(b => b.status !== 'done'); // اللي خلص خرج من الطابور وبيقى في الحجوزات وسجل المريض
   const collected = sum(db.payments.filter(p => p.date === today), p => p.amount);
   const debts = db.patients.reduce((t, p) => t + Math.max(0, patientBalance(p.id)), 0);
   const over = overdueList();
@@ -1072,12 +1073,13 @@ function viewDashboard() {
   </div>
 
   <div class="card" style="margin-top:14px">
-    <div class="row"><h3 style="margin:0">طابور النهاردة</h3>
+    <div class="row"><h3 style="margin:0">طابور النهاردة${queue.length ? ' (' + queue.length + ')' : ''}</h3>
       <button class="btn ghost sm right" data-act="nav" data-route="bookings">كل الحجوزات</button></div>
-    ${tBookings.length ? `<div class="queue" style="margin-top:10px">
-      ${tBookings.map(b => queueItem(b)).join('')}
-    </div>` : `<div class="empty"><span class="big">${icon('calendar', 34)}</span>مفيش حجوزات النهاردة لسه.<br>
+    ${queue.length ? `<div class="queue" style="margin-top:10px">
+      ${queue.map(b => queueItem(b)).join('')}
+    </div>` : `<div class="empty"><span class="big">${icon('calendar', 34)}</span>${doneToday.length ? 'الطابور فاضي — كل اللي النهاردة خلصوا.' : 'مفيش حجوزات النهاردة لسه.'}<br>
       <button class="btn soft sm" data-act="newBooking" style="margin-top:10px">ضيف حجز</button></div>`}
+    ${doneToday.length ? `<p class="hint" style="margin:10px 0 0">${doneToday.length} خلصوا النهاردة وخرجوا من الطابور — موجودين في «كل الحجوزات» وفي سجل المريض.</p>` : ''}
   </div>
 
   <div class="card" style="margin-top:14px">
