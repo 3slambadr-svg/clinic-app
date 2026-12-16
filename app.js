@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217P';
+const APP_VERSION = '1.0.0 · 20261217Q';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1475,13 +1475,13 @@ function viewReports() {
       : `<p class="muted small">مفيش مدفوعات في الفترة دي.</p>`}
   </div>
 
-  <div class="card" style="margin-top:22px">
+  ${state.reportPeriod === 'today' ? '' : `<div class="card" style="margin-top:22px">
     <h3>الإيرادات والمصروفات شهريًا</h3>
     <p class="hint" style="margin-top:-4px">آخر 10 شهور، آخرهم ${esc(monthName)}. الإيراد = اللي اتحصّل فعلاً، والمصروف = المصروفات المسجلة.</p>
     ${monthBars(months)}
     <div class="legend"><span><i style="background:var(--primary)"></i>إيراد</span><span><i style="background:var(--accent)"></i>مصروف</span></div>
     ${monthTable(months)}
-  </div>
+  </div>`}
 
   <div class="card" style="margin-top:14px">
     <h3>الحركة اليومية</h3>
