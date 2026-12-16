@@ -423,6 +423,8 @@ function authErrorMsg(e) {
   if (c === 'auth/network-request-failed') return 'مفيش نت — جرب تاني';
   if (c === 'auth/too-many-requests') return 'محاولات كتير — استنى شوية';
   if (c === 'auth/unauthorized-domain') return 'الدومين مش مصرح بيه في Firebase (Authorized domains)';
+  if (c === 'auth/configuration-not-found' || c === 'auth/operation-not-allowed') return 'تسجيل الدخول بالإيميل لسه مش مفعّل في Firebase — لازم يتفعّل Email/Password من Authentication أولاً';
+  if (c === 'auth/internal-error') return 'مشكلة في إعدادات Firebase — راجع خطوات الإعداد';
   return (e && e.message) || 'حصل خطأ في تسجيل الدخول';
 }
 
