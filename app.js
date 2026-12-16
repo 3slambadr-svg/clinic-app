@@ -319,6 +319,7 @@ async function startApp() {
   if (u.role === 'admin') {
     const driveOn = window.DriveSync && window.DriveSync.connected;
     if (driveOn) {
+      window.DriveSync.ensureFresh();
       window.DriveSync.maybeAuto(db, true).then(function (r) {
         if (r && r.created) { toast('اتعملت نسخة احتياطية على درايف'); if (state.route === 'settings') render(); }
       });
@@ -1388,7 +1389,7 @@ function viewSettings() {
         <input name="clientId" dir="ltr" value="${esc(db.settings.driveClientId || '')}" placeholder="xxxxx.apps.googleusercontent.com"></label>
       <div class="row wrap" style="gap:8px">
         <button class="btn" type="submit">حفظ</button>
-        <button class="btn ghost" type="button" data-act="driveConnect">${drive.connected ? 'إعادة ربط' : 'ربط حساب جوجل'}</button>
+        <button class="btn ${drive.needsReconnect ? '' : 'ghost'}" type="button" data-act="driveConnect">${drive.needsReconnect ? 'إعادة ربط' : drive.connected ? 'تجديد الربط' : 'ربط حساب جوجل'}</button>
         <button class="btn ghost" type="button" data-act="driveBackup" ${drive.connected ? '' : 'disabled'}>نسخة على درايف دلوقتي</button>
         ${drive.connected ? `<button class="btn ghost" type="button" data-act="driveList">عرض نسخ درايف</button>` : ''}
       </div>
@@ -1903,6 +1904,10 @@ const ACTIONS = {
   driveConnect: async () => {
     if (!window.DriveSync) return;
     if (!db.settings.driveClientId) return toast('حط الـ OAuth Client ID الأول واضغط حفظ');
+    if (!window.DriveSync.needsReconnect && window.DriveSync.connected) {
+      const ok = await window.DriveSync.ensureFresh();
+      if (ok) { toast('الربط شغال واتجدد لوحده'); render(); return; }
+    }
     toast('بيفتح موافقة جوجل…');
     const r = await window.DriveSync.connect();
     if (r && r.ok) toast('اتربط بجوجل واتعملت أول نسخة');
@@ -2211,12 +2216,17 @@ function bindEvents() {
         if (!incoming || !Array.isArray(incoming.patients)) throw new Error('الملف مش نسخة صحيحة');
         if (!confirm('استيراد النسخة دي؟ هتستبدل البيانات الحالية على الجهاز.')) return;
         const base = defaultDB();
+        const prevClinic = Object.assign({}, db.clinic);
         db = Object.assign(base, incoming, {
-          clinic: Object.assign(base.clinic, incoming.clinic || {}),
+          clinic: incoming.clinic ? Object.assign(base.clinic, incoming.clinic) : prevClinic,
           settings: Object.assign(base.settings, incoming.settings || {})
         });
         saveDB(true); applyTheme(); render(); toast('النسخة اتستوردت');
-        if (window.Cloud && Cloud.online) { Cloud.pushAll(db).then(() => toast('اترفعت للسحابة')).catch(() => {}); }
+        if (window.Cloud && Cloud.online) {
+          Cloud.pushAll(db, { skipClinic: !incoming.clinic })
+            .then(() => toast('اترفعت للسحابة'))
+            .catch(() => {});
+        }
       } catch (err) { toast('الملف مش مقروء: ' + err.message); }
     }
   });

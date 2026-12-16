@@ -13,8 +13,16 @@
   const MAX = 15;
   const EVERY_MS = 12 * 60 * 60 * 1000;
 
-  let token = null, tokenExp = 0, tokenClient = null, gisLoading = null;
+  const LINK_KEY = 'clinic_drive_linked';
+  let token = null, tokenExp = 0, tokenClient = null, tokenClientCid = '', gisLoading = null;
   let busy = false, lastError = '', lastSyncAt = null;
+  let linked = (function () { try { return localStorage.getItem(LINK_KEY) === '1'; } catch (e) { return false; } })();
+  let needsReconnect = false;
+
+  function setLinked(v) {
+    linked = !!v;
+    try { v ? localStorage.setItem(LINK_KEY, '1') : localStorage.removeItem(LINK_KEY); } catch (e) {}
+  }
 
   const api = () => (window.ClinicApp && window.ClinicApp.getDB) ? window.ClinicApp.getDB() : null;
   const settings = () => { const d = api(); return (d && d.settings) || {}; };
@@ -33,37 +41,67 @@
     return gisLoading;
   }
 
-  function getToken(interactive) {
+  function requestToken(interactive) {
     return new Promise(function (resolve, reject) {
       const clientId = settings().driveClientId;
       if (!clientId) return reject(new Error('NO_CLIENT_ID'));
-      if (token && Date.now() < tokenExp - 60000) return resolve(token);
       loadGIS().then(function () {
-        if (!tokenClient) {
+        if (!tokenClient || tokenClientCid !== clientId) {
           tokenClient = google.accounts.oauth2.initTokenClient({ client_id: clientId, scope: SCOPE, callback: function () {} });
+          tokenClientCid = clientId;
         }
+        let settled = false;
+        const timer = setTimeout(function () {
+          if (settled) return; settled = true; reject(new Error('TIMEOUT'));
+        }, interactive ? 180000 : 15000);
         tokenClient.callback = function (resp) {
+          if (settled) return; settled = true; clearTimeout(timer);
           if (resp && resp.access_token) {
             token = resp.access_token;
             tokenExp = Date.now() + (Number(resp.expires_in || 3500) * 1000);
-            lastError = '';
+            lastError = ''; needsReconnect = false; setLinked(true);
             resolve(token);
           } else {
-            lastError = (resp && resp.error) || 'لم يتم الربط';
-            reject(new Error('الربط بحساب جوجل لم يكتمل'));
+            const err = (resp && (resp.error || resp.error_description)) || 'لم يتم الربط';
+            lastError = err;
+            reject(new Error(err));
           }
         };
+        tokenClient.error_callback = function (err) {
+          if (settled) return; settled = true; clearTimeout(timer);
+          lastError = (err && err.type) || 'خطأ في الربط';
+          reject(new Error(lastError));
+        };
         try { tokenClient.requestAccessToken({ prompt: interactive ? 'consent' : '' }); }
-        catch (e) { reject(e); }
+        catch (e) { if (!settled) { settled = true; clearTimeout(timer); reject(e); } }
       }).catch(reject);
     });
   }
 
-  async function jfetch(url, opts) {
+  // interactive=false → تجديد صامت (بدون أي نافذة) طول ما هو مسجل في جوجل في المتصفح
+  async function getToken(interactive) {
+    const clientId = settings().driveClientId;
+    if (!clientId) throw new Error('NO_CLIENT_ID');
+    if (token && Date.now() < tokenExp - 60000) return token;
+    try {
+      return await requestToken(interactive);
+    } catch (e) {
+      if (interactive) throw e;
+      await new Promise(function (r) { setTimeout(r, 600); });
+      try { return await requestToken(false); }
+      catch (e2) {
+        needsReconnect = true;
+        lastError = 'محتاج إعادة ربط بحساب جوجل';
+        throw new Error('AUTH_NEEDED');
+      }
+    }
+  }
+
+  async function rawFetch(url, opts) {
     opts = opts || {};
-    opts.headers = Object.assign({ Authorization: 'Bearer ' + token }, opts.headers || {});
+    opts.headers = Object.assign({}, opts.headers || {}, { Authorization: 'Bearer ' + token });
     const r = await fetch(url, opts);
-    if (r.status === 401) { token = null; throw new Error('انتهت صلاحية الربط — اضغط «إعادة ربط»'); }
+    if (r.status === 401) { const e = new Error('AUTH_401'); e.status = 401; throw e; }
     if (!r.ok) {
       let msg = 'Drive ' + r.status;
       try { const j = await r.json(); if (j.error && j.error.message) msg = j.error.message; } catch (e) {}
@@ -71,6 +109,20 @@
     }
     if (opts.method === 'DELETE') return true;
     return await r.json();
+  }
+
+  // أي عملية: لو التوكن وقع، بيجدده صامت ويعيد المحاولة مرة واحدة
+  async function jfetch(url, opts) {
+    try {
+      return await rawFetch(url, opts);
+    } catch (e) {
+      if (e && e.status === 401) {
+        token = null; tokenExp = 0;
+        try { await getToken(false); } catch (e2) { throw new Error('محتاج إعادة ربط بحساب جوجل'); }
+        return await rawFetch(url, opts);
+      }
+      throw e;
+    }
   }
 
   async function ensureFolder() {
@@ -127,9 +179,16 @@
 
   async function download(fileId) {
     await getToken(false);
-    const r = await fetch('https://www.googleapis.com/drive/v3/files/' + fileId + '?alt=media', {
+    let r = await fetch('https://www.googleapis.com/drive/v3/files/' + fileId + '?alt=media', {
       headers: { Authorization: 'Bearer ' + token }
     });
+    if (r.status === 401) {
+      token = null; tokenExp = 0;
+      await getToken(false);
+      r = await fetch('https://www.googleapis.com/drive/v3/files/' + fileId + '?alt=media', {
+        headers: { Authorization: 'Bearer ' + token }
+      });
+    }
     if (!r.ok) throw new Error('مش قادر أنزّل النسخة (' + r.status + ')');
     const text = await r.text();
     return await window.BackupCore.decodePayload('gzip+b64', text);
@@ -137,21 +196,41 @@
 
   const DriveSync = {
     get configured() { return !!settings().driveClientId; },
-    get connected() { return !!token && Date.now() < tokenExp; },
+    // «متصل» = ربط مرة واحدة، والتوكن بيتجدد لوحده قبل أي عملية
+    get connected() { return this.configured && linked && !needsReconnect; },
+    get needsReconnect() { return needsReconnect; },
+    get hasLiveToken() { return !!token && Date.now() < tokenExp; },
+
+    // تجديد استباقي قبل أي عملية
+    async ensureFresh() {
+      if (!this.connected) return false;
+      if (token && Date.now() < tokenExp - 5 * 60 * 1000) return true;
+      try { await getToken(false); return true; }
+      catch (e) { return false; }
+    },
 
     status() {
       if (!this.configured) {
         return { configured: false, connected: false, label: 'مش متظبط', message: 'محتاج OAuth Client ID من Google Cloud بتاعك. لحد ما تحطه، النسخ الاحتياطي بيتحفظ في قاعدة البيانات السحابية.' };
       }
-      if (!this.connected) {
-        return { configured: true, connected: false, label: 'مش متصل', message: 'الـ Client ID متسجل. اضغط «ربط حساب جوجل» ووافق على الوصول لملفات التطبيق بس.' };
+      if (needsReconnect) {
+        return { configured: true, connected: false, label: 'محتاج إعادة ربط', message: 'جوجل وقف الربط (غالبًا لأنك سجّلت خروج من حساب جوجل في المتصفح). اضغط «إعادة ربط» مرة واحدة، وبعدها هيفضل متصل وبيتجدد لوحده.' };
       }
-      return { configured: true, connected: true, label: 'متصل', message: 'متصل بحساب جوجل. النسخ بتتحفظ في مجلد "' + FOLDER_NAME + '" على درايفك (آخر ' + MAX + ' نسخة).' };
+      if (!linked) {
+        return { configured: true, connected: false, label: 'مش متصل', message: 'الـ Client ID متسجل. اضغط «ربط حساب جوجل» ووافق على الوصول لملفات التطبيق بس — الموافقة مرة واحدة بس.' };
+      }
+      return { configured: true, connected: true, label: 'متصل', message: 'متصل بحساب جوجل والربط بيتجدد لوحده. النسخ بتتحفظ في مجلد "' + FOLDER_NAME + '" على درايفك (آخر ' + MAX + ' نسخة).' };
     },
 
     async connect() {
       try {
-        await getToken(true);
+        // لو مربوط قبل كده: نجدد صامت من غير ما نزعجه. أول مرة بس بنطلب موافقة.
+        if (linked) {
+          try { await getToken(false); }
+          catch (e) { await getToken(true); }
+        } else {
+          await getToken(true);
+        }
         await this.backupNow();
         return { ok: true };
       } catch (e) {
@@ -161,7 +240,7 @@
     },
 
     async disconnect() {
-      token = null; tokenExp = 0;
+      token = null; tokenExp = 0; needsReconnect = false; setLinked(false);
       return { ok: true };
     },
 
@@ -203,6 +282,17 @@
     get lastError() { return lastError; },
     get lastSyncAt() { return lastSyncAt; }
   };
+
+  // تجديد استباقي كل دقيقة لو التوكن قرب يخلص، ولما التطبيق يرجع للمقدمة
+  setInterval(function () {
+    if (!linked || needsReconnect) return;
+    if (token && Date.now() > tokenExp - 5 * 60 * 1000) { getToken(false).catch(function () {}); }
+  }, 60000);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && linked && !needsReconnect) {
+      if (!token || Date.now() > tokenExp - 5 * 60 * 1000) getToken(false).catch(function () {});
+    }
+  });
 
   window.DriveSync = DriveSync;
 })();

@@ -178,7 +178,7 @@
   }
 
   /* ---------------- نقل البيانات المحلية للسحابة ---------------- */
-  async function pushAll(db) {
+  async function pushAll(db, opts) {
     const batch = store.batch();
     COLLS.forEach(function (c) {
       (db[c] || []).forEach(function (item) {
@@ -186,10 +186,12 @@
         batch.set(clinicDoc().collection(c).doc(item.id), clean(item), { merge: true });
       });
     });
-    batch.set(clinicDoc(), {
-      name: db.clinic.name, subtitle: db.clinic.subtitle, address: db.clinic.address,
-      phone: db.clinic.phone, hours: db.clinic.hours
-    }, { merge: true });
+    if (!(opts && opts.skipClinic)) {
+      batch.set(clinicDoc(), {
+        name: db.clinic.name, subtitle: db.clinic.subtitle, address: db.clinic.address,
+        phone: db.clinic.phone, hours: db.clinic.hours
+      }, { merge: true });
+    }
     await batch.commit();
   }
 
