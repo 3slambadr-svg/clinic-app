@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AU';
+const APP_VERSION = '1.0.0 · 20261217AV';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -2530,22 +2530,43 @@ function runSearch(q) {
   if (!q) return [];
   const out = [];
   const hit = (s) => String(s || '').toLowerCase().includes(q);
+  const byPid = {}, byName = {};
 
+  // المريض الأول — سطر واحد لكل شخص، وباقي حاجته بتتلم عليه
   db.patients.forEach(p => {
     if (hit(p.name) || hit(p.phone)) {
       const bal = patientBalance(p.id);
-      out.push({ tag: 'مريض', label: p.name, sub: (p.phone || '') + (bal > 0 ? ' · عليه ' + Math.round(bal) + ' ج.م' : ''), route: 'patient', id: p.id });
+      const row = { tag: 'مريض', label: p.name, sub: (p.phone || '') + (bal > 0 ? ' · عليه ' + Math.round(bal) + ' ج.م' : ''), route: 'patient', id: p.id };
+      out.push(row);
+      byPid[p.id] = row;
+      byName[svcKey(p.name)] = row;
     }
   });
-  db.bookings.forEach(b => {
-    if (hit(b.patientName) || hit(b.serviceName) || hit(b.notes) || hit(b.phone)) {
-      out.push({ tag: 'حجز', label: b.patientName, sub: fmtDateShort(b.date) + ' · ' + fmtTime(b.time) + ' · ' + (STATUS[b.status] || {}).label, route: 'bookings', id: b.id, date: b.date });
+  const mergedBooking = {};
+  db.bookings.slice().sort((a, b) => String(a.date + (a.time || '')).localeCompare(String(b.date + (b.time || '')))).forEach(b => {
+    const byPerson = hit(b.patientName) || hit(b.phone);
+    const byOther = hit(b.serviceName) || hit(b.notes);
+    if (!byPerson && !byOther) return;
+    const row = byPid[b.patientId] || byName[svcKey(b.patientName)];
+    if (row && byPerson) { // نفس الشخص ظاهر — الحجز يتلم على سطره بدل سطر تاني
+      if (!mergedBooking[row.id]) {
+        mergedBooking[row.id] = 1;
+        row.sub += ' · حجز ' + fmtDateShort(b.date) + ' ' + fmtTime(b.time);
+      }
+      return;
     }
+    out.push({ tag: 'حجز', label: b.patientName, sub: fmtDateShort(b.date) + ' · ' + fmtTime(b.time) + ' · ' + (STATUS[b.status] || {}).label, route: 'bookings', id: b.id, date: b.date });
   });
   db.drugs.forEach(d => { if (hit(d.name)) out.push({ tag: 'دواء', label: d.name, sub: d.dose || '', route: 'prescriptions' }); });
   db.services.forEach(s => { if (hit(s.name)) out.push({ tag: 'خدمة', label: s.name, sub: s.price + ' ج.م', route: 'settings' }); });
+  const mergedRx = {};
   db.prescriptions.forEach(r => {
     if (hit(r.patientName) || r.items.some(i => hit(i.name))) {
+      const row = byName[svcKey(r.patientName)];
+      if (row && hit(r.patientName)) {
+        if (!mergedRx[row.id]) { mergedRx[row.id] = 1; row.sub += ' · روشتة ' + fmtDateShort(r.date); }
+        return;
+      }
       out.push({ tag: 'روشتة', label: r.patientName, sub: fmtDateShort(r.date) + ' · ' + r.items.map(i => i.name).join(', '), route: 'prescription', id: r.id });
     }
   });
