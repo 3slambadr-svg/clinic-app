@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217K';
+const APP_VERSION = '1.0.0 · 20261217L';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -650,7 +650,7 @@ const BOTTOM = ['dashboard', 'bookings', 'patients', 'reports'];
 const state = {
   route: 'dashboard', param: null,
   bookingDate: todayISO(), bookingFilter: null, accFilter: null,
-  reportPeriod: 'month', reportFrom: todayISO(), reportTo: todayISO(),
+  reportPeriod: 'month', reportFrom: todayISO(), reportTo: todayISO(), repPayAll: false,
   expenseMonth: todayISO().slice(0, 7),
   patientTab: 'visits'
 };
@@ -1374,6 +1374,8 @@ function viewReports() {
   const collected = sum(payments, p => p.amount);
   const expTotal = sum(expenses, e => e.amount);
   const netCash = collected - expTotal;
+  const payRows = payments.slice().sort((a, b) => b.date.localeCompare(a.date));
+  const payShown = state.repPayAll ? payRows : payRows.slice(0, 8);
 
   const days = [];
   for (let d = from; d <= to; d = addDays(d, 1)) { days.push(d); if (days.length > 62) break; }
@@ -1463,6 +1465,16 @@ function viewReports() {
     <div class="stat ${netCash >= 0 ? 'ok' : 'danger'}"><div class="lbl">صافي الكاش</div><div class="val">${money(netCash)}</div><div class="hint">المحصّل − المصروفات</div></div>
   </div>
 
+  <div class="card" style="margin-top:14px">
+    <h3>مدفوعات الفترة (${payments.length})</h3>
+    ${payments.length ? `<div class="table-wrap"><table><thead><tr><th>المريض</th><th>المبلغ</th><th>التاريخ</th></tr></thead>
+      <tbody>${payShown.map(p => `<tr>
+        <td>${esc(patientName(p.patientId))}</td><td>${money(p.amount)}</td><td>${fmtDateShort(p.date)}</td></tr>`).join('')}
+      </tbody></table></div>
+      ${payRows.length > 8 ? `<button class="btn ghost sm" style="margin-top:12px;width:100%" data-act="repPayAll">${state.repPayAll ? 'اعرض أقل' : `شوف كل ${payRows.length} دفعة`}</button>` : ''}`
+      : `<p class="muted small">مفيش مدفوعات في الفترة دي.</p>`}
+  </div>
+
   <div class="card" style="margin-top:22px">
     <h3>الإيرادات والمصروفات شهريًا</h3>
     <p class="hint" style="margin-top:-4px">آخر 10 شهور، آخرهم ${esc(monthName)}. الإيراد = اللي اتحصّل فعلاً، والمصروف = المصروفات المسجلة.</p>
@@ -1478,18 +1490,10 @@ function viewReports() {
   </div>
 
   <div class="card" style="margin-top:14px">
-    <div>
-      <h3>مدفوعات الفترة (${payments.length})</h3>
-      ${payments.length ? `<div class="table-wrap"><table><thead><tr><th>المريض</th><th>المبلغ</th><th>التاريخ</th></tr></thead>
-        <tbody>${payments.slice().sort((a, b) => b.date.localeCompare(a.date)).map(p => `<tr>
-          <td>${esc(patientName(p.patientId))}</td><td>${money(p.amount)}</td><td>${fmtDateShort(p.date)}</td></tr>`).join('')}
-        </tbody></table></div>` : `<p class="muted small">مفيش مدفوعات في الفترة دي.</p>`}
-      ${payments.length ? '' : '<div class="divider"></div>'}
-      <h3 style="margin-top:16px">مصروفات الفترة</h3>
-      ${expenses.length ? expenses.slice().sort((a, b) => b.date.localeCompare(a.date)).map(e => `<div class="row" style="margin-top:6px">
-        <span class="small" style="flex:1">${esc(e.category)} <span class="muted">· ${fmtDateShort(e.date)}</span></span><span class="money">${money(e.amount)}</span></div>`).join('')
-        : `<p class="muted small">مفيش مصروفات.</p>`}
-    </div>
+    <h3>مصروفات الفترة</h3>
+    ${expenses.length ? expenses.slice().sort((a, b) => b.date.localeCompare(a.date)).map(e => `<div class="row" style="margin-top:6px">
+      <span class="small" style="flex:1">${esc(e.category)} <span class="muted">· ${fmtDateShort(e.date)}</span></span><span class="money">${money(e.amount)}</span></div>`).join('')
+      : `<p class="muted small">مفيش مصروفات.</p>`}
   </div>`;
 }
 
@@ -2491,7 +2495,8 @@ const ACTIONS = {
     if (first) first.focus();
   },
 
-  reportPeriod: (el) => { state.reportPeriod = el.dataset.p; render(); },
+  reportPeriod: (el) => { state.reportPeriod = el.dataset.p; state.repPayAll = false; render(); },
+  repPayAll: () => { state.repPayAll = !state.repPayAll; render(); },
 
   addUser: () => {
     if (cloudEnabled()) {
