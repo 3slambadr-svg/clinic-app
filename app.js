@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217U';
+const APP_VERSION = '1.0.0 · 20261217V';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -760,7 +760,41 @@ function closeDrawer() { $('#sidebar').classList.remove('open'); $('#drawerScrim
 function serviceById(id) { return db.services.find(s => s.id === id); }
 function patientById(id) { return db.patients.find(p => p.id === id); }
 function patientName(id) { const p = patientById(id); return p ? p.name : 'مريض محذوف'; }
-function activeServices() { return db.services.filter(s => s.active !== false); }
+// ترتيب الخدمات زي ما الدكتور رتبه (ترتيب بس — الأسماء والأسعار زي ما هي)
+const SERVICE_ORDER = [
+  'كشف', 'اشعه', 'حشو ليزر', 'حشو نص عصب', 'حشو بالاتين', 'حشو عصب 1', 'حشو عصب 2', 'حشو عصب 3',
+  'معالجه', 'حشو اطفال', 'خلع اطفال', 'خلع عادي', 'خلع جراحي', 'تركيب بورسلين', 'تركيب زركون 1',
+  'تركيب زركون 2', 'لزق تركيبه', 'حافظ مسافه', 'دعامه تفصيل', 'فتح لاثه', 'تنظيف جير',
+  'ماده حافظ اسنان', 'أخرى (اكتب)'
+];
+function svcKey(n) {
+  return String(n || '')
+    .replace(/[\u064B-\u0652\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/[^\p{L}\p{N}]+/gu, '')
+    .replace(/ه/g, '')
+    .toLowerCase();
+}
+const SERVICE_ORDER_KEYS = SERVICE_ORDER.map(svcKey);
+function svcRank(s, i) {
+  const k = svcKey(s && s.name);
+  let idx = SERVICE_ORDER_KEYS.indexOf(k);
+  if (idx < 0) {
+    idx = SERVICE_ORDER_KEYS.findIndex(o => o && (o.startsWith(k) || k.startsWith(o)));
+  }
+  if (idx >= 0) return idx;
+  const o = Number(s && s.order);
+  if (s && s.order !== undefined && s.order !== null && isFinite(o)) return 1000 + o;
+  return 5000 + i;
+}
+function orderedServices() {
+  return db.services.map((s, i) => ({ s: s, i: i }))
+    .sort((a, b) => svcRank(a.s, a.i) - svcRank(b.s, b.i))
+    .map(x => x.s);
+}
+function activeServices() { return orderedServices().filter(s => s.active !== false); }
 
 function patientCharges(pid) { return sum(db.visits.filter(v => v.patientId === pid), v => v.price); }
 function patientPaid(pid) { return sum(db.payments.filter(p => p.patientId === pid), p => p.amount); }
@@ -1766,7 +1800,7 @@ function viewSettings() {
       <button class="btn soft sm right" data-act="addService">+ خدمة</button></div>
     <div class="table-wrap" style="margin-top:10px"><table>
       <thead><tr><th>الخدمة</th><th>السعر</th><th></th></tr></thead>
-      <tbody>${db.services.map(s => `<tr>
+      <tbody>${orderedServices().map(s => `<tr>
         <td>${esc(s.name)}${s.active === false ? ' <span class="pill">متوقف</span>' : ''}</td>
         <td>${money(s.price)}</td>
         <td class="actions"><button class="icon-btn" data-act="editService" data-id="${s.id}">${icon('edit', 15)}</button>
