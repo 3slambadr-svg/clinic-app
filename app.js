@@ -1282,12 +1282,12 @@ function viewPatient() {
         .map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="patientTab" data-tab="${k}">${l}</button>`).join('')}
     </div>
 
-    ${tab === 'visits' ? (visits.length ? `<div class="table-wrap"><table>
+    ${tab === 'visits' ? (visits.length ? `<div class="table-wrap"><table class="visits-table">
       <thead><tr><th>التاريخ</th><th>الخدمة</th><th>السعر</th><th>اتدفع</th><th>الباقي</th><th>ملاحظات</th><th></th></tr></thead>
       <tbody>${visits.map(v => { const vp = visitPaid(v.id); const rest = Math.round(((Number(v.price) || 0) - vp) * 100) / 100; return `<tr>
-        <td>${fmtDateShort(v.date)}</td><td>${esc(v.serviceName || '—')}</td><td>${money(v.price)}</td>
-        <td class="ok-text">${vp ? money(vp) : '—'}</td>
-        <td class="${rest > 0 ? 'due-text' : 'ok-text'}">${rest > 0 ? money(rest) : 'مسدد'}</td>
+        <td>${fmtDateShort(v.date)}</td><td>${esc(v.serviceName || '—')}</td><td class="money">${money(v.price)}</td>
+        <td class="money ok-text">${vp ? money(vp) : '—'}</td>
+        <td class="money ${rest > 0 ? 'due-text' : 'ok-text'}">${rest > 0 ? money(rest) : 'مسدد'}</td>
         <td class="small muted">${esc(v.notes || '')}</td>
         <td class="actions">${can('delete') ? `<button class="icon-btn" data-act="delVisit" data-id="${v.id}">${icon('trash', 15)}</button>` : ''}</td></tr>`; }).join('')}
       </tbody></table></div>` : `<p class="muted small">مفيش زيارات مسجلة.</p>`) : ''}
