@@ -1,9 +1,20 @@
 /* Service worker: تشغيل أوفلاين + تحديث سريع */
-const CACHE = 'clinic-app-v50';
+const CACHE = 'clinic-app-v51';
+const CORE = ['./', './index.html', './styles.css', './app.js'];
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './drive.js', './oldbackup.js', './rx-canvas.js', './rx-letterhead.jpg', './backup.js', './firebase-config.js', './firebase-sync.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()).catch(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE).then(async (c) => {
+      // كل ملف لوحده: لو ملف واحد فشل مش بنخسر الكاش كله
+      await Promise.all(ASSETS.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => {})));
+      // الملفات الأساسية لازم تكون موجودة، بنحاول تاني لو ناقصة
+      for (const u of CORE) {
+        const hit = await c.match(u);
+        if (!hit) { try { await c.add(new Request(u, { cache: 'reload' })); } catch (err) {} }
+      }
+    }).then(() => self.skipWaiting()).catch(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (e) => {
@@ -13,6 +24,16 @@ self.addEventListener('activate', (e) => {
       .then(() => self.clients.claim())
   );
 });
+
+// بندور على الملف في الكاش بالرابط زي ما هو، وبعدين من غير ?v=...، وبعدين بالمسار
+async function fromCache(req) {
+  const url = new URL(req.url);
+  const tries = [req, url.origin + url.pathname, url.pathname];
+  for (const t of tries) {
+    try { const hit = await caches.match(t); if (hit) return hit; } catch (err) {}
+  }
+  return null;
+}
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
@@ -29,25 +50,54 @@ self.addEventListener('fetch', (e) => {
   }
   if (url.origin !== location.origin) return; // الخطوط و Google APIs تروح للشبكة
 
-  const isCode = req.mode === 'navigate' || /\.(html|js|css|json|webmanifest)$/.test(url.pathname);
+  const isNav = req.mode === 'navigate';
+  const isCode = /\.(html|js|css|json|webmanifest)$/.test(url.pathname);
 
-  if (isCode) {
-    // الشبكة الأول (عشان التحديثات توصل فورًا)، والكاش لو مفيش نت
-    // no-store: نتخطى كاش المتصفح نفسه كمان، مش بس كاش الـ service worker
-    e.respondWith(
-      fetch(req, { cache: 'no-store' }).then(res => {
-        if (res && res.ok) caches.open(CACHE).then(c => c.put(req, res.clone()));
+  // فتح التطبيق: الشبكة الأول، ولو مفيش نت بنرجّع الصفحة المحفوظة
+  if (isNav) {
+    e.respondWith((async () => {
+      try {
+        const res = await fetch(req, { cache: 'no-store' });
+        if (res && res.ok) {
+          const forReq = res.clone();
+          const forShell = res.clone();
+          caches.open(CACHE).then(function (c) {
+            c.put(req, forReq);
+            c.put('./index.html', forShell);
+          }).catch(function () {});
+        }
         return res;
-      }).catch(() => caches.match(req).then(hit => hit || caches.match('./index.html')))
-    );
+      } catch (err) {
+        const hit = (await fromCache(req)) || (await caches.match('./index.html')) || (await caches.match('./'));
+        if (hit) return hit;
+        return new Response('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>مفيش نت</title><body style="font-family:system-ui;background:#0b1117;color:#e9eff3;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center"><div><div style="font-size:2rem">📶</div><p>التطبيق محتاج يتفتح مرة واحدة على النت الأول.</p></div></body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      }
+    })());
+    return;
+  }
+
+  // السكربتات والتنسيقات: الشبكة الأول، ولو مفيش نت من الكاش (بنفس الاسم من غير ?v=)
+  if (isCode) {
+    e.respondWith((async () => {
+      try {
+        const res = await fetch(req, { cache: 'no-store' });
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then(c => c.put(req, copy));
+        }
+        return res;
+      } catch (err) {
+        const hit = await fromCache(req);
+        if (hit) return hit;
+        return new Response('', { status: 504, statusText: 'offline' });
+      }
+    })());
     return;
   }
 
   // صور وأيقونات: الكاش الأول
-  e.respondWith(
-    caches.match(req).then(hit => hit || fetch(req).then(res => {
-      if (res && res.ok) caches.open(CACHE).then(c => c.put(req, res.clone()));
-      return res;
-    }))
-  );
+  e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
+    if (res && res.ok) caches.open(CACHE).then(c => c.put(req, res.clone()));
+    return res;
+  })));
 });
