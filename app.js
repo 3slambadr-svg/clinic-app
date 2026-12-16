@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AR';
+const APP_VERSION = '1.0.0 · 20261217AS';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -886,7 +886,7 @@ function patientLedger(pid) {
     date: v.date, at: v.createdAt || '', kind: 'visit', label: v.serviceName || 'خدمة', amount: Number(v.price) || 0
   }));
   db.payments.filter(p => p.patientId === pid).forEach(p => rows.push({
-    date: p.date, at: p.createdAt || '', kind: 'pay', label: (p.method || 'كاش') + (p.note ? ' · ' + p.note : ''), amount: -(Number(p.amount) || 0)
+    date: p.date, at: p.createdAt || '', kind: 'pay', label: 'دفع · ' + (p.method || 'كاش') + (p.note ? ' · ' + p.note : ''), amount: -(Number(p.amount) || 0)
   }));
   rows.sort((a, b) => (a.date === b.date ? String(a.at).localeCompare(String(b.at)) : a.date.localeCompare(b.date)));
   let run = 0;
@@ -1289,16 +1289,22 @@ function viewPatient() {
     return `<div class="card" style="margin-top:14px">
       <div class="row" style="justify-content:space-between;align-items:center">
         <h3 style="margin:0">كشف الحساب</h3>
-        <span class="pill ${bal > 0 ? 'danger' : 'ok'}">الرصيد: ${money(Math.abs(bal))}${bal < 0 ? ' له' : ''}</span>
+        <span class="pill ${bal > 0.001 ? 'danger' : 'ok'}">${bal > 0.001 ? 'عليه ' + money(bal) : bal < -0.001 ? 'له ' + money(Math.abs(bal)) : 'مسدد'}</span>
       </div>
-      <p class="hint">كل زيارة بتتضاف على نفس حساب المريض، وكل دفعة بتتخصم منه — الرصيد اللي تحت هو اللي عليه دلوقتي.</p>
+      <p class="hint">كل زيارة بتتضاف على حساب المريض، وكل دفعة بتتخصم منه. عمود «الرصيد بعدها» بيوريك فاضل كام بعد كل سطر — ولما يوصل صفر معناها مسدد.</p>
       <div class="led">
-        ${shown.map(r => `<div class="led-row ${r.kind}">
+        <div class="led-head"><span>التاريخ</span><span>البيان</span><span>المبلغ</span><span>الرصيد بعدها</span></div>
+        ${shown.map(r => {
+          const b = Math.round((r.balance || 0) * 100) / 100;
+          const balCls = b > 0.001 ? 'due-text' : 'ok-text';
+          const balTxt = b > 0.001 ? money(b) : b < -0.001 ? money(Math.abs(b)) + ' له' : 'مسدد';
+          const amt = r.kind === 'pay' ? money(Math.abs(r.amount)) : (r.amount ? '+' + money(r.amount) : money(0));
+          return `<div class="led-row ${r.kind}">
           <span class="led-date">${fmtDateShort(r.date)}</span>
           <span class="led-lbl">${esc(r.label)}</span>
-          <span class="led-amt">${r.kind === 'pay' ? '−' : '+'}${money(Math.abs(r.amount))}</span>
-          <span class="led-bal">${money(r.balance)}</span>
-        </div>`).join('')}
+          <span class="led-amt">${amt}</span>
+          <span class="led-bal ${balCls}">${balTxt}</span>
+        </div>`; }).join('')}
       </div>
     </div>`;
   })()}
