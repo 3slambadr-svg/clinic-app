@@ -211,15 +211,15 @@
 
     status() {
       if (!this.configured) {
-        return { configured: false, connected: false, label: 'مش متظبط', message: 'محتاج OAuth Client ID من Google Cloud بتاعك. لحد ما تحطه، النسخ الاحتياطي بيتحفظ في قاعدة البيانات السحابية.' };
+        return { configured: false, connected: false, needsReconnect: false, label: 'مش متظبط', message: 'محتاج OAuth Client ID من Google Cloud بتاعك. لحد ما تحطه، النسخ الاحتياطي بيتحفظ في قاعدة البيانات السحابية.' };
       }
       if (needsReconnect) {
-        return { configured: true, connected: false, label: 'محتاج إعادة ربط', message: 'جوجل وقف الربط (غالبًا لأنك سجّلت خروج من حساب جوجل في المتصفح). اضغط «إعادة ربط» مرة واحدة، وبعدها هيفضل متصل وبيتجدد لوحده.' };
+        return { configured: true, connected: false, needsReconnect: true, label: 'محتاج إعادة ربط', message: 'جوجل وقف الربط (غالبًا لأنك سجّلت خروج من حساب جوجل في المتصفح). اضغط «إعادة ربط» مرة واحدة، وبعدها هيفضل متصل وبيتجدد لوحده.' };
       }
       if (!linked) {
-        return { configured: true, connected: false, label: 'مش متصل', message: 'الـ Client ID متسجل. اضغط «ربط حساب جوجل» ووافق على الوصول لملفات التطبيق بس — الموافقة مرة واحدة بس.' };
+        return { configured: true, connected: false, needsReconnect: false, label: 'مش متصل', message: 'الـ Client ID متسجل. اضغط «ربط حساب جوجل» ووافق على الوصول لملفات التطبيق بس — الموافقة مرة واحدة بس.' };
       }
-      return { configured: true, connected: true, label: 'متصل', message: 'متصل بحساب جوجل والربط بيتجدد لوحده. النسخ بتتحفظ في مجلد "' + FOLDER_NAME + '" على درايفك (آخر ' + MAX + ' نسخة).' };
+      return { configured: true, connected: true, needsReconnect: false, label: 'متصل', message: 'متصل بحساب جوجل والربط بيتجدد لوحده. النسخ بتتحفظ في مجلد "' + FOLDER_NAME + '" على درايفك (آخر ' + MAX + ' نسخة).' };
     },
 
     async connect() {

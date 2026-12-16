@@ -1394,7 +1394,7 @@ function viewSettings() {
         ${drive.connected ? `<button class="btn ghost" type="button" data-act="driveList">عرض نسخ درايف</button>` : ''}
       </div>
     </form>
-    ${drive.error ? `<p class="hint" style="color:var(--danger);margin-top:6px">آخر خطأ: ${esc(drive.error)}</p>` : ''}
+    ${drive.error && !drive.needsReconnect ? `<p class="hint" style="color:var(--danger);margin-top:6px">آخر خطأ: ${esc(drive.error)}</p>` : ''}
     <div id="driveListBox" class="small" style="margin-top:8px"></div>
     <p class="hint" style="margin-top:8px">لما درايف يكون متصل، النسخة التلقائية كل 12 ساعة بتتحفظ على درايفك (آخر 15 نسخة). ولو مش متصل، بتتحفظ في قاعدة البيانات السحابية زي دلوقتي.</p>
   </div>` : ''}
