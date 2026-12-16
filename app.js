@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AA';
+const APP_VERSION = '1.0.0 · 20261217AB';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -487,8 +487,7 @@ function cloudLoginHTML() {
     <button class="btn ghost sm" data-act="cloudReset">نسيت كلمة السر</button>
     <button class="btn ghost sm" data-act="useLocal">استخدام بدون مزامنة</button>
   </div>
-  <div class="divider"></div>
-  <button class="btn soft block" data-act="cloudSetupForm">أول مرة؟ اعمل حساب الدكتور</button>`;
+  <p class="hint" style="margin-top:12px">الدخول بحسابك. لو معاك مساعد جديد، يفتح نفس الرابط ويعمل حساب من «مساعد جديد؟ اعمل حساب».</p>`;
 }
 
 function cloudSignupHTML() {
@@ -1040,7 +1039,7 @@ function viewBookings() {
   <div class="card">
     <div class="row wrap" style="gap:8px">
       <button class="btn ghost sm" data-act="bookDay" data-delta="-1">‹ اليوم السابق</button>
-      <input type="date" id="bookDate" value="${date}" data-act="bookDate" style="padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--text)">
+      <input type="text" id="bookDate" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="16/12/2026" value="${dmy(date)}" data-act="bookDate" style="padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--text)">
       <button class="btn ghost sm" data-act="bookDay" data-delta="1">اليوم التالي ›</button>
       <button class="btn soft sm" data-act="bookToday">النهاردة</button>
       <span class="right muted small">${fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
@@ -1386,7 +1385,8 @@ function viewPrescription() {
           <div id="rxPatientList" class="combo-list" hidden></div>
         </div></label>
       <label class="field"><span>التاريخ</span>
-        <input type="date" name="date" value="${rx.date}" required></label>
+        <input type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="16/12/2026" value="${dmy(rx.date)}" data-act="dateText" required>
+        <input type="hidden" name="date" value="${esc(rx.date)}"></label>
     </div>
 
     <div class="row" style="margin-bottom:6px"><b class="small">الأدوية</b>
@@ -2059,6 +2059,13 @@ function closeModal() {
   document.body.style.overflow = '';
 }
 
+// خانة تاريخ بتتكتب يوم/شهر/سنة، وبتحفظ التاريخ بصيغته الداخلية في حقل مخفي
+function dateFieldHTML(name, iso, label, attrs) {
+  return `<label class="field"><span>${label}</span>
+    <input type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="16/12/2026" value="${dmy(iso)}" data-act="dateText" ${attrs || 'required'}>
+    <input type="hidden" name="${name}" value="${esc(iso)}"></label>`;
+}
+
 function patientOptions(selected) {
   const list = db.patients.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
   return `<option value="">— اختر المريض —</option>` + list.map(p =>
@@ -2089,7 +2096,7 @@ function bookingModal(id) {
       <label class="field"><span>السعر</span><input name="price" type="number" step="1" min="0" value="${b ? b.price : ''}" placeholder="0"></label>
     </div>
     <div class="field-row">
-      <label class="field"><span>التاريخ</span><input name="date" type="date" value="${date}" required></label>
+      ${dateFieldHTML('date', date, 'التاريخ')}
       <label class="field"><span>الوقت</span><input name="time" type="time" value="${b ? b.time : '16:00'}"></label>
     </div>
     <label class="field"><span>ملاحظات</span><input name="notes" value="${b ? esc(b.notes || '') : ''}" placeholder="مثال: حشو ضرس، عنده حساسية…"></label>
@@ -2122,7 +2129,7 @@ function visitModal(pid) {
       <label class="field"><span>السعر</span><input name="price" type="number" step="1" min="0" required></label>
     </div>
     <div class="field-row">
-      <label class="field"><span>التاريخ</span><input name="date" type="date" value="${todayISO()}" required></label>
+      ${dateFieldHTML('date', todayISO(), 'التاريخ')}
       <label class="field"><span>دفع الآن (اختياري)</span><input name="paid" type="number" step="1" min="0" placeholder="0"></label>
     </div>
     <label class="field"><span>ملاحظات</span><input name="notes" placeholder="تفاصيل العلاج"></label>
@@ -2141,7 +2148,7 @@ function paymentModal(pid) {
       <select name="patientId" required>${patientOptions(pid || '')}</select></label>
     <div class="field-row">
       <label class="field"><span>المبلغ</span><input name="amount" type="number" step="1" min="1" value="${bal ? bal : ''}" required></label>
-      <label class="field"><span>التاريخ</span><input name="date" type="date" value="${todayISO()}" required></label>
+      ${dateFieldHTML('date', todayISO(), 'التاريخ')}
     </div>
     <div class="field-row">
       <label class="field"><span>طريقة الدفع</span>
@@ -2190,7 +2197,7 @@ function expenseModal() {
       <label class="field"><span>المبلغ</span><input name="amount" type="number" step="1" min="1" required value="${esc(dr.amount || '')}"></label>
     </div>
     <div class="field-row">
-      <label class="field"><span>التاريخ</span><input name="date" type="date" value="${esc(dr.date || todayISO())}" required></label>
+      ${dateFieldHTML('date', dr.date || todayISO(), 'التاريخ')}
       <label class="field"><span>ملاحظات</span><input name="note" placeholder="اختياري" value="${esc(dr.note || '')}"></label>
     </div>
     <p class="hint">علامة + جنب النوع بتضيف نوع من عندك، ويفضل محفوظ بعد كده.</p>
@@ -2221,7 +2228,7 @@ function followupModal(pid, fuId) {
   everyOpts.sort((a, b) => a - b);
   openModal(fu ? 'تعديل المتابعة — ' + patientName(pid) : 'متابعة جديدة — ' + patientName(pid), `
   <form data-form="followup" data-id="${fu ? fu.id : pid}" data-mode="${fu ? 'edit' : 'new'}">
-    <label class="field"><span>تاريخ المتابعة</span><input name="date" type="date" value="${fu ? fu.date : addDays(todayISO(), 7)}" required></label>
+    ${dateFieldHTML('date', fu ? fu.date : addDays(todayISO(), 7), 'تاريخ المتابعة')}
     <label class="field"><span>الميعاد بيتكرر كل قد إيه بعد ما يحضر؟</span>
       <select name="everyDays">${everyOpts.map(n => `<option value="${n}" ${n === every ? 'selected' : ''}>${fuEveryLabel(n)}</option>`).join('')}</select></label>
     <label class="field"><span>ملاحظات</span><input name="note" value="${fu ? esc(fu.note || '') : ''}" placeholder="مثال: مراجعة حشو / فك خيوط"></label>
@@ -3196,7 +3203,18 @@ function bindEvents() {
     const el = e.target.closest('[data-act]');
     if (!el) return;
     const act = el.dataset.act;
-    if (act === 'bookDate') { state.bookingDate = el.value || todayISO(); render(); }
+    if (act === 'bookDate') {
+      const iso = parseDMY(el.value);
+      if (!iso) { toast('التاريخ بالشكل ده: يوم/شهر/سنة مثال 16/12/2026'); el.value = dmy(state.bookingDate); return; }
+      state.bookingDate = iso; render();
+    }
+    if (act === 'dateText') {
+      const iso = parseDMY(el.value);
+      const hid = el.parentElement.querySelector('input[type=hidden]');
+      if (!iso) { toast('التاريخ بالشكل ده: يوم/شهر/سنة مثال 16/12/2026'); if (hid) el.value = dmy(hid.value); return; }
+      if (hid) hid.value = iso;
+      el.value = dmy(iso);
+    }
     if (act === 'expenseMonth') { state.expenseMonth = el.value || todayISO().slice(0, 7); render(); }
     if (act === 'reportFrom') { state.reportFrom = el.value; render(); }
     if (act === 'reportTo') { state.reportTo = el.value; render(); }
