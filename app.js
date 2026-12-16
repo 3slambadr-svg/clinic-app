@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.0 · 20261217B';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -2159,11 +2159,9 @@ const ACTIONS = {
         <div class="rx-preview">${imgs}</div>
         <div class="modal-foot rx-foot">
           <button class="btn" data-act="rxWaChat">${waIcon(16)} افتح شات المريض على واتساب</button>
-          <button class="btn ghost" data-act="rxSendWa">إرسال الصورة نفسها</button>
           <button class="btn ghost" data-act="closeModal">إغلاق</button>
         </div>
-        <p class="hint" style="margin-top:8px">الزرار الكبير بيحفظ الصورة على تليفونك ويفتح شات المريض على واتساب على طول — تدوس علامة <b>+</b> وتختار الصورة من المعرض. الصورة مش بتروح لوحدها لأن واتساب مش بيسمح لتطبيق يرفق صورة من لينك.</p>
-        <p class="hint" style="margin-top:4px">«إرسال الصورة نفسها» بيفتح شاشة المشاركة وتبعت الصورة جوه واتساب على طول، بس بتختار المريض بإيدك.</p>`);
+        <p class="hint" style="margin-top:8px">الزرار بيحفظ الصورة على تليفونك ويفتح شات المريض على واتساب بيزنس على طول — تدوس علامة <b>+</b> وتختار الصورة من المعرض. واتساب مش بيسمح لتطبيق يرفق صورة من لينك، فدي الطريقة الوحيدة اللي بتخليك تدخل الشات علطول.</p>`);
     } catch (e) { toast('فشل تجهيز الصورة: ' + (e.message || e)); }
   },
   rxDownload: () => {
@@ -2187,19 +2185,6 @@ const ACTIONS = {
     closeModal();
     toast('الصورة اتحفظت في المعرض — دوس + في واتساب وارفقها');
     openWa(p.phone, text);
-  },
-  rxSendWa: async () => {
-    if (!pendingRx) return;
-    const p = pendingRx.patient;
-    const text = 'روشتة ' + db.clinic.name + ' — ' + (p.name || '');
-    const files = pendingRx.files;
-    if (navigator.canShare && navigator.canShare({ files: files })) {
-      try { await navigator.share({ files: files, text: text }); return; }
-      catch (e) { if (e && e.name === 'AbortError') return; }
-    }
-    saveRxFiles(files);
-    if (p.phone && waNumber(p.phone)) openWa(p.phone, text);
-    else toast('الصورة اتحفظت على جهازك');
   },
   rxPickDrug: (el) => {
     const wrap = el.closest('.drug-combo');
@@ -2766,7 +2751,22 @@ function init() {
     }
   };
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // التحديث لازم يوصل: نسأل السيرفر عن نسخة جديدة كل ما التطبيق يتفتح، ونعيد التحميل مرة واحدة
+    // لما النسخة الجديدة تمسك السيطرة — عشان ميبقاش قاعد على نسخة قديمة ويبلّغ عن حاجات متصلحة.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      toast('التطبيق اتحدّث — بيعيد التحميل');
+      setTimeout(() => { try { location.reload(); } catch (e) {} }, 800);
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      const check = () => { try { reg.update(); } catch (e) {} };
+      check();
+      setTimeout(check, 4000);
+      setInterval(check, 30 * 60 * 1000);
+    }).catch(() => {});
   }
   window.addEventListener('hashchange', () => {
     if (!currentUser()) return;

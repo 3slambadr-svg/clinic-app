@@ -1,5 +1,5 @@
 /* Service worker: تشغيل أوفلاين + تحديث سريع */
-const CACHE = 'clinic-app-v20';
+const CACHE = 'clinic-app-v21';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './drive.js', './oldbackup.js', './rx-canvas.js', './rx-letterhead.jpg', './backup.js', './firebase-config.js', './firebase-sync.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -33,8 +33,9 @@ self.addEventListener('fetch', (e) => {
 
   if (isCode) {
     // الشبكة الأول (عشان التحديثات توصل فورًا)، والكاش لو مفيش نت
+    // no-store: نتخطى كاش المتصفح نفسه كمان، مش بس كاش الـ service worker
     e.respondWith(
-      fetch(req).then(res => {
+      fetch(req, { cache: 'no-store' }).then(res => {
         if (res && res.ok) caches.open(CACHE).then(c => c.put(req, res.clone()));
         return res;
       }).catch(() => caches.match(req).then(hit => hit || caches.match('./index.html')))
