@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AX';
+const APP_VERSION = '1.0.0 · 20261217AY';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -884,7 +884,8 @@ function payMethodBucket(m) {
 function patientLedger(pid) {
   const rows = [];
   db.visits.filter(v => v.patientId === pid).forEach(v => rows.push({
-    date: v.date, at: v.createdAt || '', kind: 'visit', label: v.serviceName || 'خدمة', amount: Number(v.price) || 0
+    date: v.date, at: v.createdAt || '', kind: 'visit', label: recNames(v) || v.serviceName || 'خدمة',
+    amount: Number(v.price) || 0, gross: recGross(v), discount: recDiscount(v)
   }));
   db.payments.filter(p => p.patientId === pid).forEach(p => rows.push({
     date: p.date, at: p.createdAt || '', kind: 'pay', label: 'دفع · ' + (p.method || 'كاش') + (p.note ? ' · ' + p.note : ''), amount: -(Number(p.amount) || 0)
@@ -1106,7 +1107,7 @@ function queueItem(b) {
     <span class="t">${fmtTime(b.time)}</span>
     <div class="who">
       <b>${esc(b.patientName)}</b>
-      <small class="muted">${esc(b.serviceName || '')} ${b.price ? '· ' + money(b.price) : ''} ${b.notes ? '· ' + esc(b.notes) : ''}</small>
+      <small class="muted">${esc(recNamesText(b) || b.serviceName || '')} ${b.price ? '· ' + money(b.price) : ''} ${recDiscount(b) > 0 ? '· خصم ' + money(recDiscount(b)) : ''} ${b.notes ? '· ' + esc(b.notes) : ''}</small>
     </div>
     <span class="pill ${st.cls}">${st.label}</span>
     ${b.status === 'booked' ? `<button class="btn sm" data-act="checkin" data-id="${b.id}">وصل</button>` : ''}
@@ -1161,8 +1162,8 @@ function viewBookings() {
         return `<tr>
           <td class="money" dir="ltr">${fmtTime(b.time)}</td>
           <td><div class="row" style="gap:6px;align-items:center;flex-wrap:nowrap"><div style="min-width:0"><b>${esc(b.patientName)}</b>${b.phone ? `<br><small class="muted" dir="ltr">${esc(b.phone)}</small>` : ''}${b.notes ? `<br><small class="muted">${esc(b.notes)}</small>` : ''}</div>${waBtn(b.phone || (patientById(b.patientId) || {}).phone, bookingWaText(b), 'تذكير واتساب بالموعد')}</div></td>
-          <td class="col-svc">${esc(b.serviceName || '—')}</td>
-          <td class="col-price">${b.price ? money(b.price) : '—'}</td>
+          <td class="col-svc">${recItems(b).length ? recItemsHTML(b) : '—'}</td>
+          <td class="col-price">${b.price ? money(b.price) : '—'}${recDiscount(b) > 0 ? `<br><small class="muted">الخدمات ${money(recGross(b))}</small>` : ''}</td>
           <td><span class="pill ${st.cls}">${st.label}</span></td>
           <td class="actions">
             ${b.status === 'booked' ? `<button class="btn sm" data-act="checkin" data-id="${b.id}">وصل</button>` : ''}
@@ -1282,7 +1283,8 @@ function viewPatient() {
       <button class="btn ghost" data-act="addFollowup" data-id="${p.id}">+ متابعة</button>
       <button class="btn ghost" data-act="newPrescriptionFor" data-id="${p.id}">+ روشتة</button>
     </div>
-    ${p.notes ? `<p class="small muted" style="margin-top:10px">📝 ${esc(p.notes)}</p>` : ''}
+    ${p.address ? `<p class="small muted" style="margin-top:10px">📍 العنوان: ${esc(p.address)}</p>` : ''}
+    ${p.notes ? `<p class="small muted" style="margin-top:${p.address ? '4px' : '10px'}">📝 ${esc(p.notes)}</p>` : ''}
   </div>
 
   ${(() => {
@@ -1303,8 +1305,8 @@ function viewPatient() {
           const balTxt = b > 0.001 ? money(b) : b < -0.001 ? money(Math.abs(b)) + ' له' : 'مسدد';
           const amt = r.kind === 'pay' ? money(Math.abs(r.amount)) : (r.amount ? '+' + money(r.amount) : money(0));
           return `<div class="led-row ${r.kind}">
-          <span class="led-date">${fmtDateShort(r.date)}</span>
-          <span class="led-lbl">${esc(r.label)}</span>
+          <span class="led-date">${dmy(r.date)}</span>
+          <span class="led-lbl">${esc(r.label)}${r.discount > 0 ? `<small class="led-sub">الخدمات ${money(r.gross)} − خصم ${money(r.discount)}</small>` : ''}</span>
           <span class="led-amt">${amt}</span>
           <span class="led-bal ${balCls}">${balTxt}</span>
         </div>`; }).join('')}
@@ -1321,7 +1323,7 @@ function viewPatient() {
     ${tab === 'visits' ? (visits.length ? `<div class="table-wrap"><table class="visits-table">
       <thead><tr><th>التاريخ</th><th>الخدمة</th><th>السعر</th><th>اتدفع</th><th>الباقي</th><th>ملاحظات</th><th></th></tr></thead>
       <tbody>${visits.map(v => { const vp = visitPaid(v.id); const rest = Math.round(((Number(v.price) || 0) - vp) * 100) / 100; return `<tr>
-        <td>${fmtDateShort(v.date)}</td><td>${esc(v.serviceName || '—')}</td><td class="money">${money(v.price)}</td>
+        <td class="led-date">${dmy(v.date)}</td><td>${recItems(v).length ? recItemsHTML(v) : '—'}</td><td class="money">${money(v.price)}${recDiscount(v) > 0 ? `<br><small class="muted">الخدمات ${money(recGross(v))}</small>` : ''}</td>
         <td class="money ok-text">${vp ? money(vp) : '—'}</td>
         <td class="money ${rest > 0 ? 'due-text' : 'ok-text'}">${rest > 0 ? money(rest) : 'مسدد'}</td>
         <td class="small muted">${esc(v.notes || '')}</td>
@@ -2236,10 +2238,153 @@ function serviceOptions(selected) {
   return activeServices().map(s => `<option value="${s.id}" data-price="${s.price}" ${selected === s.id ? 'selected' : ''}>${esc(s.name)} — ${s.price}</option>`).join('');
 }
 
+/* ---------- بنود الخدمة: أكتر من خدمة بسعر لكل واحدة، وخصم ---------- */
+// الحجز/الزيارة القديمة فيها خدمة واحدة وسعر واحد. الجديدة فيها بنود (items) وخصم،
+// و«السعر» فيها هو الصافي بعد الخصم — عشان كل الحسابات القديمة تفضل شغالة زي ما هي.
+function recItems(x) {
+  if (!x) return [];
+  if (Array.isArray(x.items) && x.items.length) {
+    return x.items.map(i => ({
+      serviceId: (i && i.serviceId) || '',
+      name: String((i && i.name) || '').trim() || 'خدمة',
+      price: Number(i && i.price) || 0
+    }));
+  }
+  const nm = String(x.serviceName || '').trim();
+  const pr = Number(x.price) || 0;
+  if (!nm && !pr) return [];
+  return [{ serviceId: x.serviceId || '', name: nm || 'خدمة', price: pr }];
+}
+function recGross(x) { return Math.round(sum(recItems(x), i => i.price) * 100) / 100; }
+function recDiscount(x) {
+  const d = Number(x && x.discount) || 0;
+  if (d > 0) return Math.round(d * 100) / 100;
+  const g = recGross(x), n = Math.round((Number(x && x.price) || 0) * 100) / 100;
+  return g - n > 0.001 ? Math.round((g - n) * 100) / 100 : 0;
+}
+function recNet(x) {
+  const g = recGross(x);
+  if (!g) return Math.round((Number(x && x.price) || 0) * 100) / 100;
+  return Math.round(Math.max(0, g - recDiscount(x)) * 100) / 100;
+}
+function recNames(x) { return recItems(x).map(i => i.name).filter(Boolean).join(' + '); }
+function recNamesText(x) { return recItems(x).map(i => i.name).filter(Boolean).join(' · '); }
+// كل خدمة في سطر لوحدها بسعرها + سطر الخصم لو فيه
+function recItemsHTML(x) {
+  const items = recItems(x);
+  const disc = recDiscount(x);
+  const out = items.map(i => `<span class="svc-it">${esc(i.name || 'خدمة')}${i.price ? ' ' + money(i.price) : ''}</span>`).join('');
+  return out + (disc > 0 ? `<span class="svc-it svc-disc">خصم − ${money(disc)}</span>` : '');
+}
+
+/* ---------- محرّر الخدمات (بيستخدم في الحجز والزيارة وخلص الحساب) ---------- */
+function svcLineHTML(it) {
+  it = it || {};
+  const cat = it.serviceId ? serviceById(it.serviceId) : null;
+  const v = (it.price === '' || it.price == null) ? '' : it.price;
+  return `<div class="svc-line" data-svc-line data-sid="${esc(it.serviceId || '')}" data-cat="${cat ? (Number(cat.price) || 0) : ''}">
+    <input class="svc-name" name="svcName" value="${esc(it.name || '')}" placeholder="اسم الخدمة" autocomplete="off">
+    <input class="svc-price" name="svcPrice" type="number" step="1" min="0" inputmode="numeric" value="${v}" placeholder="0" aria-label="السعر">
+    <button class="icon-btn svc-del" type="button" data-act="svcDel" title="شيل الخدمة" aria-label="شيل الخدمة">×</button>
+    <small class="svc-note" data-svc-note></small>
+  </div>`;
+}
+function svcEditorHTML(items, discount) {
+  const list = (items && items.length) ? items : [];
+  return `<div class="svc-editor" data-svc-editor>
+    <label class="field" style="margin-bottom:8px"><span>الخدمات</span>
+      <select data-act="svcAdd" aria-label="ضيف خدمة">
+        <option value="">— ضيف خدمة —</option>
+        ${activeServices().map(s => `<option value="${s.id}" data-price="${Number(s.price) || 0}" data-name="${esc(s.name)}">${esc(s.name)} — ${plainMoney(s.price)} ج.م</option>`).join('')}
+        <option value="__custom" data-price="" data-name="">خدمة بسعر مخصص (اكتب الاسم)</option>
+      </select></label>
+    <div class="svc-lines" data-svc-lines>${list.map(svcLineHTML).join('')}</div>
+    <div class="svc-tot">
+      <div class="svc-row"><span>الخدمات</span><b data-svc-gross></b></div>
+      <label class="field svc-disc-field"><span>خصم (اختياري)</span>
+        <input name="discount" type="number" step="1" min="0" inputmode="numeric" placeholder="0" value="${discount ? discount : ''}"></label>
+      <div class="svc-row svc-net"><span>السعر الإجمالي بعد الخصم</span><b data-svc-net></b></div>
+      <p class="hint svc-break" data-svc-break></p>
+      <input type="hidden" name="price" data-svc-net-input value="">
+    </div>
+  </div>`;
+}
+function svcAddLine(box, it) {
+  if (!box) return;
+  const lines = box.querySelector('[data-svc-lines]');
+  if (!lines) return;
+  lines.insertAdjacentHTML('beforeend', svcLineHTML(it));
+  const all = lines.querySelectorAll('[data-svc-line]');
+  const row = all[all.length - 1];
+  if (row) {
+    const focusEl = (!it || !it.name) ? row.querySelector('.svc-name') : row.querySelector('.svc-price');
+    if (focusEl) { try { focusEl.focus(); focusEl.select && focusEl.select(); } catch (e) {} }
+  }
+}
+function svcRead(box) {
+  if (!box) return { items: [], discount: 0, gross: 0, net: 0 };
+  const items = Array.from(box.querySelectorAll('[data-svc-line]')).map(l => ({
+    serviceId: l.dataset.sid || '',
+    name: String((l.querySelector('.svc-name') || {}).value || '').trim(),
+    price: num((l.querySelector('.svc-price') || {}).value)
+  })).filter(i => i.name || i.price);
+  const gross = Math.round(sum(items, i => i.price) * 100) / 100;
+  const dInp = box.querySelector('[name=discount]');
+  let disc = dInp ? num(dInp.value) : 0;
+  if (disc < 0) disc = 0;
+  if (disc > gross) disc = gross;
+  const net = Math.round((gross - disc) * 100) / 100;
+  return { items: items, discount: Math.round(disc * 100) / 100, gross: gross, net: net };
+}
+function svcRecalc(box) {
+  if (!box) return;
+  let gross = 0;
+  Array.from(box.querySelectorAll('[data-svc-line]')).forEach(l => {
+    const p = l.querySelector('.svc-price');
+    const v = String(p ? p.value : '').trim();
+    const pr = v === '' ? 0 : num(v);
+    gross += pr;
+    const note = l.querySelector('[data-svc-note]');
+    if (!note) return;
+    const cat = l.dataset.cat === '' ? null : Number(l.dataset.cat);
+    note.textContent = (cat != null && cat > 0 && v !== '' && Math.abs(pr - cat) > 0.001)
+      ? 'سعر الخدمة في القايمة ' + plainMoney(cat) + ' — السعر ده للمريض ده بس' : '';
+  });
+  gross = Math.round(gross * 100) / 100;
+  const dInp = box.querySelector('[name=discount]');
+  const dRaw = dInp ? String(dInp.value).trim() : '';
+  let disc = dRaw === '' ? 0 : num(dRaw);
+  if (disc < 0) disc = 0;
+  const net = Math.round(Math.max(0, gross - disc) * 100) / 100;
+  const gEl = box.querySelector('[data-svc-gross]');
+  const nEl = box.querySelector('[data-svc-net]');
+  if (gEl) gEl.innerHTML = money(gross);
+  if (nEl) nEl.innerHTML = money(net);
+  const hid = box.querySelector('[data-svc-net-input]');
+  if (hid) hid.value = net || '';
+  const br = box.querySelector('[data-svc-break]');
+  if (br) {
+    br.innerHTML = disc > 0
+      ? (disc > gross
+        ? 'الخصم أكبر من سعر الخدمات — راجع الرقم.'
+        : 'الخدمات ' + money(gross) + ' − خصم ' + money(disc) + ' = ' + money(net))
+      : (gross ? 'الخدمات ' + money(gross) : 'لسه مفيش خدمة — اختار من «ضيف خدمة».');
+  }
+}
+// بعد أي تعديل في المحرّر: نظّب ملخص «خلص الحساب» لو إحنا جواه
+function svcTouch(box) {
+  svcRecalc(box);
+  const form = box && box.closest('form');
+  if (form && form.dataset.form === 'checkout') refreshCheckoutSum(form);
+}
+
 /* ---------- booking ---------- */
 function bookingModal(id) {
   const b = id ? db.bookings.find(x => x.id === id) : null;
   const date = b ? b.date : state.bookingDate;
+  const items = b ? recItems(b) : [];
+  const disc = b ? recDiscount(b) : 0;
+  const pat = b ? patientById(b.patientId) : null;
   openModal(b ? 'تعديل الحجز' : 'حجز جديد', `
   <form data-form="booking" data-id="${b ? b.id : ''}">
     <label class="field"><span>مريض موجود</span>
@@ -2248,14 +2393,8 @@ function bookingModal(id) {
       <label class="field"><span>أو اسم مريض جديد</span><input name="newName" placeholder="اسم المريض"></label>
       <label class="field"><span>رقم الواتساب</span><input name="newPhone" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx"></label>
     </div>
-    <div class="field-row">
-      <label class="field"><span>الخدمة</span>
-        <select name="serviceId" data-act="svcPick">
-          <option value="">— خدمة / سعر مخصص —</option>
-          ${serviceOptions(b ? b.serviceId : '')}
-        </select></label>
-      <label class="field"><span>السعر</span><input name="price" type="number" step="1" min="0" value="${b ? b.price : ''}" placeholder="0"></label>
-    </div>
+    <label class="field"><span>العنوان (اختياري)</span><input name="address" value="${esc((pat && pat.address) || '')}" placeholder="عنوان المريض"></label>
+    ${svcEditorHTML(items, disc)}
     <div class="field-row">
       ${dateFieldHTML('date', date, 'التاريخ')}
       <label class="field"><span>الوقت</span><input name="time" type="time" value="${b ? b.time : '16:00'}"></label>
@@ -2264,6 +2403,7 @@ function bookingModal(id) {
     <div class="modal-foot"><button class="btn" type="submit">${b ? 'حفظ التعديل' : 'حفظ الحجز'}</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);
+  svcRecalc(document.querySelector('#modalBody [data-svc-editor]'));
 }
 
 /* ---------- patient ---------- */
@@ -2272,7 +2412,10 @@ function patientModal(id) {
   openModal(p ? 'تعديل بيانات المريض' : 'مريض جديد', `
   <form data-form="patient" data-id="${p ? p.id : ''}">
     <label class="field"><span>الاسم</span><input name="name" value="${p ? esc(p.name) : ''}" required></label>
-    <label class="field"><span>رقم الموبايل / واتساب</span><input name="phone" inputmode="tel" dir="ltr" value="${p ? esc(p.phone || '') : ''}" placeholder="01xxxxxxxxx"></label>
+    <div class="field-row">
+      <label class="field"><span>رقم الموبايل / واتساب</span><input name="phone" inputmode="tel" dir="ltr" value="${p ? esc(p.phone || '') : ''}" placeholder="01xxxxxxxxx"></label>
+      <label class="field"><span>العنوان (اختياري)</span><input name="address" value="${p ? esc(p.address || '') : ''}" placeholder="عنوان المريض"></label>
+    </div>
     <label class="field"><span>ملاحظات طبية</span><textarea name="notes" placeholder="حساسية، أمراض مزمنة، ملاحظات">${p ? esc(p.notes || '') : ''}</textarea></label>
     <div class="modal-foot"><button class="btn" type="submit">حفظ</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
@@ -2284,11 +2427,7 @@ function visitModal(pid) {
   const bal = patientBalance(pid);
   openModal('زيارة / خدمة جديدة', `
   <form data-form="visit" data-id="${pid}">
-    <div class="field-row">
-      <label class="field"><span>الخدمة</span>
-        <select name="serviceId" data-act="svcPick"><option value="">— خدمة مخصصة —</option>${serviceOptions('')}</select></label>
-      <label class="field"><span>السعر</span><input name="price" type="number" step="1" min="0" required></label>
-    </div>
+    ${svcEditorHTML([], 0)}
     <div class="field-row">
       ${dateFieldHTML('date', todayISO(), 'التاريخ')}
       <label class="field"><span>دفع الآن (اختياري)</span><input name="paid" type="number" step="1" min="0" placeholder="0"></label>
@@ -2298,6 +2437,7 @@ function visitModal(pid) {
     <div class="modal-foot"><button class="btn" type="submit">حفظ الزيارة</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);
+  svcRecalc(document.querySelector('#modalBody [data-svc-editor]'));
 }
 
 /* ---------- payment ---------- */
@@ -2343,10 +2483,17 @@ function refreshCheckoutSum(form) {
 function checkoutModal(bid) {
   const b = db.bookings.find(x => x.id === bid);
   if (!b) return;
-  const match = b.serviceId ? serviceById(b.serviceId)
-    : (db.services || []).find(s => svcKey(s.name) === svcKey(b.serviceName || ''));
-  const base = Number(b.price) > 0 ? Number(b.price) : (match ? Number(match.price) || 0 : 0);
-  const extraName = (!match && b.serviceName) ? b.serviceName : '';
+  // الخدمات جاية من الحجز بسعرها؛ لو حجز قديم من غير سعر بنجيب سعر القايمة
+  const items = recItems(b).map(i => {
+    if (!i.price && i.serviceId) {
+      const sc = serviceById(i.serviceId);
+      if (sc && Number(sc.price) > 0) return Object.assign({}, i, { price: Number(sc.price) });
+    }
+    return i;
+  });
+  const disc = recDiscount(b);
+  const gross = Math.round(sum(items, i => i.price) * 100) / 100;
+  const net = Math.round(Math.max(0, gross - disc) * 100) / 100;
   const pbal = patientBalance(b.patientId);
   const pchg = patientCharges(b.patientId);
   const settled = pbal <= 0.001 && pchg > 0.001;
@@ -2356,19 +2503,10 @@ function checkoutModal(bid) {
   openModal('خلص الحساب — ' + b.patientName, `
   <form data-form="checkout" data-id="${b.id}" data-settled="${settled ? '1' : '0'}">
     <p class="hint" style="margin-top:0">حساب المريض دلوقتي: ${pState}</p>
-    <div class="field-row">
-      <label class="field"><span>الخدمة</span>
-        <select name="serviceId" data-act="svcPick">
-          <option value="">— خدمة / سعر مخصص —</option>
-          ${extraName ? `<option value="" data-price="${base}" selected>${esc(extraName)}${base ? ' — ' + base : ''}</option>` : ''}
-          ${serviceOptions(match ? match.id : '')}
-        </select></label>
-      <label class="field"><span>السعر</span>
-        <input name="price" type="number" step="1" min="0" value="${base || ''}" placeholder="اكتب السعر" data-act="ckPrice"></label>
-    </div>
+    ${svcEditorHTML(items, disc)}
     <div class="field-row">
       <label class="field"><span>دفع الآن</span>
-        <input name="paid" type="number" step="1" min="0" value="${settled ? '' : (base || '')}" placeholder="0" data-act="ckPaid"></label>
+        <input name="paid" type="number" step="1" min="0" value="${settled ? '' : (net || '')}" placeholder="0" data-act="ckPaid"></label>
       <label class="field"><span>طريقة الدفع</span>
         <select name="method"><option>كاش</option><option>إنستاباي</option><option>فودافون كاش</option><option>تحويل بنكي</option></select></label>
     </div>
@@ -2376,10 +2514,11 @@ function checkoutModal(bid) {
       <button type="button" class="btn ghost sm" data-act="ckPaidAll">دفع السعر كله</button>
       <button type="button" class="btn ghost sm" data-act="ckNoPay">مدفعش حاجة</button>
     </div>
-    ${checkoutSumHTML(base, settled ? 0 : base, settled)}
-    <div class="modal-foot"><button class="btn" type="submit">${settled && !base ? 'تم — سجّل الزيارة (مسدد)' : 'تم — سجّل الزيارة'}</button>
+    ${checkoutSumHTML(net, settled ? 0 : net, settled)}
+    <div class="modal-foot"><button class="btn" type="submit">${settled && !net ? 'تم — سجّل الزيارة (مسدد)' : 'تم — سجّل الزيارة'}</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);
+  svcRecalc(document.querySelector('#modalBody [data-svc-editor]'));
 }
 
 /* ---------- expense ---------- */
@@ -2699,6 +2838,13 @@ const ACTIONS = {
   },
 
   newBooking: () => bookingModal(null),
+  svcDel: (el) => {
+    const box = el.closest('[data-svc-editor]');
+    const line = el.closest('[data-svc-line]');
+    if (!line) return;
+    line.remove();
+    svcTouch(box);
+  },
   editBooking: (el) => bookingModal(el.dataset.id),
   statCard: (el) => {
     const t = el.dataset.target;
@@ -3283,16 +3429,22 @@ const FORMS = {
     let patientId = d.patientId;
     if (!patientId) {
       if (!d.newName) return toast('اختار مريض أو اكتب اسم مريض جديد');
-      const p = addRec('patients', { id: uid('pat'), name: d.newName, phone: d.newPhone || '', notes: '', createdAt: new Date().toISOString() });
+      const p = addRec('patients', { id: uid('pat'), name: d.newName, phone: d.newPhone || '', address: d.address || '', notes: '', createdAt: new Date().toISOString() });
       patientId = p.id;
+    } else if (String(d.address || '').trim() && patientById(patientId)
+      && String(patientById(patientId).address || '').trim() !== String(d.address).trim()) {
+      patchRec('patients', patientId, { address: String(d.address).trim() });
     }
-    const svc = d.serviceId ? serviceById(d.serviceId) : null;
+    const pat = patientById(patientId);
+    const sv = svcRead(form.querySelector('[data-svc-editor]'));
     const rec = {
       patientId,
-      patientName: patientById(patientId) ? patientById(patientId).name : d.newName,
-      phone: (patientById(patientId) && patientById(patientId).phone) || d.newPhone || '',
-      serviceId: d.serviceId || '', serviceName: svc ? svc.name : '',
-      price: num(d.price), date: d.date, time: d.time || '16:00', notes: d.notes || ''
+      patientName: pat ? pat.name : d.newName,
+      phone: (pat && pat.phone) || d.newPhone || '',
+      items: sv.items, discount: sv.discount,
+      serviceId: (sv.items[0] && sv.items[0].serviceId) || '',
+      serviceName: sv.items.map(i => i.name).filter(Boolean).join(' + '),
+      price: sv.net, date: d.date, time: d.time || '16:00', notes: d.notes || ''
     };
     if (id) {
       patchRec('bookings', id, rec);
@@ -3304,15 +3456,21 @@ const FORMS = {
 
   patient: (form) => {
     const d = formData(form), id = form.dataset.id;
-    if (id) { patchRec('patients', id, { name: d.name, phone: d.phone || '', notes: d.notes || '' }); }
-    else { addRec('patients', { id: uid('pat'), name: d.name, phone: d.phone || '', notes: d.notes || '', createdAt: new Date().toISOString() }); }
+    if (id) { patchRec('patients', id, { name: d.name, phone: d.phone || '', address: d.address || '', notes: d.notes || '' }); }
+    else { addRec('patients', { id: uid('pat'), name: d.name, phone: d.phone || '', address: d.address || '', notes: d.notes || '', createdAt: new Date().toISOString() }); }
     closeModal(); render(); toast('بيانات المريض اتحفظت');
   },
 
   visit: (form) => {
     const d = formData(form), pid = form.dataset.id;
-    const svc = d.serviceId ? serviceById(d.serviceId) : null;
-    const vRec = addRec('visits', { id: uid('v'), patientId: pid, date: d.date, serviceId: d.serviceId || '', serviceName: svc ? svc.name : 'خدمة مخصصة', price: num(d.price), notes: d.notes || '', createdAt: new Date().toISOString() });
+    const sv = svcRead(form.querySelector('[data-svc-editor]'));
+    const vRec = addRec('visits', {
+      id: uid('v'), patientId: pid, date: d.date,
+      items: sv.items, discount: sv.discount,
+      serviceId: (sv.items[0] && sv.items[0].serviceId) || '',
+      serviceName: sv.items.map(i => i.name).filter(Boolean).join(' + ') || 'خدمة مخصصة',
+      price: sv.net, notes: d.notes || '', createdAt: new Date().toISOString()
+    });
     const paid = num(d.paid);
     if (paid > 0) addRec('payments', { id: uid('pay'), patientId: pid, amount: paid, date: d.date, method: 'كاش', note: 'مع الزيارة', visitId: vRec.id, createdAt: new Date().toISOString() });
     closeModal(); render(); toast('الزيارة اتسجلت');
@@ -3328,16 +3486,16 @@ const FORMS = {
   checkout: (form) => {
     const d = formData(form), b = db.bookings.find(x => x.id === form.dataset.id);
     if (!b) return;
-    const priceRaw = String(d.price == null ? '' : d.price).trim();
-    const price = num(priceRaw);
+    const sv = svcRead(form.querySelector('[data-svc-editor]'));
+    const price = sv.net;
     const paid = num(d.paid);
     if (paid > price) return toast(price ? 'دفع الآن أكتر من السعر — راجع المبلغ' : 'اكتب السعر الأول قبل ما تسجل دفعة');
-    const svc = d.serviceId ? serviceById(d.serviceId) : null;
-    const serviceName = svc ? svc.name : (b.serviceName || 'متابعة');
+    const serviceName = sv.items.map(i => i.name).filter(Boolean).join(' + ') || b.serviceName || 'متابعة';
+    const firstSvc = (sv.items[0] && sv.items[0].serviceId) || b.serviceId || '';
     const wasSettled = patientBalance(b.patientId) <= 0.001 && patientCharges(b.patientId) > 0.001;
-    const vRec = addRec('visits', { id: uid('v'), patientId: b.patientId, date: b.date, serviceId: svc ? svc.id : (b.serviceId || ''), serviceName: serviceName, price: price, notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
+    const vRec = addRec('visits', { id: uid('v'), patientId: b.patientId, date: b.date, items: sv.items, discount: sv.discount, serviceId: firstSvc, serviceName: serviceName, price: price, notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
     if (paid > 0) addRec('payments', { id: uid('pay'), patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', visitId: vRec.id, createdAt: new Date().toISOString() });
-    patchRec('bookings', b.id, { status: 'done', doneAt: new Date().toISOString(), serviceName: serviceName, price: price });
+    patchRec('bookings', b.id, { status: 'done', doneAt: new Date().toISOString(), items: sv.items, discount: sv.discount, serviceId: firstSvc, serviceName: serviceName, price: price });
     closeModal(); render();
     const left = Math.round((price - paid) * 100) / 100;
     toast(!price ? (wasSettled ? 'الزيارة اتسجلت — الحساب مسدد' : 'الزيارة اتسجلت — مجانية من غير حساب')
@@ -3531,6 +3689,17 @@ function bindEvents() {
   });
 
   document.addEventListener('change', (e) => {
+    if (e.target.matches('[data-act="svcAdd"]')) {
+      const sel = e.target;
+      const box = sel.closest('[data-svc-editor]');
+      const opt = sel.selectedOptions[0];
+      if (!box || !opt) return;
+      if (opt.value === '__custom') svcAddLine(box, { name: '', price: '' });
+      else if (opt.value) svcAddLine(box, { serviceId: opt.value, name: opt.dataset.name || '', price: Number(opt.dataset.price) || 0 });
+      sel.value = '';
+      svcTouch(box);
+      return;
+    }
     if (e.target.matches('[data-act="svcPick"]')) {
       const opt = e.target.selectedOptions[0];
       const form = e.target.closest('form');
@@ -3541,6 +3710,8 @@ function bindEvents() {
   });
 
   document.addEventListener('input', (e) => {
+    const svcBox = e.target.closest && e.target.closest('[data-svc-editor]');
+    if (svcBox) { svcTouch(svcBox); return; }
     if (e.target.closest && e.target.closest('form[data-form=checkout]')) {
       refreshCheckoutSum(e.target.closest('form[data-form=checkout]'));
       return;

@@ -571,3 +571,27 @@ body{overscroll-behavior-y:contain}
 .pm-row.tot{border-color:var(--primary); background:var(--primary-weak)}
 .pm-row.tot .pm-ic{background:var(--surface)}
 @media(max-width:400px){ .pm-row{grid-template-columns:30px minmax(0,1fr) auto; } .pm-row .pm-cnt{display:none} }
+/* ===== بنود الخدمات (أكتر من خدمة) + الخصم ===== */
+.svc-editor{border:1px solid var(--line); background:var(--surface-2); border-radius:13px; padding:10px; margin-bottom:12px}
+.svc-lines{display:flex; flex-direction:column; gap:6px}
+.svc-lines:empty{display:none}
+.svc-line{display:grid; grid-template-columns:minmax(0,1fr) 88px 26px; gap:6px; align-items:center; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:7px 9px}
+.svc-line input{border:0; background:none; padding:2px 0; width:100%; outline:none; font:inherit; color:inherit; min-width:0}
+.svc-line .svc-name{font-weight:600}
+.svc-line .svc-price{text-align:end; font-weight:800; font-variant-numeric:tabular-nums; border-inline-start:1px solid var(--line); padding-inline-start:8px}
+.svc-line .svc-price:focus{border-inline-start-color:var(--primary)}
+.svc-line .svc-del{color:var(--muted); font-size:1.15rem; line-height:1; padding:0 2px; border-radius:8px}
+.svc-line .svc-del:hover{color:var(--danger); background:var(--danger-weak)}
+.svc-note{grid-column:1 / -1; font-size:.7rem; color:var(--accent); margin-top:1px}
+.svc-note:empty{display:none}
+.svc-tot{margin-top:10px; border-top:1px dashed var(--line); padding-top:9px}
+.svc-row{display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:.85rem; color:var(--muted); font-weight:700}
+.svc-row b{color:var(--text); font-variant-numeric:tabular-nums; font-weight:800}
+.svc-row.svc-net{margin-top:6px; font-size:.92rem; color:var(--text)}
+.svc-row.svc-net b{color:var(--primary-2); font-size:1.05rem}
+.svc-disc-field{margin:9px 0 0}
+.svc-break{margin:7px 0 0}
+.svc-it{display:block; line-height:1.5; font-size:.8rem; overflow-wrap:anywhere}
+.svc-it .money{font-size:.8rem}
+.svc-disc{color:var(--accent); font-weight:700}
+.led-sub{display:block; font-weight:400; font-size:.7rem; color:var(--muted); margin-top:1px}
