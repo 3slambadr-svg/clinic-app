@@ -1486,7 +1486,12 @@ function viewReports() {
       : `<p class="muted small">مفيش مدفوعات في الفترة دي.</p>`}
   </div>
 
-  ${state.reportPeriod === 'today' ? '' : `<div class="card" style="margin-top:22px">
+  ${state.reportPeriod === 'today' ? '' : state.reportPeriod === 'week' ? `<div class="card" style="margin-top:22px">
+    <h3>حركة الأسبوع يوم بيوم</h3>
+    <p class="hint" style="margin-top:-4px">تحصيل ومصروفات كل يوم من ${fmtDateShort(from)} لحد ${fmtDateShort(to)}.</p>
+    ${barChart(days, revSeries, expSeries)}
+    <div class="legend"><span><i style="background:var(--primary)"></i>تحصيل</span><span><i style="background:var(--accent)"></i>مصروفات</span></div>
+  </div>` : `<div class="card" style="margin-top:22px">
     <h3>الإيرادات والمصروفات شهريًا</h3>
     <p class="hint" style="margin-top:-4px">آخر 10 شهور، آخرهم ${esc(monthName)}. الإيراد = اللي اتحصّل فعلاً، والمصروف = المصروفات المسجلة.</p>
     ${monthBars(months)}
@@ -1494,11 +1499,11 @@ function viewReports() {
     ${monthTable(months)}
   </div>`}
 
-  <div class="card" style="margin-top:14px">
+  ${state.reportPeriod === 'week' ? '' : `<div class="card" style="margin-top:14px">
     <h3>الحركة اليومية</h3>
     ${barChart(days, revSeries, expSeries)}
     <div class="legend"><span><i style="background:var(--primary)"></i>تحصيل</span><span><i style="background:var(--accent)"></i>مصروفات</span></div>
-  </div>
+  </div>`}
 
   <div class="card" style="margin-top:14px">
     <h3>مصروفات الفترة</h3>
