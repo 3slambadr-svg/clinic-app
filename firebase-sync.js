@@ -286,6 +286,18 @@
     } catch (e) { lastError = e.message; return null; }
   }
 
+
+  async function applySnapshot(data) {
+    if (!online) throw new Error('مفيش اتصال بالسحابة');
+    if (!window.BackupCore) throw new Error('موديول النسخ الاحتياطي مش محمّل');
+    const current = {};
+    const colls = window.BackupCore.BACKUP_COLLS;
+    for (let i = 0; i < colls.length; i++) current[colls[i]] = await backupFs.listDocs(colls[i]);
+    const plan = window.BackupCore.planRestore(data, current);
+    await backupFs.applyRestore(plan, data.clinic || null);
+    return { set: plan.toSet.length, deleted: plan.toDelete.length };
+  }
+
   window.Cloud = {
     enabled: ENABLED,
     get online() { return online; },
@@ -300,7 +312,7 @@
     write: write, patch: patch, remove: remove, writeClinic: writeClinic,
     pushAll: pushAll, cloudIsEmpty: cloudIsEmpty,
     backupNow: backupNow, listBackups: listBackups, restoreBackup: restoreBackup,
-    maybeAutoBackup: maybeAutoBackup,
+    maybeAutoBackup: maybeAutoBackup, applySnapshot: applySnapshot,
     status: function () {
       if (!ENABLED) return { mode: 'local', label: 'محلي' };
       if (!authUser) return { mode: 'cloud', label: 'غير مسجل' };

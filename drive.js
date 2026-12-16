@@ -1,162 +1,207 @@
 /* ==========================================================================
-   Google Drive sync (اختياري)
-   بيشتغل بس لما تحط OAuth Client ID في الإعدادات.
-   التخزين: ملف واحد clinic-data.json جوه appDataFolder (مساحة خاصة بالتطبيق
-   مش بتظهر في Drive العادي، ومش بتاخد من مساحة المستخدم الظاهرة).
+   Google Drive — نسخ احتياطية على حساب المستخدم
+   - صلاحية ضيقة: drive.file (التطبيق يشوف بس الملفات اللي هو عملها)
+   - مجلد خاص بالتطبيق فيه ملف نسخة لكل مرة
+   - آخر 15 نسخة، والأقدم بيتحذف
+   - لو Drive مش متظبط أو مش متصل، التطبيق بيرجع للنسخ على Firestore
    ========================================================================== */
 (function () {
   'use strict';
-  const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
-  const FILE_NAME = 'clinic-data.json';
+
+  const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+  const FOLDER_NAME = 'Clinic App Backups';
+  const MAX = 15;
+  const EVERY_MS = 12 * 60 * 60 * 1000;
+
   let token = null, tokenExp = 0, tokenClient = null, gisLoading = null;
-  let pushTimer = null, busy = false, lastError = '';
+  let busy = false, lastError = '', lastSyncAt = null;
 
   const api = () => (window.ClinicApp && window.ClinicApp.getDB) ? window.ClinicApp.getDB() : null;
-  const cfg = () => { const d = api(); return d ? d.settings : {}; };
+  const settings = () => { const d = api(); return (d && d.settings) || {}; };
 
   function loadGIS() {
     if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
     if (gisLoading) return gisLoading;
-    gisLoading = new Promise((res, rej) => {
+    gisLoading = new Promise(function (res, rej) {
       const s = document.createElement('script');
       s.src = 'https://accounts.google.com/gsi/client';
       s.async = true; s.defer = true;
-      s.onload = res; s.onerror = () => rej(new Error('مش قادر أحمّل Google Identity'));
+      s.onload = res;
+      s.onerror = function () { rej(new Error('مش قادر أحمّل خدمة تسجيل جوجل')); };
       document.head.appendChild(s);
     });
     return gisLoading;
   }
 
   function getToken(interactive) {
-    return new Promise(async (resolve, reject) => {
-      const clientId = cfg().driveClientId;
-      if (!clientId) return reject(new Error('مفيش OAuth Client ID في الإعدادات'));
+    return new Promise(function (resolve, reject) {
+      const clientId = settings().driveClientId;
+      if (!clientId) return reject(new Error('NO_CLIENT_ID'));
       if (token && Date.now() < tokenExp - 60000) return resolve(token);
-      try { await loadGIS(); } catch (e) { return reject(e); }
-      if (!tokenClient) {
-        tokenClient = google.accounts.oauth2.initTokenClient({
-          client_id: clientId,
-          scope: SCOPE,
-          callback: () => {}
-        });
-      }
-      tokenClient.callback = (resp) => {
-        if (resp && resp.access_token) {
-          token = resp.access_token;
-          tokenExp = Date.now() + (Number(resp.expires_in || 3500) * 1000);
-          resolve(token);
-        } else {
-          reject(new Error('ربط حساب جوجل لم يكتمل'));
+      loadGIS().then(function () {
+        if (!tokenClient) {
+          tokenClient = google.accounts.oauth2.initTokenClient({ client_id: clientId, scope: SCOPE, callback: function () {} });
         }
-      };
-      try { tokenClient.requestAccessToken({ prompt: interactive ? 'consent' : '' }); }
-      catch (e) { reject(e); }
+        tokenClient.callback = function (resp) {
+          if (resp && resp.access_token) {
+            token = resp.access_token;
+            tokenExp = Date.now() + (Number(resp.expires_in || 3500) * 1000);
+            lastError = '';
+            resolve(token);
+          } else {
+            lastError = (resp && resp.error) || 'لم يتم الربط';
+            reject(new Error('الربط بحساب جوجل لم يكتمل'));
+          }
+        };
+        try { tokenClient.requestAccessToken({ prompt: interactive ? 'consent' : '' }); }
+        catch (e) { reject(e); }
+      }).catch(reject);
     });
   }
 
-  async function findFile(t) {
-    const q = encodeURIComponent("name='" + FILE_NAME + "' and trashed=false");
-    const r = await fetch('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id,modifiedTime,size)&q=' + q, {
-      headers: { Authorization: 'Bearer ' + t }
-    });
-    if (!r.ok) throw new Error('Drive list ' + r.status);
-    const j = await r.json();
-    return (j.files && j.files[0]) || null;
-  }
-
-  async function download(t, id) {
-    const r = await fetch('https://www.googleapis.com/drive/v3/files/' + id + '?alt=media', { headers: { Authorization: 'Bearer ' + t } });
-    if (!r.ok) throw new Error('Drive download ' + r.status);
+  async function jfetch(url, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ Authorization: 'Bearer ' + token }, opts.headers || {});
+    const r = await fetch(url, opts);
+    if (r.status === 401) { token = null; throw new Error('انتهت صلاحية الربط — اضغط «إعادة ربط»'); }
+    if (!r.ok) {
+      let msg = 'Drive ' + r.status;
+      try { const j = await r.json(); if (j.error && j.error.message) msg = j.error.message; } catch (e) {}
+      throw new Error(msg);
+    }
+    if (opts.method === 'DELETE') return true;
     return await r.json();
   }
 
-  async function createFile(t, data) {
-    const boundary = '-------clinic' + Date.now();
-    const meta = JSON.stringify({ name: FILE_NAME, parents: ['appDataFolder'], mimeType: 'application/json' });
-    const body =
-      '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta + '\r\n' +
-      '--' + boundary + '\r\nContent-Type: application/json\r\n\r\n' + JSON.stringify(data) + '\r\n' +
-      '--' + boundary + '--';
-    const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+  async function ensureFolder() {
+    const q = encodeURIComponent("name='" + FOLDER_NAME + "' and mimeType='application/vnd.google-apps.folder' and trashed=false");
+    const res = await jfetch('https://www.googleapis.com/drive/v3/files?spaces=drive&q=' + q + '&fields=files(id,name)');
+    if (res.files && res.files.length) return res.files[0].id;
+    const created = await jfetch('https://www.googleapis.com/drive/v3/files?fields=id', {
       method: 'POST',
-      headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'multipart/related; boundary=' + boundary },
-      body
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder' })
     });
-    if (!r.ok) throw new Error('Drive create ' + r.status);
-    return await r.json();
+    return created.id;
   }
 
-  async function updateFile(t, id, data) {
-    const r = await fetch('https://www.googleapis.com/upload/drive/v3/files/' + id + '?uploadType=media', {
-      method: 'PATCH',
-      headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
-      body: JSON.stringify(data)
+  async function listBackups() {
+    await getToken(false);
+    const folderId = await ensureFolder();
+    const q = encodeURIComponent("'" + folderId + "' in parents and trashed=false");
+    const res = await jfetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&orderBy=createdTime desc&fields=files(id,name,createdTime,size)&pageSize=100');
+    return (res.files || []).map(function (f) {
+      return { id: f.id, name: f.name, createdAt: f.createdTime, bytes: Number(f.size || 0) };
     });
-    if (!r.ok) throw new Error('Drive update ' + r.status);
-    return await r.json();
   }
 
-  function stamp(d) { return new Date((d && d.updatedAt) || 0).getTime(); }
+  async function upload(snapshot, meta) {
+    await getToken(false);
+    const folderId = await ensureFolder();
+    const enc = await window.BackupCore.encodePayload(snapshot);
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 13);
+    const name = 'clinic-backup-' + stamp + '.json';
+    const boundary = '-------clinic' + Date.now();
+    const metadata = {
+      name: name,
+      parents: [folderId],
+      mimeType: 'application/json',
+      description: 'نسخة احتياطية تلقائية — ' + (meta && meta.records ? meta.records + ' سجل' : '')
+    };
+    const body =
+      '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(metadata) + '\r\n' +
+      '--' + boundary + '\r\nContent-Type: application/json\r\n\r\n' + enc.payload + '\r\n' +
+      '--' + boundary + '--';
+    const res = await jfetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime', {
+      method: 'POST',
+      headers: { 'Content-Type': 'multipart/related; boundary=' + boundary },
+      body: body
+    });
+    // الدوران: آخر 15 بس
+    const list = await listBackups();
+    const extra = list.slice(MAX);
+    for (const f of extra) { try { await jfetch('https://www.googleapis.com/drive/v3/files/' + f.id, { method: 'DELETE' }); } catch (e) {} }
+    lastSyncAt = new Date().toISOString();
+    return { file: res, removed: extra.length, encoding: enc.encoding, bytes: enc.payload.length };
+  }
+
+  async function download(fileId) {
+    await getToken(false);
+    const r = await fetch('https://www.googleapis.com/drive/v3/files/' + fileId + '?alt=media', {
+      headers: { Authorization: 'Bearer ' + token }
+    });
+    if (!r.ok) throw new Error('مش قادر أنزّل النسخة (' + r.status + ')');
+    const text = await r.text();
+    return await window.BackupCore.decodePayload('gzip+b64', text);
+  }
 
   const DriveSync = {
+    get configured() { return !!settings().driveClientId; },
+    get connected() { return !!token && Date.now() < tokenExp; },
+
     status() {
-      const c = cfg();
-      if (!c.driveClientId) {
-        return { configured: false, connected: false, message: 'المزامنة مش مفعّلة: محتاج OAuth Client ID من Google Cloud Console (خطوات في README). لحد ما تجهزه، استخدم النسخ الاحتياطي (تنزيل/استيراد).' };
+      if (!this.configured) {
+        return { configured: false, connected: false, label: 'مش متظبط', message: 'محتاج OAuth Client ID من Google Cloud بتاعك. لحد ما تحطه، النسخ الاحتياطي بيتحفظ في قاعدة البيانات السحابية.' };
       }
-      if (!token) {
-        return { configured: true, connected: false, message: 'الـ Client ID متسجل. اضغط "ربط الحساب" ووافق على الوصول لمساحة التطبيق على Drive.' };
+      if (!this.connected) {
+        return { configured: true, connected: false, label: 'مش متصل', message: 'الـ Client ID متسجل. اضغط «ربط حساب جوجل» ووافق على الوصول لملفات التطبيق بس.' };
       }
-      const s = c.lastSyncAt ? new Date(c.lastSyncAt).toLocaleString('ar-EG-u-nu-latn') : 'لسه';
-      return { configured: true, connected: true, message: 'متصل بـ Google Drive. آخر مزامنة: ' + s + (lastError ? ' · آخر خطأ: ' + lastError : '') };
+      return { configured: true, connected: true, label: 'متصل', message: 'متصل بحساب جوجل. النسخ بتتحفظ في مجلد "' + FOLDER_NAME + '" على درايفك (آخر ' + MAX + ' نسخة).' };
     },
 
     async connect() {
       try {
         await getToken(true);
-        await DriveSync.syncNow();
+        await this.backupNow();
+        return { ok: true };
       } catch (e) {
         lastError = e.message;
-        if (window.toast) window.toast('ربط جوجل فشل: ' + e.message);
+        return { ok: false, error: e.message };
       }
     },
 
-    async syncNow() {
-      if (busy) return;
-      const d = api();
-      if (!d) return;
+    async disconnect() {
+      token = null; tokenExp = 0;
+      return { ok: true };
+    },
+
+    async backupNow() {
+      const db = api();
+      if (!db) throw new Error('التطبيق لسه بيحمّل');
+      if (busy) return { skipped: 'busy' };
       busy = true;
       try {
-        const t = await getToken(false);
-        const remote = await findFile(t);
-        if (!remote) {
-          await createFile(t, d);
-        } else {
-          const remoteData = await download(t, remote.id);
-          if (stamp(remoteData) > stamp(d)) {
-            // الداتا على Drive أحدث: نستوردها
-            if (window.confirm && window.confirm('فيه بيانات أحدث على Drive. تحمّلها على الجهاز ده؟ (هتستبدل اللي هنا)')) {
-              window.ClinicApp.replaceDB(remoteData);
-            } else {
-              await updateFile(t, remote.id, d);
-            }
-          } else {
-            await updateFile(t, remote.id, d);
-          }
-        }
-        d.settings.lastSyncAt = new Date().toISOString();
-        if (window.ClinicApp) window.ClinicApp.save();
-        lastError = '';
-      } catch (e) {
-        lastError = e.message;
+        const snap = window.BackupCore.snapshotFromDB(db);
+        const r = await upload(snap, { records: snap.records });
+        return r;
       } finally { busy = false; }
     },
 
-    onLocalChange() {
-      if (!token) return;
-      clearTimeout(pushTimer);
-      pushTimer = setTimeout(() => { DriveSync.syncNow(); }, 5000);
-    }
+    async listBackups() { return await listBackups(); },
+
+    async restore(fileId) {
+      const data = await download(fileId);
+      if (!window.Cloud || !Cloud.online) {
+        // محلي: نطبّق على الداتا المحلية
+        const res = window.BackupCore.applyToLocalDB(data);
+        return res;
+      }
+      return await Cloud.applySnapshot(data);
+    },
+
+    async maybeAuto(db, isAdmin) {
+      if (!isAdmin || !this.connected) return { skipped: 'drive-not-connected' };
+      try {
+        const list = await listBackups();
+        const newest = list.length ? Date.parse(list[0].createdAt) : 0;
+        if (newest && (Date.now() - newest) < EVERY_MS) return { skipped: 'recent' };
+        const r = await this.backupNow();
+        return { created: r };
+      } catch (e) { lastError = e.message; return { error: e.message }; }
+    },
+
+    get lastError() { return lastError; },
+    get lastSyncAt() { return lastSyncAt; }
   };
 
   window.DriveSync = DriveSync;

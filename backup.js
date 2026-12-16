@@ -147,6 +147,41 @@
     return { created: res.meta, removed: res.removed };
   }
 
+
+  /* ---------- من وإلى قاعدة البيانات المحلية ---------- */
+  function snapshotFromDB(db) {
+    const snap = {};
+    let total = 0;
+    BACKUP_COLLS.forEach(function (c) {
+      snap[c] = (db[c] || []).map(function (x) { return Object.assign({}, x); });
+      total += snap[c].length;
+    });
+    snap.clinic = Object.assign({}, db.clinic || {});
+    snap.records = total;
+    snap.takenAt = new Date().toISOString();
+    return snap;
+  }
+
+  function applyToLocalDB(data) {
+    const app = root.ClinicApp;
+    if (!app || !app.getDB) throw new Error('التطبيق مش جاهز');
+    const db = app.getDB();
+    const plan = planRestore(data, db);
+    plan.toDelete.forEach(function (o) {
+      db[o.coll] = (db[o.coll] || []).filter(function (x) { return x.id !== o.id; });
+    });
+    plan.toSet.forEach(function (o) {
+      if (!db[o.coll]) db[o.coll] = [];
+      const arr = db[o.coll];
+      const i = arr.findIndex(function (x) { return x.id === o.id; });
+      if (i >= 0) arr[i] = Object.assign({}, o.data); else arr.push(Object.assign({}, o.data));
+    });
+    if (data.clinic) db.clinic = Object.assign({}, data.clinic);
+    app.save();
+    if (app.render) app.render();
+    return { set: plan.toSet.length, deleted: plan.toDelete.length };
+  }
+
   root.BackupCore = {
     BACKUP_COLLS: BACKUP_COLLS,
     MAX_BACKUPS: MAX_BACKUPS,
@@ -158,6 +193,8 @@
     toRotate: toRotate,
     runBackup: runBackup,
     restore: restore,
-    maybeAuto: maybeAuto
+    maybeAuto: maybeAuto,
+    snapshotFromDB: snapshotFromDB,
+    applyToLocalDB: applyToLocalDB
   };
 })(typeof window !== 'undefined' ? window : globalThis);

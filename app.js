@@ -173,7 +173,7 @@ function saveDB(immediate) {
   };
   clearTimeout(saveTimer);
   if (immediate) write(); else saveTimer = setTimeout(write, 120);
-  if (window.DriveSync) window.DriveSync.onLocalChange();
+  if (window.DriveSync && typeof window.DriveSync.onLocalChange === 'function') window.DriveSync.onLocalChange();
 }
 
 
@@ -313,10 +313,17 @@ async function startApp() {
   $('#avatar').textContent = initials(user.name);
   render();
   checkNotifications();
-  if (cloudEnabled() && u.role === 'admin' && window.Cloud && Cloud.maybeAutoBackup) {
-    Cloud.maybeAutoBackup(db, true).then(function (r) {
-      if (r && r.created) { toast('اتعملت نسخة احتياطية تلقائية'); if (state.route === 'settings') loadBackupList(); }
-    });
+  if (u.role === 'admin') {
+    const driveOn = window.DriveSync && window.DriveSync.connected;
+    if (driveOn) {
+      window.DriveSync.maybeAuto(db, true).then(function (r) {
+        if (r && r.created) { toast('اتعملت نسخة احتياطية على درايف'); if (state.route === 'settings') render(); }
+      });
+    } else if (cloudEnabled() && window.Cloud && Cloud.maybeAutoBackup) {
+      Cloud.maybeAutoBackup(db, true).then(function (r) {
+        if (r && r.created) { toast('اتعملت نسخة احتياطية تلقائية'); if (state.route === 'settings') loadBackupList(); }
+      });
+    }
   }
 }
 
@@ -1189,7 +1196,7 @@ function barChart(days, rev, exp) {
 function viewSettings() {
   const u = currentUser();
   const isAdmin = u.role === 'admin';
-  const drive = (window.DriveSync && window.DriveSync.status) ? window.DriveSync.status() : { configured: false, connected: false, message: 'مش متاح' };
+  const drive = (window.DriveSync && window.DriveSync.status) ? Object.assign({ label: 'مش متظبط', error: '' }, window.DriveSync.status(), { error: (window.DriveSync && window.DriveSync.lastError) || '' }) : { configured: false, connected: false, label: 'مش متاح', message: 'مش متاح', error: '' };
   const sync = (window.Cloud && Cloud.status) ? Cloud.status() : { mode: 'local', label: 'محلي' };
   const cloudConfigured = !!(window.Cloud && Cloud.enabled);
   const overridden = cloudConfigured && localMode();
@@ -1308,20 +1315,29 @@ function viewSettings() {
     <p class="hint">الحساب: ${esc((Cloud.user && Cloud.user.email) || '')} · المشروع: ${esc((window.FIREBASE_CONFIG && FIREBASE_CONFIG.projectId) || '')}</p>
     ${Cloud.error ? `<p class="hint" style="color:var(--danger)">آخر خطأ: ${esc(Cloud.error)}</p>` : ''}
     <button class="btn ghost sm" data-act="useLocal" style="margin-top:8px">استخدام محلي على الجهاز ده</button>
-  </div>` : (overridden ? '' : `<div class="card">
-    <h3>Google Drive (مزامنة)</h3>
-    <p class="small ${drive.connected ? 'muted' : 'muted'}">${esc(drive.message || '')}</p>
+  </div>` : ''}
+
+  ${isAdmin ? `<div class="card">
+    <h3>Google Drive — نسخ احتياطية</h3>
+    <div class="row wrap" style="gap:8px">
+      <span class="pill ${drive.connected ? 'ok' : drive.configured ? 'warn' : ''}">${esc(drive.label || 'مش متظبط')}</span>
+      ${drive.lastSyncAt ? `<span class="hint">آخر نسخة: ${esc(new Date(drive.lastSyncAt).toLocaleString('ar-EG-u-nu-latn'))}</span>` : ''}
+    </div>
+    <p class="small muted" style="margin-top:8px">${esc(drive.message || '')}</p>
     <form data-form="drive" style="margin-top:8px">
       <label class="field"><span>OAuth Client ID</span>
         <input name="clientId" dir="ltr" value="${esc(db.settings.driveClientId || '')}" placeholder="xxxxx.apps.googleusercontent.com"></label>
       <div class="row wrap" style="gap:8px">
         <button class="btn" type="submit">حفظ</button>
-        <button class="btn ghost" type="button" data-act="driveConnect">${drive.connected ? 'إعادة ربط' : 'ربط الحساب'}</button>
-        <button class="btn ghost" type="button" data-act="driveNow" ${drive.connected ? '' : 'disabled'}>مزامنة دلوقتي</button>
+        <button class="btn ghost" type="button" data-act="driveConnect">${drive.connected ? 'إعادة ربط' : 'ربط حساب جوجل'}</button>
+        <button class="btn ghost" type="button" data-act="driveBackup" ${drive.connected ? '' : 'disabled'}>نسخة على درايف دلوقتي</button>
+        ${drive.connected ? `<button class="btn ghost" type="button" data-act="driveList">عرض نسخ درايف</button>` : ''}
       </div>
     </form>
-    <p class="hint" style="margin-top:8px">المزامنة الحقيقية مع Drive محتاجة Client ID من مشروع Google Cloud بتاعك. لحد ما تعمله، استخدم النسخ الاحتياطي فوق.</p>
-  </div>`)}
+    ${drive.error ? `<p class="hint" style="color:var(--danger);margin-top:6px">آخر خطأ: ${esc(drive.error)}</p>` : ''}
+    <div id="driveListBox" class="small" style="margin-top:8px"></div>
+    <p class="hint" style="margin-top:8px">لما درايف يكون متصل، النسخة التلقائية كل 12 ساعة بتتحفظ على درايفك (آخر 15 نسخة). ولو مش متصل، بتتحفظ في قاعدة البيانات السحابية زي دلوقتي.</p>
+  </div>` : ''}
 
   ${isAdmin ? `<div class="card" style="border-color:var(--danger)">
     <h3>منطقة خطر</h3>
@@ -1798,8 +1814,55 @@ const ACTIONS = {
     saveDB(); render(); toast('النسخة اتنزلت');
   },
   importPick: () => $('#importFile').click(),
-  driveConnect: async () => { if (window.DriveSync) await window.DriveSync.connect(); render(); },
-  driveNow: async () => { if (window.DriveSync) { await window.DriveSync.syncNow(); render(); } },
+  driveConnect: async () => {
+    if (!window.DriveSync) return;
+    if (!db.settings.driveClientId) return toast('حط الـ OAuth Client ID الأول واضغط حفظ');
+    toast('بيفتح موافقة جوجل…');
+    const r = await window.DriveSync.connect();
+    if (r && r.ok) toast('اتربط بجوجل واتعملت أول نسخة');
+    else toast('الربط فشل: ' + ((r && r.error) || 'حاول تاني'));
+    render();
+  },
+  driveBackup: async () => {
+    try {
+      toast('بيعمل نسخة على درايف…');
+      const r = await window.DriveSync.backupNow();
+      toast('اتعملت نسخة على درايف' + (r && r.removed ? ' واتمسحت ' + r.removed + ' قديمة' : ''));
+      render();
+    } catch (e) { toast('فشلت: ' + (e.message || e)); render(); }
+  },
+  driveList: async () => {
+    const box = $('#driveListBox');
+    if (!box) return;
+    box.innerHTML = '<span class="muted">بتحميل…</span>';
+    try {
+      const list = await window.DriveSync.listBackups();
+      if (!list.length) { box.innerHTML = '<span class="muted">مفيش نسخ على درايف لسه.</span>'; return; }
+      box.innerHTML = list.map(function (b) {
+        const when = new Date(b.createdAt).toLocaleString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        return '<div class="list-item" style="margin-top:6px"><div class="who" style="flex:1"><b>' + esc(when) + '</b><small>' + Math.max(1, Math.round((b.bytes || 0) / 1024)) + ' كيلوبايت</small></div>' +
+          '<button class="btn ghost sm" data-act="driveRestore" data-id="' + esc(b.id) + '">استعادة</button></div>';
+      }).join('');
+    } catch (e) { box.innerHTML = '<span class="muted">مش قادر أجيب النسخ: ' + esc(e.message || '') + '</span>'; }
+  },
+  driveRestore: (el) => {
+    const id = el.dataset.id;
+    openModal('استعادة نسخة من درايف', `
+      <p class="small">الاستعادة هترجّع بيانات العيادة زي ما كانت في النسخة دي بالظبط: أي سجل اتضاف بعدها هيتحذف، وأي تعديل أو حذف هيرجع.</p>
+      <p class="small" style="color:var(--danger);font-weight:600">ده تغيير كبير ومش بيترجع بضغطة. متأكد؟</p>
+      <div class="modal-foot"><button class="btn danger" data-act="driveRestoreConfirm" data-id="${esc(id)}">أيوه، استرجع</button>
+        <button class="btn ghost" data-act="closeModal">إلغاء</button></div>`);
+  },
+  driveRestoreConfirm: async (el) => {
+    const id = el.dataset.id;
+    closeModal();
+    try {
+      toast('بيسترجع…');
+      const r = await window.DriveSync.restore(id);
+      toast('اترجعت: ' + r.set + ' سجل، واتمسح ' + r.deleted);
+      render();
+    } catch (e) { toast('الاستعادة فشلت: ' + (e.message || e)); }
+  },
   resetAll: () => {
     if (!confirm('ده هيمسح كل بيانات العيادة من الجهاز. متأكد؟')) return;
     if (!confirm('آخر تأكيد: مسح نهائي؟')) return;
