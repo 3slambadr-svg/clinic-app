@@ -74,6 +74,15 @@ function waLink(phone, text) {
   if (!n) return '';
   return 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '');
 }
+function waChatHref(phone, text) {
+  const n = waNumber(phone);
+  if (!n) return '';
+  const web = 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '');
+  // أندرويد: نجرب نفتح واتساب بيزنس بالباكتدج بتاعه، ولو مش متسطب بيروح على wa.me
+  if (!/Android/i.test(navigator.userAgent || '')) return web;
+  const q = '?phone=' + n + (text ? '&text=' + encodeURIComponent(text) : '');
+  return 'intent://send' + q + '#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
+}
 function saveRxFiles(files) {
   (files || []).forEach(f => {
     const a = document.createElement('a');
@@ -2156,10 +2165,10 @@ const ACTIONS = {
       toast('المريض ملوش رقم واتساب — الصورة اتحفظت على جهازك');
       return;
     }
-    const link = waLink(p.phone, text);
+    const link = waChatHref(p.phone, text);
     closeModal();
-    window.open(link, '_blank');
     toast('الصورة اتحفظت في المعرض — دوس + في واتساب وارفقها');
+    window.location.href = link;
   },
   rxSendWa: async () => {
     if (!pendingRx) return;
