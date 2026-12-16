@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BB';
+const APP_VERSION = '1.0.0 · 20261217BC';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1713,7 +1713,7 @@ function viewReports() {
         <th>المريض</th><th>المبلغ</th><th>التاريخ</th><th>ملاحظة</th></tr></thead><tbody>
       ${payRows.map(p => `<tr data-act="openPatient" data-id="${p.patientId}" style="cursor:pointer">
         <td>${esc(patientName(p.patientId))}</td><td>${plainMoney(p.amount)}</td>
-        <td>${fmtDateShort(p.date)}</td><td class="muted small">${esc(p.note || p.method || '')}</td></tr>`).join('')}
+        <td dir="ltr">${dmy(p.date)}</td><td class="muted small">${esc(p.note || p.method || '')}</td></tr>`).join('')}
       </tbody></table></div>` : `<p class="muted small">مفيش مدفوعات في الفترة دي.</p>`}
   </div>`;
 
@@ -1724,7 +1724,7 @@ function viewReports() {
         <th>النوع</th><th>المبلغ</th><th>التاريخ</th><th>ملاحظة</th></tr></thead><tbody>
       ${expenses.slice().sort((a, b) => b.date.localeCompare(a.date)).map(e => `<tr>
         <td>${esc(e.category)}</td><td>${plainMoney(e.amount)}</td>
-        <td>${fmtDateShort(e.date)}</td><td class="muted small">${esc(e.note || '')}</td></tr>`).join('')}
+        <td dir="ltr">${dmy(e.date)}</td><td class="muted small">${esc(e.note || '')}</td></tr>`).join('')}
       </tbody></table></div>` : `<p class="muted small">مفيش مصروفات.</p>`}
   </div>`;
 
@@ -1798,16 +1798,6 @@ function viewReports() {
 
   ${patientsCard}
 
-  ${isCustom ? paymentsCustom : `<div class="card" style="margin-top:14px">
-    <h3>مدفوعات الفترة (${payments.length})</h3>
-    ${payments.length ? `<div class="table-wrap"><table><thead><tr><th>المريض</th><th>المبلغ</th><th>التاريخ</th></tr></thead>
-      <tbody>${payShown.map(p => `<tr>
-        <td>${esc(patientName(p.patientId))}</td><td>${money(p.amount)}</td><td>${fmtDateShort(p.date)}</td></tr>`).join('')}
-      </tbody></table></div>
-      ${payRows.length > 8 ? `<button class="btn ghost sm" style="margin-top:12px;width:100%" data-act="repPayAll">${state.repPayAll ? 'اعرض أقل' : `شوف كل ${payRows.length} دفعة`}</button>` : ''}`
-      : `<p class="muted small">مفيش مدفوعات في الفترة دي.</p>`}
-  </div>`}
-
   ${state.reportPeriod === 'today' ? '' : isCustom ? `<div class="card" style="margin-top:22px">
     <h3>حركة الفترة يوم بيوم</h3>
     <p class="hint" style="margin-top:-4px">تحصيل ومصروفات كل يوم من ${fmtDateShort(from)} لحد ${fmtDateShort(to)}.</p>
@@ -1835,9 +1825,19 @@ function viewReports() {
   ${isCustom ? expensesCustom : `<div class="card" style="margin-top:14px">
     <h3>مصروفات الفترة</h3>
     ${expenses.length ? expenses.slice().sort((a, b) => b.date.localeCompare(a.date)).map(e => `<div class="row" style="margin-top:6px">
-      <span class="small" style="flex:1">${esc(e.category)} <span class="muted">· ${fmtDateShort(e.date)}</span></span><span class="money">${money(e.amount)}</span></div>`).join('')
+      <span class="small" style="flex:1">${esc(e.category)} <span class="muted" dir="ltr">· ${dmy(e.date)}</span></span><span class="money">${money(e.amount)}</span></div>`).join('')
       : `<p class="muted small">مفيش مصروفات.</p>`}
 </div>`}
+
+  ${isCustom ? paymentsCustom : `<div class="card" style="margin-top:14px">
+    <h3>مدفوعات الفترة (${payments.length})</h3>
+    ${payments.length ? `<div class="table-wrap"><table><thead><tr><th>المريض</th><th>المبلغ</th><th>التاريخ</th></tr></thead>
+      <tbody>${payShown.map(p => `<tr>
+        <td>${esc(patientName(p.patientId))}</td><td>${money(p.amount)}</td><td dir="ltr">${dmy(p.date)}</td></tr>`).join('')}
+      </tbody></table></div>
+      ${payRows.length > 8 ? `<button class="btn ghost sm" style="margin-top:12px;width:100%" data-act="repPayAll">${state.repPayAll ? 'اعرض أقل' : `شوف كل ${payRows.length} دفعة`}</button>` : ''}`
+      : `<p class="muted small">مفيش مدفوعات في الفترة دي.</p>`}
+  </div>`}
   </div>`;
 }
 
