@@ -1,0 +1,112 @@
+rules_version = '2';
+
+// قواعد أمان Firestore لتطبيق العيادة.
+// كل البيانات تحت clinics/main، وكل مستخدم عنده مستند في clinics/main/users/{uid}
+// فيه الدور (admin/assistant) والصلاحيات (perms) وحالة التفعيل (active).
+//
+// طريقة التركيب: Firebase Console → Firestore Database → Rules → الصق ده → Publish.
+//
+// نصيحة: بعد ما تعمل حسابك، تقدر تقفل إنشاء العيادة على إيميلك انت بس
+// بإضافة الشرط: request.auth.token.email == 'your@gmail.com'
+// في قاعدة create بتاعة /clinics/{cid}.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function memberPath(cid) {
+      return /databases/$(database)/documents/clinics/$(cid)/users/$(request.auth.uid);
+    }
+    function isMember(cid) {
+      return request.auth != null
+        && exists(memberPath(cid))
+        && get(memberPath(cid)).data.active == true;
+    }
+    function myData(cid) {
+      return get(memberPath(cid)).data;
+    }
+    function isAdmin(cid) {
+      return isMember(cid) && myData(cid).role == 'admin';
+    }
+    function can(cid, p) {
+      return isMember(cid) && (myData(cid).role == 'admin' || myData(cid).perms.get(p, false) == true);
+    }
+
+    match /clinics/{cid} {
+
+      // أول مرة: أي مستخدم مسجل يقدر ينشئ العيادة لو مش موجودة، بشرط يكون هو المالك
+      allow read: if isMember(cid);
+      allow create: if request.auth != null
+        && !exists(/databases/$(database)/documents/clinics/$(cid))
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if isAdmin(cid);
+
+      match /users/{uid} {
+        allow read: if isMember(cid) || request.auth.uid == uid;
+
+        // المستخدم ينشئ مستنده هو بس: مساعد غير مفعّل، أو المدير الأول صاحب العيادة
+        allow create: if request.auth.uid == uid && (
+          (request.resource.data.role == 'assistant'
+            && request.resource.data.active == false
+            && request.resource.data.email == request.auth.token.email)
+          || (request.resource.data.role == 'admin'
+            && request.resource.data.active == true
+            && get(/databases/$(database)/documents/clinics/$(cid)).data.ownerUid == request.auth.uid)
+        );
+
+        // التفعيل والصلاحيات بيد الأدمن بس
+        allow update, delete: if isAdmin(cid);
+      }
+
+      match /services/{doc} {
+        allow read: if isMember(cid);
+        allow write: if can(cid, 'prices');
+      }
+
+      match /drugs/{doc} {
+        allow read: if isMember(cid);
+        allow write: if can(cid, 'prescribe') || can(cid, 'prices');
+      }
+
+      match /patients/{doc} {
+        allow read: if can(cid, 'patients') || can(cid, 'accounts') || can(cid, 'book');
+        allow create, update: if can(cid, 'patients') || can(cid, 'book');
+        allow delete: if can(cid, 'patients') && can(cid, 'delete');
+      }
+
+      match /bookings/{doc} {
+        allow read: if can(cid, 'book') || can(cid, 'checkin') || can(cid, 'patients');
+        allow create, update: if can(cid, 'book') || can(cid, 'checkin');
+        allow delete: if can(cid, 'delete');
+      }
+
+      match /visits/{doc} {
+        allow read: if can(cid, 'accounts') || can(cid, 'patients');
+        allow create: if can(cid, 'accounts') || can(cid, 'checkin') || can(cid, 'book');
+        allow update: if can(cid, 'accounts');
+        allow delete: if can(cid, 'accounts') && can(cid, 'delete');
+      }
+
+      match /payments/{doc} {
+        allow read: if can(cid, 'accounts');
+        allow create: if can(cid, 'accounts');
+        allow update, delete: if can(cid, 'accounts') && can(cid, 'delete');
+      }
+
+      match /expenses/{doc} {
+        allow read: if can(cid, 'expenses') || can(cid, 'reports');
+        allow write: if can(cid, 'expenses');
+      }
+
+      match /prescriptions/{doc} {
+        allow read: if can(cid, 'prescribe') || can(cid, 'patients');
+        allow create, update: if can(cid, 'prescribe');
+        allow delete: if can(cid, 'prescribe') && can(cid, 'delete');
+      }
+
+      match /followups/{doc} {
+        allow read: if can(cid, 'patients') || can(cid, 'book');
+        allow write: if can(cid, 'patients') || can(cid, 'book');
+      }
+    }
+  }
+}

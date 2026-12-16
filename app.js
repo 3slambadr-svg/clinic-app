@@ -176,6 +176,31 @@ function saveDB(immediate) {
   if (window.DriveSync) window.DriveSync.onLocalChange();
 }
 
+
+/* -------- كتابة موحّدة: بتحدّث المحلي + السحابة لو مفعّلة -------- */
+function addRec(coll, obj) {
+  obj.id = obj.id || uid(coll.slice(0, 3));
+  db[coll].push(obj); saveDB();
+  if (window.Cloud && Cloud.online) Cloud.write(coll, obj.id, obj);
+  return obj;
+}
+function patchRec(coll, id, patchObj) {
+  const it = db[coll].find(x => x.id === id);
+  if (it) Object.assign(it, patchObj);
+  saveDB();
+  if (window.Cloud && Cloud.online) Cloud.patch(coll, id, patchObj);
+  return it;
+}
+function delRec(coll, id) {
+  db[coll] = db[coll].filter(x => x.id !== id);
+  saveDB();
+  if (window.Cloud && Cloud.online) Cloud.remove(coll, id);
+}
+function patchClinic(patchObj) {
+  Object.assign(db.clinic, patchObj); saveDB();
+  if (window.Cloud && Cloud.online) Cloud.writeClinic(patchObj);
+}
+
 /* ---------------------------- auth ---------------------------- */
 function sessionGet() {
   try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { return null; }
@@ -187,6 +212,11 @@ function sessionClear() { localStorage.removeItem(SESSION_KEY); }
 
 function currentUser() {
   if (!me) return null;
+  if (me.doc) {
+    const fresh = db.users.find(u => u.id === me.userId);
+    if (fresh) me.doc = Object.assign({}, me.doc, fresh);
+    return me.doc.active === false ? null : me.doc;
+  }
   return db.users.find(u => u.id === me.userId && u.active !== false) || null;
 }
 function can(perm) {
@@ -286,9 +316,167 @@ async function startApp() {
 }
 
 function logout() {
+  closeModal();
+  if (cloudEnabled()) {
+    clearInterval(pendingTimer);
+    Cloud.signOutUser().then(() => { me = null; showCloudAuth(); }).catch(() => {});
+    return;
+  }
   sessionClear(); me = null;
   $('#app').hidden = true;
   showLock();
+}
+
+
+/* ---------------------------- cloud (Firebase) ---------------------------- */
+let setupBusy = false;
+
+function cloudEnabled() { return !!(window.Cloud && Cloud.enabled); }
+
+function cloudSetupHTML() {
+  return `
+  <p class="muted small" style="margin-bottom:14px">أول مرة تفتح التطبيق. اعمل حساب الدكتور (المدير) بكلمة سر. البيانات هتتحفظ في السحابة وتظهر على كل الأجهزة.</p>
+  <form data-form="cloudSetup">
+    <label class="field"><span>اسم العيادة</span>
+      <input name="clinicName" value="${esc(db ? db.clinic.name : 'دكتور محمود سعيد بدر')}" required></label>
+    <label class="field"><span>اسمك</span>
+      <input name="name" placeholder="د. محمود سعيد بدر" required></label>
+    <label class="field"><span>البريد الإلكتروني</span>
+      <input name="email" type="email" inputmode="email" placeholder="name@gmail.com" required autocomplete="email"></label>
+    <div class="field-row">
+      <label class="field"><span>كلمة السر</span>
+        <input name="pass" type="password" minlength="6" required autocomplete="new-password"></label>
+      <label class="field"><span>تأكيد كلمة السر</span>
+        <input name="pass2" type="password" minlength="6" required autocomplete="new-password"></label>
+    </div>
+    <button class="btn block" type="submit">إنشاء الحساب وفتح التطبيق</button>
+    <p class="hint" style="margin-top:10px">بعد كده تقدر تدخل من أي جهاز بنفس الإيميل وكلمة السر.</p>
+  </form>`;
+}
+
+function cloudLoginHTML() {
+  return `
+  <form data-form="cloudLogin">
+    <label class="field"><span>البريد الإلكتروني</span>
+      <input name="email" type="email" inputmode="email" required autocomplete="username"></label>
+    <label class="field"><span>كلمة السر</span>
+      <input name="pass" type="password" required autocomplete="current-password"></label>
+    <button class="btn block" type="submit">دخول</button>
+  </form>
+  <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
+    <button class="btn ghost sm" data-act="cloudSignupForm">مساعد جديد؟ اعمل حساب</button>
+    <button class="btn ghost sm" data-act="cloudReset">نسيت كلمة السر</button>
+  </div>`;
+}
+
+function cloudSignupHTML() {
+  return `
+  <p class="muted small" style="margin-bottom:12px">اعمل حسابك بنفس الإيميل اللي الدكتور يعرفه. بعد ما تعمله، الدكتور هيوافق عليك من الإعدادات.</p>
+  <form data-form="cloudSignup">
+    <label class="field"><span>اسمك</span><input name="name" required></label>
+    <label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" inputmode="email" required autocomplete="email"></label>
+    <div class="field-row">
+      <label class="field"><span>كلمة السر</span><input name="pass" type="password" minlength="6" required autocomplete="new-password"></label>
+      <label class="field"><span>تأكيد كلمة السر</span><input name="pass2" type="password" minlength="6" required autocomplete="new-password"></label>
+    </div>
+    <button class="btn block" type="submit">إنشاء حساب مساعد</button>
+    <button class="btn ghost block" type="button" data-act="cloudLoginForm" style="margin-top:8px">رجوع لتسجيل الدخول</button>
+  </form>`;
+}
+
+function cloudPendingHTML(name) {
+  return `
+  <div style="text-align:center;padding:8px 0">
+    <div style="font-size:2rem;margin-bottom:6px">⏳</div>
+    <h2 style="font-size:1.05rem">حسابك مستني موافقة الدكتور</h2>
+    <p class="muted small">أهلاً ${esc(name || '')}. الدكتور لازم يوافق على حسابك ويحدد صلاحياتك قبل ما تشوف بيانات العيادة. أول ما يوافق، الصفحة هتفتح لوحدها.</p>
+    <button class="btn ghost sm" data-act="logout" style="margin-top:8px">خروج</button>
+  </div>`;
+}
+
+function authErrorMsg(e) {
+  const c = (e && e.code) || '';
+  if (c === 'auth/wrong-password' || c === 'auth/invalid-credential') return 'كلمة السر غلط';
+  if (c === 'auth/user-not-found') return 'الإيميل ده مش مسجل';
+  if (c === 'auth/email-already-in-use') return 'الإيميل ده معمول له حساب بالفعل';
+  if (c === 'auth/invalid-email') return 'الإيميل مش صحيح';
+  if (c === 'auth/weak-password') return 'كلمة السر ضعيفة (6 حروف على الأقل)';
+  if (c === 'auth/network-request-failed') return 'مفيش نت — جرب تاني';
+  if (c === 'auth/too-many-requests') return 'محاولات كتير — استنى شوية';
+  if (c === 'auth/unauthorized-domain') return 'الدومين مش مصرح بيه في Firebase (Authorized domains)';
+  return (e && e.message) || 'حصل خطأ في تسجيل الدخول';
+}
+
+async function showCloudAuth() {
+  $('#lock').hidden = false; $('#app').hidden = true;
+  $('#lock-body').innerHTML = '<p class="muted small" style="text-align:center;padding:14px 0">بنتحقق من الاتصال…</p>';
+  let exists = true;
+  try {
+    exists = await Promise.race([
+      Cloud.clinicExists(),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 9000))
+    ]);
+  } catch (e) {
+    exists = true;
+    if (!/timeout/.test(e.message || '')) console.warn('cloud check:', e.message);
+  }
+  $('#lock-body').innerHTML = exists ? cloudLoginHTML() : cloudSetupHTML();
+}
+
+function showPending(name) {
+  $('#lock').hidden = false; $('#app').hidden = true;
+  $('#lock-body').innerHTML = cloudPendingHTML(name);
+}
+
+async function showApp() {
+  const u = currentUser();
+  if (!u) return;
+  $('#lock').hidden = true; $('#app').hidden = false;
+  $('#brandName').textContent = db.clinic.name;
+  $('#avatar').textContent = initials(u.name);
+  render();
+  checkNotifications();
+}
+
+let pendingTimer = null;
+
+async function enterCloudApp() {
+  const user = Cloud.user;
+  if (!user) { showCloudAuth(); return; }
+  me = { userId: user.uid };
+  let mine = await Cloud.myDoc();
+  if (!mine) {
+    try { await Cloud.createPendingAssistant(user.displayName || '', user.email || ''); } catch (e) {}
+    mine = await Cloud.myDoc();
+  }
+  if (!mine || mine.active === false) {
+    showPending(mine && mine.name);
+    startPendingWatch();
+    return;
+  }
+  clearInterval(pendingTimer);
+  me.doc = mine;
+  await Cloud.startSync(db, () => { if (!$('#app').hidden) render(); });
+  await showApp();
+}
+
+function startPendingWatch() {
+  clearInterval(pendingTimer);
+  pendingTimer = setInterval(async () => {
+    try {
+      const d = await Cloud.myDoc();
+      if (d && d.active !== false) { clearInterval(pendingTimer); await enterCloudApp(); }
+    } catch (e) { /* لسه مفيش نت */ }
+  }, 12000);
+}
+
+async function cloudBoot() {
+  Cloud.onAuth(async (user) => {
+    if (setupBusy) return;
+    if (!user) { me = null; showCloudAuth(); return; }
+    try { await enterCloudApp(); }
+    catch (e) { console.error(e); toast('مشكلة في الاتصال بالسحابة: ' + (e.message || e)); }
+  });
 }
 
 /* ---------------------------- router / nav ---------------------------- */
@@ -958,8 +1146,12 @@ function viewSettings() {
   const u = currentUser();
   const isAdmin = u.role === 'admin';
   const drive = (window.DriveSync && window.DriveSync.status) ? window.DriveSync.status() : { configured: false, connected: false, message: 'مش متاح' };
+  const sync = (window.Cloud && Cloud.status) ? Cloud.status() : { mode: 'local', label: 'محلي' };
+  const pending = db.users.filter(x => x.active === false);
   return `
-  <div class="page-head"><h1>الإعدادات</h1></div>
+  <div class="page-head"><h1>الإعدادات</h1><div class="spacer"></div>
+    <span class="pill ${sync.mode === 'cloud' ? (sync.label === 'متزامن' ? 'ok' : 'warn') : ''}">
+      ${sync.mode === 'cloud' ? '☁️ ' + esc(sync.label) : '📱 محلي'}</span></div>
 
   ${isAdmin ? `<div class="card">
     <h3>بيانات العيادة</h3>
@@ -993,6 +1185,16 @@ function viewSettings() {
       <button class="btn" type="submit">تغيير كلمة السر</button>
     </form>
   </div>
+
+  ${isAdmin && pending.length ? `<div class="card" style="border-color:var(--warn)">
+    <h3>طلبات انضمام (${pending.length})</h3>
+    ${pending.map(x => `<div class="list-item">
+      <span class="avatar-lg">${esc(initials(x.name))}</span>
+      <div class="who" style="flex:1"><b>${esc(x.name || 'بدون اسم')}</b><small dir="ltr">${esc(x.email || '')}</small></div>
+      <button class="btn sm" data-act="approveUser" data-id="${x.id}">موافقة</button>
+      <button class="icon-btn" data-act="toggleUser" data-id="${x.id}" title="حذف الطلب">${icon('trash', 15)}</button>
+    </div>`).join('')}
+  </div>` : ''}
 
   ${isAdmin ? `<div class="card">
     <div class="row"><h3 style="margin:0">المستخدمين والصلاحيات</h3>
@@ -1041,7 +1243,12 @@ function viewSettings() {
     <p class="hint" style="margin-top:8px">آخر نسخة: ${db.settings.lastBackupAt ? fmtDate(db.settings.lastBackupAt.slice(0, 10)) + ' · ' + new Date(db.settings.lastBackupAt).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : 'مفيش'}</p>
   </div>
 
-  <div class="card">
+  ${sync.mode === 'cloud' ? `<div class="card">
+    <h3>المزامنة السحابية</h3>
+    <p class="small">${sync.label === 'متزامن' ? 'البيانات بتتحفظ في Firebase وبتظهر على كل الأجهزة لحظيًا.' : 'بيتم الاتصال بالسحابة…'}</p>
+    <p class="hint">الحساب: ${esc((Cloud.user && Cloud.user.email) || '')} · المشروع: ${esc((window.FIREBASE_CONFIG && FIREBASE_CONFIG.projectId) || '')}</p>
+    ${Cloud.error ? `<p class="hint" style="color:var(--danger)">آخر خطأ: ${esc(Cloud.error)}</p>` : ''}
+  </div>` : `<div class="card">
     <h3>Google Drive (مزامنة)</h3>
     <p class="small ${drive.connected ? 'muted' : 'muted'}">${esc(drive.message || '')}</p>
     <form data-form="drive" style="margin-top:8px">
@@ -1054,7 +1261,7 @@ function viewSettings() {
       </div>
     </form>
     <p class="hint" style="margin-top:8px">المزامنة الحقيقية مع Drive محتاجة Client ID من مشروع Google Cloud بتاعك. لحد ما تعمله، استخدم النسخ الاحتياطي فوق.</p>
-  </div>
+  </div>`}
 
   ${isAdmin ? `<div class="card" style="border-color:var(--danger)">
     <h3>منطقة خطر</h3>
@@ -1392,6 +1599,23 @@ const ACTIONS = {
       <button class="btn danger" data-act="logout">خروج</button>
     </div>`); },
   logout: () => { closeModal(); logout(); },
+  cloudSignupForm: () => { $('#lock-body').innerHTML = cloudSignupHTML(); },
+  cloudLoginForm: () => { showCloudAuth(); },
+  cloudReset: () => openModal('استرجاع كلمة السر', `
+    <form data-form="cloudReset">
+      <p class="small muted">اكتب إيميلك وهنبعتلك لينك تغيّر منه كلمة السر.</p>
+      <label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" dir="ltr" required></label>
+      <div class="modal-foot"><button class="btn" type="submit">ابعت اللينك</button>
+        <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+    </form>`),
+  approveUser: (el) => {
+    const u = db.users.find(x => x.id === el.dataset.id);
+    if (!u) return;
+    const perms = {};
+    ALL_PERMS.forEach(p => perms[p.key] = ASSISTANT_PERMS[p.key] || false);
+    patchRec('users', u.id, { active: true, perms });
+    closeModal(); render(); toast('اتوافق على ' + u.name);
+  },
   bell: () => bellModal(),
   askNotif: async () => {
     if (typeof Notification === 'undefined') return toast('المتصفح ده مش بيدعم التنبيهات');
@@ -1402,9 +1626,9 @@ const ACTIONS = {
 
   newBooking: () => bookingModal(null),
   editBooking: (el) => bookingModal(el.dataset.id),
-  delBooking: (el) => { if (!confirm('تحذف الحجز ده؟')) return; db.bookings = db.bookings.filter(b => b.id !== el.dataset.id); saveDB(); render(); toast('الحجز اتحذف'); },
-  checkin: (el) => { const b = db.bookings.find(x => x.id === el.dataset.id); if (!b) return; b.status = 'arrived'; b.arrivedAt = new Date().toISOString(); saveDB(); render(); toast('تم تسجيل حضور ' + b.patientName); },
-  inchair: (el) => { const b = db.bookings.find(x => x.id === el.dataset.id); if (!b) return; b.status = 'inchair'; saveDB(); render(); toast(b.patientName + ' دخل للكرسي'); },
+  delBooking: (el) => { if (!confirm('تحذف الحجز ده؟')) return; delRec('bookings', el.dataset.id); render(); toast('الحجز اتحذف'); },
+  checkin: (el) => { const b = db.bookings.find(x => x.id === el.dataset.id); if (!b) return; patchRec('bookings', b.id, { status: 'arrived', arrivedAt: new Date().toISOString() }); render(); toast('تم تسجيل حضور ' + b.patientName); },
+  inchair: (el) => { const b = db.bookings.find(x => x.id === el.dataset.id); if (!b) return; patchRec('bookings', b.id, { status: 'inchair' }); render(); toast(b.patientName + ' دخل للكرسي'); },
   checkoutBooking: (el) => checkoutModal(el.dataset.id),
   bookDay: (el) => { state.bookingDate = addDays(state.bookingDate, Number(el.dataset.delta)); render(); },
   bookToday: () => { state.bookingDate = todayISO(); render(); },
@@ -1415,20 +1639,20 @@ const ACTIONS = {
   patientTab: (el) => { state.patientTab = el.dataset.tab; render(); },
 
   addVisit: (el) => visitModal(el.dataset.id),
-  delVisit: (el) => { if (!confirm('تحذف الزيارة دي؟')) return; db.visits = db.visits.filter(v => v.id !== el.dataset.id); saveDB(); render(); },
+  delVisit: (el) => { if (!confirm('تحذف الزيارة دي؟')) return; delRec('visits', el.dataset.id); render(); },
   addPayment: (el) => paymentModal(el.dataset.id),
   newPaymentQuick: () => paymentModal(null),
-  delPayment: (el) => { if (!confirm('تحذف الدفعة دي؟')) return; db.payments = db.payments.filter(p => p.id !== el.dataset.id); saveDB(); render(); },
+  delPayment: (el) => { if (!confirm('تحذف الدفعة دي؟')) return; delRec('payments', el.dataset.id); render(); },
   addFollowup: (el) => followupModal(el.dataset.id),
-  doneFollowup: (el) => { const f = db.followups.find(x => x.id === el.dataset.id); if (f) { f.done = true; saveDB(); render(); toast('المتابعة اتسجلت'); } },
+  doneFollowup: (el) => { const f = db.followups.find(x => x.id === el.dataset.id); if (f) { patchRec('followups', f.id, { done: true }); render(); toast('المتابعة اتسجلت'); } },
 
   newExpense: () => expenseModal(),
-  delExpense: (el) => { if (!confirm('تحذف المصروف ده؟')) return; db.expenses = db.expenses.filter(e => e.id !== el.dataset.id); saveDB(); render(); },
+  delExpense: (el) => { if (!confirm('تحذف المصروف ده؟')) return; delRec('expenses', el.dataset.id); render(); },
 
   newPrescription: () => { state.patientId = ''; nav('prescription', 'new'); },
   newPrescriptionFor: (el) => { state.patientId = el.dataset.id; nav('prescription', 'new'); },
   openPrescription: (el) => nav('prescription', el.dataset.id),
-  delPrescription: (el) => { if (!confirm('تحذف الروشتة دي؟')) return; db.prescriptions = db.prescriptions.filter(r => r.id !== el.dataset.id); saveDB(); render(); },
+  delPrescription: (el) => { if (!confirm('تحذف الروشتة دي؟')) return; delRec('prescriptions', el.dataset.id); render(); },
   printRx: (el) => printRx(el.dataset.id),
   waRx: (el) => {
     const rx = db.prescriptions.find(r => r.id === el.dataset.id); if (!rx) return;
@@ -1441,14 +1665,27 @@ const ACTIONS = {
 
   reportPeriod: (el) => { state.reportPeriod = el.dataset.p; render(); },
 
-  addUser: () => userModal(),
+  addUser: () => {
+    if (cloudEnabled()) {
+      openModal('إضافة مساعد', `
+        <p class="small">في الوضع السحابي، المساعد بيعمل حسابه بنفسه:</p>
+        <ol class="small" style="padding-inline-start:18px;line-height:1.9">
+          <li>ابعتهوله لينك التطبيق.</li>
+          <li>يفتحه ويختار «مساعد جديد؟ اعمل حساب» ويكتب اسمه وإيميله وكلمة سر.</li>
+          <li>هتلاقيه هنا تحت «طلبات انضمام» وتوافق عليه وتحدد صلاحياته.</li>
+        </ol>
+        <div class="modal-foot"><button class="btn ghost" type="button" data-act="closeModal">تمام</button></div>`);
+      return;
+    }
+    userModal();
+  },
   editPerms: (el) => permsModal(el.dataset.id),
-  toggleUser: (el) => { const u = db.users.find(x => x.id === el.dataset.id); if (!u) return; u.active = u.active === false; saveDB(); render(); toast(u.active ? 'الحساب اتفعّل' : 'الحساب اتوقف'); },
+  toggleUser: (el) => { const u = db.users.find(x => x.id === el.dataset.id); if (!u) return; patchRec('users', u.id, { active: u.active === false }); render(); toast(u.active ? 'الحساب اتفعّل' : 'الحساب اتوقف'); },
   addService: () => serviceModal(null),
   editService: (el) => serviceModal(el.dataset.id),
-  delService: (el) => { if (!confirm('تحذف الخدمة دي من القائمة؟')) return; db.services = db.services.filter(s => s.id !== el.dataset.id); saveDB(); render(); },
+  delService: (el) => { if (!confirm('تحذف الخدمة دي من القائمة؟')) return; delRec('services', el.dataset.id); render(); },
   addDrug: () => drugModal(),
-  delDrug: (el) => { db.drugs = db.drugs.filter(d => d.id !== el.dataset.id); saveDB(); render(); },
+  delDrug: (el) => { delRec('drugs', el.dataset.id); render(); },
 
   exportJSON: () => {
     const data = JSON.stringify(db, null, 2);
@@ -1481,6 +1718,46 @@ function formData(form) {
 }
 
 const FORMS = {
+  cloudSetup: async (form) => {
+    const d = formData(form);
+    if (d.pass !== d.pass2) return toast('كلمتين السر مش زي بعض');
+    if (String(d.pass).length < 6) return toast('كلمة السر 6 حروف على الأقل');
+    setupBusy = true;
+    try {
+      await Cloud.signUp(d.email, d.pass);
+      await Cloud.createClinic({ name: d.clinicName });
+      await Cloud.createAdminDoc(d.name, d.email);
+      if (!db.services.length) db.services = SEED_SERVICES.map((x, i) => ({ id: uid('svc'), name: x.name, price: x.price, active: true, order: i }));
+      const batchItems = db.services.map(x => ({ coll: 'services', item: x }));
+      for (const b of batchItems) { try { await Cloud.write(b.coll, b.item.id, b.item); } catch (e) {} }
+      await new Promise(r => setTimeout(r, 400));
+    } catch (e) {
+      setupBusy = false;
+      return toast(authErrorMsg(e));
+    }
+    setupBusy = false;
+    await enterCloudApp();
+  },
+  cloudLogin: async (form) => {
+    const d = formData(form);
+    try { await Cloud.signIn(d.email, d.pass); }
+    catch (e) { toast(authErrorMsg(e)); }
+  },
+  cloudSignup: async (form) => {
+    const d = formData(form);
+    if (d.pass !== d.pass2) return toast('كلمتين السر مش زي بعض');
+    setupBusy = true;
+    try {
+      await Cloud.signUp(d.email, d.pass);
+      await Cloud.createPendingAssistant(d.name, d.email);
+    } catch (e) {
+      setupBusy = false;
+      return toast(authErrorMsg(e));
+    }
+    setupBusy = false;
+    await enterCloudApp();
+  },
+
   setup: async (form) => { await handleSetup(form); },
   login: async (form) => { await handleLogin(form); },
 
@@ -1489,8 +1766,8 @@ const FORMS = {
     let patientId = d.patientId;
     if (!patientId) {
       if (!d.newName) return toast('اختار مريض أو اكتب اسم مريض جديد');
-      const p = { id: uid('pat'), name: d.newName, phone: d.newPhone || '', notes: '', createdAt: new Date().toISOString() };
-      db.patients.push(p); patientId = p.id;
+      const p = addRec('patients', { id: uid('pat'), name: d.newName, phone: d.newPhone || '', notes: '', createdAt: new Date().toISOString() });
+      patientId = p.id;
     }
     const svc = d.serviceId ? serviceById(d.serviceId) : null;
     const rec = {
@@ -1501,56 +1778,56 @@ const FORMS = {
       price: num(d.price), date: d.date, time: d.time || '16:00', notes: d.notes || ''
     };
     if (id) {
-      Object.assign(db.bookings.find(b => b.id === id), rec);
+      patchRec('bookings', id, rec);
     } else {
-      db.bookings.push(Object.assign({ id: uid('bk'), status: 'booked', createdAt: new Date().toISOString() }, rec));
+      addRec('bookings', Object.assign({ id: uid('bk'), status: 'booked', createdAt: new Date().toISOString() }, rec));
     }
-    saveDB(); closeModal(); render(); toast(id ? 'الحجز اتعدل' : 'الحجز اتسجل');
+    closeModal(); render(); toast(id ? 'الحجز اتعدل' : 'الحجز اتسجل');
   },
 
   patient: (form) => {
     const d = formData(form), id = form.dataset.id;
-    if (id) { Object.assign(patientById(id), { name: d.name, phone: d.phone || '', notes: d.notes || '' }); }
-    else { db.patients.push({ id: uid('pat'), name: d.name, phone: d.phone || '', notes: d.notes || '', createdAt: new Date().toISOString() }); }
-    saveDB(); closeModal(); render(); toast('بيانات المريض اتحفظت');
+    if (id) { patchRec('patients', id, { name: d.name, phone: d.phone || '', notes: d.notes || '' }); }
+    else { addRec('patients', { id: uid('pat'), name: d.name, phone: d.phone || '', notes: d.notes || '', createdAt: new Date().toISOString() }); }
+    closeModal(); render(); toast('بيانات المريض اتحفظت');
   },
 
   visit: (form) => {
     const d = formData(form), pid = form.dataset.id;
     const svc = d.serviceId ? serviceById(d.serviceId) : null;
-    db.visits.push({ id: uid('v'), patientId: pid, date: d.date, serviceId: d.serviceId || '', serviceName: svc ? svc.name : 'خدمة مخصصة', price: num(d.price), notes: d.notes || '', createdAt: new Date().toISOString() });
+    addRec('visits', { id: uid('v'), patientId: pid, date: d.date, serviceId: d.serviceId || '', serviceName: svc ? svc.name : 'خدمة مخصصة', price: num(d.price), notes: d.notes || '', createdAt: new Date().toISOString() });
     const paid = num(d.paid);
-    if (paid > 0) db.payments.push({ id: uid('pay'), patientId: pid, amount: paid, date: d.date, method: 'كاش', note: 'مع الزيارة', createdAt: new Date().toISOString() });
-    saveDB(); closeModal(); render(); toast('الزيارة اتسجلت');
+    if (paid > 0) addRec('payments', { id: uid('pay'), patientId: pid, amount: paid, date: d.date, method: 'كاش', note: 'مع الزيارة', createdAt: new Date().toISOString() });
+    closeModal(); render(); toast('الزيارة اتسجلت');
   },
 
   payment: (form) => {
     const d = formData(form);
     if (!d.patientId) return toast('اختار المريض');
-    db.payments.push({ id: uid('pay'), patientId: d.patientId, amount: num(d.amount), date: d.date, method: d.method || 'كاش', note: d.note || '', createdAt: new Date().toISOString() });
-    saveDB(); closeModal(); render(); toast('الدفعة اتسجلت');
+    addRec('payments', { id: uid('pay'), patientId: d.patientId, amount: num(d.amount), date: d.date, method: d.method || 'كاش', note: d.note || '', createdAt: new Date().toISOString() });
+    closeModal(); render(); toast('الدفعة اتسجلت');
   },
 
   checkout: (form) => {
     const d = formData(form), b = db.bookings.find(x => x.id === form.dataset.id);
     if (!b) return;
-    db.visits.push({ id: uid('v'), patientId: b.patientId, date: b.date, serviceId: b.serviceId || '', serviceName: d.serviceName || b.serviceName, price: num(d.price), notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
+    addRec('visits', { id: uid('v'), patientId: b.patientId, date: b.date, serviceId: b.serviceId || '', serviceName: d.serviceName || b.serviceName, price: num(d.price), notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
     const paid = num(d.paid);
-    if (paid > 0) db.payments.push({ id: uid('pay'), patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', createdAt: new Date().toISOString() });
-    b.status = 'done'; b.doneAt = new Date().toISOString();
-    saveDB(); closeModal(); render(); toast('الزيارة اتسجلت' + (num(d.price) - paid > 0 ? ' والباقي مديونية' : ''));
+    if (paid > 0) addRec('payments', { id: uid('pay'), patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', createdAt: new Date().toISOString() });
+    patchRec('bookings', b.id, { status: 'done', doneAt: new Date().toISOString() });
+    closeModal(); render(); toast('الزيارة اتسجلت' + (num(d.price) - paid > 0 ? ' والباقي مديونية' : ''));
   },
 
   expense: (form) => {
     const d = formData(form);
-    db.expenses.push({ id: uid('exp'), date: d.date, category: d.category, amount: num(d.amount), note: d.note || '', createdAt: new Date().toISOString() });
-    saveDB(); closeModal(); render(); toast('المصروف اتسجل');
+    addRec('expenses', { id: uid('exp'), date: d.date, category: d.category, amount: num(d.amount), note: d.note || '', createdAt: new Date().toISOString() });
+    closeModal(); render(); toast('المصروف اتسجل');
   },
 
   followup: (form) => {
     const d = formData(form), pid = form.dataset.id;
-    db.followups.push({ id: uid('fu'), patientId: pid, date: d.date, note: d.note || '', done: false });
-    saveDB(); closeModal(); render(); toast('المتابعة اتسجلت');
+    addRec('followups', { id: uid('fu'), patientId: pid, date: d.date, note: d.note || '', done: false });
+    closeModal(); render(); toast('المتابعة اتسجلت');
   },
 
   rx: (form) => {
@@ -1564,9 +1841,8 @@ const FORMS = {
     const p = patientById(d.patientId);
     const rec = { patientId: d.patientId, patientName: p ? p.name : '', date: d.date, items, notes: d.notes || '' };
     const id = form.dataset.id;
-    if (id) { Object.assign(db.prescriptions.find(r => r.id === id), rec); }
-    else { const nr = Object.assign({ id: uid('rx'), createdAt: new Date().toISOString() }, rec); db.prescriptions.push(nr); }
-    saveDB();
+    if (id) { patchRec('prescriptions', id, rec); }
+    else { addRec('prescriptions', Object.assign({ id: uid('rx'), createdAt: new Date().toISOString() }, rec)); }
     toast('الروشتة اتحفظت');
     nav('prescriptions');
   },
@@ -1584,28 +1860,29 @@ const FORMS = {
   perms: (form) => {
     const d = formData(form), u = db.users.find(x => x.id === form.dataset.id);
     if (!u) return;
-    u.perms = {};
-    ALL_PERMS.forEach(p => u.perms[p.key] = !!d['perm_' + p.key]);
-    saveDB(); closeModal(); render(); toast('الصلاحيات اتحفظت');
+    const perms = {};
+    ALL_PERMS.forEach(p => perms[p.key] = !!d['perm_' + p.key]);
+    patchRec('users', u.id, { perms });
+    closeModal(); render(); toast('الصلاحيات اتحفظت');
   },
 
   service: (form) => {
     const d = formData(form), id = form.dataset.id;
-    if (id) Object.assign(serviceById(id), { name: d.name, price: num(d.price) });
-    else db.services.push({ id: uid('svc'), name: d.name, price: num(d.price), active: true });
-    saveDB(); closeModal(); render(); toast('الخدمة اتحفظت');
+    if (id) patchRec('services', id, { name: d.name, price: num(d.price) });
+    else addRec('services', { id: uid('svc'), name: d.name, price: num(d.price), active: true });
+    closeModal(); render(); toast('الخدمة اتحفظت');
   },
 
   drug: (form) => {
     const d = formData(form);
-    db.drugs.push({ id: uid('dr'), name: d.name, dose: d.dose || '' });
-    saveDB(); closeModal(); render(); toast('الدواء اتضاف');
+    addRec('drugs', { id: uid('dr'), name: d.name, dose: d.dose || '' });
+    closeModal(); render(); toast('الدواء اتضاف');
   },
 
   clinic: (form) => {
     const d = formData(form);
-    Object.assign(db.clinic, { name: d.name, phone: d.phone, address: d.address, hours: d.hours });
-    saveDB(); render(); toast('بيانات العيادة اتحفظت');
+    patchClinic({ name: d.name, phone: d.phone, address: d.address, hours: d.hours });
+    render(); toast('بيانات العيادة اتحفظت');
   },
 
   password: async (form) => {
@@ -1616,6 +1893,12 @@ const FORMS = {
     if (d.new1.length < 4) return toast('كلمة السر قصيرة');
     u.salt = uid('s'); u.hash = await hashPass(d.new1, u.salt);
     saveDB(true); form.reset(); toast('كلمة السر اتغيرت');
+  },
+
+  cloudReset: async (form) => {
+    const d = formData(form);
+    try { await Cloud.resetPassword(d.email); closeModal(); toast('لو الإيميل مسجل، اللينك هيوصلك على البريد'); }
+    catch (e) { toast(authErrorMsg(e)); }
   },
 
   drive: (form) => {
@@ -1669,6 +1952,7 @@ function bindEvents() {
           settings: Object.assign(base.settings, incoming.settings || {})
         });
         saveDB(true); applyTheme(); render(); toast('النسخة اتستوردت');
+        if (window.Cloud && Cloud.online) { Cloud.pushAll(db).then(() => toast('اترفعت للسحابة')).catch(() => {}); }
       } catch (err) { toast('الملف مش مقروء: ' + err.message); }
     }
   });
@@ -1704,7 +1988,9 @@ function init() {
   me = sessionGet();
   bindEvents();
   bindSearch();
-  if (me && currentUser()) startApp(); else showLock();
+  if (cloudEnabled()) {
+    cloudBoot();
+  } else if (me && currentUser()) startApp(); else showLock();
   window.ClinicApp = {
     getDB: () => db,
     save: () => saveDB(true),

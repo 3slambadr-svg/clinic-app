@@ -85,6 +85,60 @@ python3 -m http.server 8080     # أو أي سيرفر ستاتيك
 
 **حدود لازم تعرفها**: المزامنة هنا مش لحظية بمعنى WebSocket. الملف بيتحدّث تلقائيًا بعد أي تعديل (بفرق ~5 ثواني) وبيتقرأ لما تفتح التطبيق أو تدوس "مزامنة دلوقتي". لو جهازين عدّلوا في نفس اللحظة، اللي `updatedAt` بتاعه أحدث هو اللي بيكسب، والتاني بيتسأل قبل ما يستبدل. للتعدد الحقيقي في نفس اللحظة محتاج سيرفر.
 
+
+## المزامنة السحابية (Firebase) — اختيارية
+
+التطبيق بيشتغل في وضعين:
+
+1. **محلي (افتراضي)**: البيانات على الجهاز في `localStorage`. مفيش إعداد مطلوب.
+2. **سحابي**: البيانات في Firestore وبتظهر لحظيًا على كل الأجهزة، والدخول بـ Firebase Auth.
+
+التبديل بيحصل بملف `firebase-config.js`: طول ما `window.FIREBASE_CONFIG = null` التطبيق محلي. أول ما تحط فيه إعدادات مشروعك، التطبيق بيشتغل سحابي تلقائيًا.
+
+### خطوات التفعيل
+
+1. Firebase Console → Add project (اسمه مثلًا `clinic-app`).
+2. Build → **Authentication** → Get started → Sign-in method → **Email/Password** → Enable.
+3. Authentication → Settings → **Authorized domains** → أضف الدومين اللي التطبيق شغال عليه، مثال: `3slambadr-svg.github.io`.
+4. Build → **Firestore Database** → Create database → **Production mode** → Location: `europe-west`.
+5. Firestore → **Rules** → الصق محتوى [`firestore.rules`](firestore.rules) → Publish.
+6. Project settings → Your apps → Web app `</>` → Register → انسخ `firebaseConfig` وحطه في `firebase-config.js`.
+
+### نموذج البيانات في Firestore
+
+```
+clinics/main                      { name, subtitle, address, phone, hours, ownerUid }
+clinics/main/users/{uid}          { name, email, role: admin|assistant, perms{}, active }
+clinics/main/services/{id}
+clinics/main/drugs/{id}
+clinics/main/patients/{id}
+clinics/main/bookings/{id}
+clinics/main/visits/{id}
+clinics/main/payments/{id}
+clinics/main/expenses/{id}
+clinics/main/prescriptions/{id}
+clinics/main/followups/{id}
+```
+
+معرّفات المستندات هي نفس `id` المستخدم في التطبيق، فالبيانات المحلية تتنقل للسحابة من غير ما تتغير.
+
+### الحسابات والصلاحيات في الوضع السحابي
+
+- **الدكتور (الأدمن)**: أول واحد يفتح التطبيق بيعمل حساب (إيميل + كلمة سر) وبينشئ العيادة.
+- **المساعد**: بينزّل التطبيق، يختار «مساعد جديد؟ اعمل حساب»، وبعدها مستنده بيتعمل بحالة غير مفعّلة. الدكتور بيوافق عليه من الإعدادات ويحدد صلاحياته.
+- **كلمة السر**: بتتغير أو بتترجع من لينك «نسيت كلمة السر» (بيوصل على البريد).
+- القواعد في `firestore.rules` هي اللي بتنفّذ الصلاحيات على السيرفر، مش الواجهة بس.
+
+### حدود الخطة المجانية
+
+Firestore Spark: 50 ألف قراءة و20 ألف كتابة و1 جيجا تخزين في اليوم/الشهر — كافية لعيادة صغيرة. لو كبرت، الخطة المدفوعة.
+
+### ملاحظات
+
+- الوضع السحابي بيشتغل أوفلاين كمان (Firestore offline persistence)، والتعديلات بتتزامن لما النت يرجع.
+- لو حصل تعارض، آخر كتابة بتكسب (last write wins) على مستوى الحقل.
+- ملف Google Drive (`drive.js`) باقي موجود كخيار قديم، لكن الطريق الموصى به للمزامنة هو Firebase.
+
 ## النسخ الاحتياطي
 
 الإعدادات → النسخ الاحتياطي → **تنزيل نسخة (JSON)**. ارفع الملف على Drive بنفسك لو عايز. عشان ترجع البيانات: **استيراد نسخة**.
