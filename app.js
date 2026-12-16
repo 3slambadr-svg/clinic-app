@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AB';
+const APP_VERSION = '1.0.0 · 20261217AC';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -485,7 +485,6 @@ function cloudLoginHTML() {
   <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
     <button class="btn ghost sm" data-act="cloudSignupForm">مساعد جديد؟ اعمل حساب</button>
     <button class="btn ghost sm" data-act="cloudReset">نسيت كلمة السر</button>
-    <button class="btn ghost sm" data-act="useLocal">استخدام بدون مزامنة</button>
   </div>
   <p class="hint" style="margin-top:12px">الدخول بحسابك. لو معاك مساعد جديد، يفتح نفس الرابط ويعمل حساب من «مساعد جديد؟ اعمل حساب».</p>`;
 }
