@@ -1409,6 +1409,23 @@ function viewReports() {
   const todayPaidTotal = todayPayersArr.reduce((t, x) => t + x.total, 0);
   const monthName = fmtDate(monthStart, { month: 'long' });
   const months = monthlySeries(10);
+  const periodPatients = Object.keys(patientsIn).length;
+
+  // عدّاد المرضى: النهارده مفيش كارت (قايمة مرضى النهاردة بتغطيه)، الأسبوع عداد الأسبوع، الشهر عداد الشهر
+  const counterCard = state.reportPeriod === 'today' ? '' : `<div class="card rep-month">
+    <div class="rep-month-num">${state.reportPeriod === 'month' ? monthPatientCount : periodPatients}</div>
+    <div>
+      <div class="rep-month-lbl">${state.reportPeriod === 'month'
+        ? `مريض دخلوا العيادة في ${esc(monthName)}`
+        : state.reportPeriod === 'week'
+          ? 'مريض دخلوا العيادة في آخر 7 أيام'
+          : 'مريض دخلوا العيادة في الفترة المختارة'}</div>
+      <div class="hint">${state.reportPeriod === 'month'
+        ? `${monthVisits.length} زيارة من ${fmtDateShort(monthStart)} لحد النهاردة · العدد لمرضى مختلفين`
+        : `${visits.length} زيارة · عدد المرضى المختلفين`}</div>
+    </div>
+  </div>`;
+  const showTodayCards = state.reportPeriod === 'today';
 
   return `
   <div class="page-head"><h1>التقارير</h1><div class="spacer"></div>
@@ -1423,7 +1440,9 @@ function viewReports() {
   </div></div>` : ''}
   <p class="muted small" style="margin-bottom:12px">${esc(label)} · ${fmtDate(from)} → ${fmtDate(to)}</p>
 
-  <div class="card" style="margin-top:14px">
+  ${counterCard}
+
+  ${showTodayCards ? `<div class="card" style="margin-top:14px">
     <h3 style="margin:0">مرضى النهاردة (${todayPatientsArr.length})</h3>
     <p class="hint" style="margin:5px 0 0">${todayVisits.length} زيارات النهاردة</p>
     ${todayPatientsArr.length ? `<div class="rep-list">
@@ -1432,9 +1451,9 @@ function viewReports() {
         ${x.count > 1 ? `<span class="rep-sub">${x.count} زيارات</span>` : ''}
         <span class="rep-chev" dir="ltr">‹</span></button>`).join('')}
     </div>` : `<p class="muted small" style="margin-top:8px">محدش دخل النهاردة لسه.</p>`}
-  </div>
+  </div>` : ''}
 
-  <div class="card" style="margin-top:14px">
+  ${showTodayCards ? `<div class="card" style="margin-top:14px">
     <div class="row"><h3 style="margin:0">اللي دفعوا النهاردة (${todayPayersArr.length})</h3>
       <span class="pill ok right">${money(todayPaidTotal)}</span></div>
     ${todayPayersArr.length ? `<div class="rep-list">
@@ -1444,7 +1463,7 @@ function viewReports() {
         <span class="rep-amt">${money(x.total)}</span>
         <span class="rep-chev" dir="ltr">‹</span></button>`).join('')}
     </div>` : `<p class="muted small" style="margin-top:8px">مفيش مدفوعات النهاردة.</p>`}
-  </div>
+  </div>` : ''}
 
   <h3 style="margin:22px 0 0">ملخص الفترة</h3>
   <div class="grid stats4" style="margin-top:10px">
