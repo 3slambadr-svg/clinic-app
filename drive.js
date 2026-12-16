@@ -194,6 +194,30 @@
     return await window.BackupCore.decodePayload('gzip+b64', text);
   }
 
+  // ملفات النسخ القديمة (ClinicBackup-*.txt) اللي في جذر درايف
+  async function findOldBackups() {
+    await getToken(false);
+    const q = encodeURIComponent("name contains 'ClinicBackup' and trashed=false");
+    const res = await jfetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&orderBy=modifiedTime desc&fields=files(id,name,modifiedTime,size)&pageSize=50');
+    return (res.files || []).map(function (f) {
+      return { id: f.id, name: f.name, modifiedAt: f.modifiedTime, bytes: Number(f.size || 0) };
+    });
+  }
+
+  // قراءة نص أي ملف من درايف (بتجديد صامت لو التوكن وقع)
+  async function readFileText(fileId) {
+    await getToken(false);
+    const go = function () {
+      return fetch('https://www.googleapis.com/drive/v3/files/' + fileId + '?alt=media', {
+        headers: { Authorization: 'Bearer ' + token }
+      });
+    };
+    let r = await go();
+    if (r.status === 401) { token = null; tokenExp = 0; await getToken(false); r = await go(); }
+    if (!r.ok) throw new Error('مش قادر أقرا الملف (' + r.status + ')');
+    return await r.text();
+  }
+
   const DriveSync = {
     get configured() { return !!settings().driveClientId; },
     // «متصل» = ربط مرة واحدة، والتوكن بيتجدد لوحده قبل أي عملية
@@ -257,6 +281,8 @@
     },
 
     async listBackups() { return await listBackups(); },
+    async listOldBackups() { return await findOldBackups(); },
+    async readText(fileId) { return await readFileText(fileId); },
 
     async restore(fileId) {
       const data = await download(fileId);

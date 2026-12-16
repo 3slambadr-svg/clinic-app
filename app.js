@@ -1391,7 +1391,7 @@ function viewSettings() {
         <button class="btn" type="submit">حفظ</button>
         <button class="btn ${drive.needsReconnect ? '' : 'ghost'}" type="button" data-act="driveConnect">${drive.needsReconnect ? 'إعادة ربط' : drive.connected ? 'تجديد الربط' : 'ربط حساب جوجل'}</button>
         <button class="btn ghost" type="button" data-act="driveBackup" ${drive.connected ? '' : 'disabled'}>نسخة على درايف دلوقتي</button>
-        ${drive.connected ? `<button class="btn ghost" type="button" data-act="driveList">عرض نسخ درايف</button>` : ''}
+        <button class="btn ghost" type="button" data-act="driveFind" ${drive.configured ? '' : 'disabled'}>استعادة من درايف</button>
       </div>
     </form>
     ${drive.error && !drive.needsReconnect ? `<p class="hint" style="color:var(--danger);margin-top:6px">آخر خطأ: ${esc(drive.error)}</p>` : ''}
@@ -1409,6 +1409,25 @@ function viewSettings() {
 }
 
 /* ---------------------------- MODAL ---------------------------- */
+let pendingOldBackup = null;
+
+async function applyIncoming(incoming) {
+  if (!incoming || !Array.isArray(incoming.patients)) throw new Error('الملف مش نسخة صحيحة');
+  const base = defaultDB();
+  const prevClinic = Object.assign({}, db.clinic);
+  const prevSettings = Object.assign({}, db.settings);
+  db = Object.assign(base, incoming, {
+    clinic: incoming.clinic ? Object.assign(base.clinic, incoming.clinic) : prevClinic,
+    settings: Object.assign(prevSettings, incoming.settings || {})
+  });
+  saveDB(true); applyTheme(); render(); toast('النسخة اتستوردت');
+  if (window.Cloud && Cloud.online) {
+    Cloud.pushAll(db, { skipClinic: !incoming.clinic })
+      .then(function () { toast('اترفعت للسحابة'); })
+      .catch(function () {});
+  }
+}
+
 function openModal(title, bodyHTML, opts) {
   opts = opts || {};
   $('#modalTitle').textContent = title;
@@ -1936,6 +1955,68 @@ const ACTIONS = {
       }).join('');
     } catch (e) { box.innerHTML = '<span class="muted">مش قادر أجيب النسخ: ' + esc(e.message || '') + '</span>'; }
   },
+  driveFind: async () => {
+    const box = $('#driveListBox');
+    if (!box) return;
+    if (!window.DriveSync || !DriveSync.configured) return toast('حط الـ OAuth Client ID الأول واضغط حفظ');
+    box.innerHTML = '<span class="muted">بيدور على ملفات النسخ في درايف…</span>';
+    let own = [], old = [];
+    try { own = await DriveSync.listBackups(); } catch (e) { own = []; }
+    try { old = await DriveSync.listOldBackups(); } catch (e) { old = []; }
+    const when = (iso) => iso ? new Date(iso).toLocaleString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    const kb = (n) => Math.max(1, Math.round((n || 0) / 1024)) + ' كيلوبايت';
+    let html = '';
+    if (old.length) {
+      html += '<div class="small" style="margin:10px 0 4px"><b>نسخ التطبيق القديم</b> <span class="muted">(بتتحول وتتستورد)</span></div>';
+      html += old.map(function (b) {
+        return '<div class="list-item" style="margin-top:6px"><div class="who" style="flex:1"><b dir="ltr">' + esc(b.name) + '</b><small>' + esc(when(b.modifiedAt)) + ' · ' + kb(b.bytes) + '</small></div>' +
+          '<button class="btn soft sm" data-act="oldImport" data-id="' + esc(b.id) + '" data-name="' + esc(b.name) + '">تحويل واستيراد</button></div>';
+      }).join('');
+    }
+    if (own.length) {
+      html += '<div class="small" style="margin:14px 0 4px"><b>نسخ التطبيق الجديدة</b></div>';
+      html += own.map(function (b) {
+        return '<div class="list-item" style="margin-top:6px"><div class="who" style="flex:1"><b>' + esc(when(b.createdAt)) + '</b><small>' + kb(b.bytes) + '</small></div>' +
+          '<button class="btn ghost sm" data-act="driveRestore" data-id="' + esc(b.id) + '">استعادة</button></div>';
+      }).join('');
+    }
+    box.innerHTML = html || '<span class="muted">مفيش ملفات نسخ في درايف.</span>';
+  },
+  oldImport: async (el) => {
+    const id = el.dataset.id, name = el.dataset.name || '';
+    try {
+      toast('بيقرا الملف من درايف…');
+      const text = await DriveSync.readText(id);
+      if (!window.OldBackup || !OldBackup.detect(text)) { toast('الملف ده مش نسخة من التطبيق القديم'); return; }
+      const res = OldBackup.convert(text, name);
+      pendingOldBackup = res;
+      const s = res.summary;
+      openModal('ملخص النسخة القديمة', `
+        <p class="small muted" dir="ltr" style="text-align:left">${esc(s.source)}</p>
+        <div class="row wrap" style="gap:8px;margin-top:10px">
+          <span class="pill">${s.patients} مريض</span>
+          <span class="pill">${s.visits} زيارة</span>
+          <span class="pill">${s.payments} دفعة</span>
+          <span class="pill">${s.followups} متابعة</span>
+          <span class="pill">${s.services} خدمة</span>
+          <span class="pill">${s.drugs} دواء</span>
+          <span class="pill">${s.expenses} مصروف</span>
+        </div>
+        <p class="small" style="margin-top:12px">إجمالي الخدمات ${money(s.charges)} · المدفوع ${money(s.paid)} · المتبقي ${money(s.outstanding)} على ${s.debtors} مريض</p>
+        <p class="hint">لو دوست استيراد: البيانات اللي على الجهاز هتتبدّل بالنسخة دي، واللي في السحابة مش هيتمسح. الأفضل تعمل «نسخة دلوقتي» الأول لو مش متأكد.</p>
+        <div class="modal-foot">
+          <button class="btn" data-act="oldImportConfirm">أيوه، استورد</button>
+          <button class="btn ghost" data-act="closeModal">إلغاء</button>
+        </div>`);
+    } catch (e) { toast('فشل: ' + (e.message || e)); }
+  },
+  oldImportConfirm: async () => {
+    const res = pendingOldBackup;
+    closeModal();
+    if (!res) return;
+    try { await applyIncoming(res.db); }
+    catch (e) { toast('الاستيراد فشل: ' + (e.message || e)); }
+  },
   driveRestore: (el) => {
     const id = el.dataset.id;
     openModal('استعادة نسخة من درايف', `
@@ -2215,18 +2296,7 @@ function bindEvents() {
         const incoming = JSON.parse(text);
         if (!incoming || !Array.isArray(incoming.patients)) throw new Error('الملف مش نسخة صحيحة');
         if (!confirm('استيراد النسخة دي؟ هتستبدل البيانات الحالية على الجهاز.')) return;
-        const base = defaultDB();
-        const prevClinic = Object.assign({}, db.clinic);
-        db = Object.assign(base, incoming, {
-          clinic: incoming.clinic ? Object.assign(base.clinic, incoming.clinic) : prevClinic,
-          settings: Object.assign(base.settings, incoming.settings || {})
-        });
-        saveDB(true); applyTheme(); render(); toast('النسخة اتستوردت');
-        if (window.Cloud && Cloud.online) {
-          Cloud.pushAll(db, { skipClinic: !incoming.clinic })
-            .then(() => toast('اترفعت للسحابة'))
-            .catch(() => {});
-        }
+        await applyIncoming(incoming);
       } catch (err) { toast('الملف مش مقروء: ' + err.message); }
     }
   });
