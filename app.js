@@ -453,13 +453,39 @@ function showPending(name) {
   $('#lock-body').innerHTML = cloudPendingHTML(name);
 }
 
+async function migrateClinicProfile(local) {
+  const lc = (local && local.clinic) || {};
+  const cur = db.clinic || {};
+  const patch = {};
+  ['name', 'subtitle', 'address', 'phone', 'hours'].forEach(function (k) {
+    const lv = String(lc[k] || '').trim();
+    const cv = String(cur[k] || '').trim();
+    const generic = (k === 'name' && (cv === '' || cv === 'عيادة')) ||
+                    (k === 'subtitle' && (cv === '' || cv === 'عيادة أسنان'));
+    if (lv && (cv === '' || generic)) patch[k] = lv;
+  });
+  if (!Object.keys(patch).length) return 0;
+  if (window.Cloud && Cloud.writeClinic) await Cloud.writeClinic(patch);
+  Object.assign(db.clinic, patch);
+  saveDB(true);
+  return Object.keys(patch).length;
+}
+
 async function migrateLocalToCloud(force) {
   if (!cloudEnabled() || !Cloud.online) return;
   const u = currentUser();
   if (!u || u.role !== 'admin') return;
-  if (!force && localStorage.getItem('clinic_migrated_v1') === '1') return;
   let local = null;
   try { const raw = localStorage.getItem(DB_KEY); if (raw) local = JSON.parse(raw); } catch (e) {}
+
+  // بيانات العيادة نفسها بتتنقل كل مرة (بس الحقول الفاضية)، حتى لو السجلات اتنقلت قبل كده
+  let clinicFields = 0;
+  if (local) {
+    try { clinicFields = await migrateClinicProfile(local); } catch (e) {}
+    if (clinicFields) { toast('اتنقلت بيانات العيادة'); render(); }
+  }
+
+  if (!force && localStorage.getItem('clinic_migrated_v1') === '1') return;
   if (!local) { localStorage.setItem('clinic_migrated_v1', '1'); return; }
   const colls = ['services', 'drugs', 'patients', 'bookings', 'visits', 'payments', 'expenses', 'prescriptions', 'followups'];
   const missing = [];
@@ -470,7 +496,7 @@ async function migrateLocalToCloud(force) {
   });
   if (!missing.length) {
     localStorage.setItem('clinic_migrated_v1', '1');
-    if (force) toast('مفيش بيانات قديمة زيادة — كله موجود في السحابة');
+    if (force && !clinicFields) toast('مفيش بيانات قديمة زيادة — كله موجود في السحابة');
     return;
   }
   toast('بننقل ' + missing.length + ' سجل من بياناتك القديمة…');
