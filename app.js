@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AM';
+const APP_VERSION = '1.0.0 · 20261217AN';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -2259,7 +2259,7 @@ function checkoutSumHTML(price, paid) {
   const p = Math.round((Number(price) || 0) * 100) / 100;
   const q = Math.round((Number(paid) || 0) * 100) / 100;
   const left = Math.round((p - q) * 100) / 100;
-  if (!p) return `<p class="hint" id="ckSum">اكتب سعر الخدمة الأول — لو الخدمة مجانية اكتب 0.</p>`;
+  if (!p) return `<p class="hint" id="ckSum">من غير سعر — لو سبتها فاضية الزيارة هتتحسب مجانية (0 ج.م).</p>`;
   if (left <= 0) return `<p class="hint" id="ckSum">الحساب مسدد بالكامل.</p>`;
   return `<p class="hint" id="ckSum">الباقي <b>${money(left)}</b> هيتسجل مديونية على حساب المريض.</p>`;
 }
@@ -2673,10 +2673,11 @@ const ACTIONS = {
     if (!live) {
       const now = new Date();
       const hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+      const fuSvc = (db.services || []).find(s => svcKey(s.name) === svcKey('متابعة'));
       addRec('bookings', {
         id: uid('bk'), patientId: f.patientId, patientName: patientName(f.patientId),
-        phone: pat.phone || '', serviceId: '', serviceName: 'متابعة',
-        price: 0, date: t, time: hhmm,
+        phone: pat.phone || '', serviceId: fuSvc ? fuSvc.id : '', serviceName: 'متابعة',
+        price: fuSvc ? (Number(fuSvc.price) || 0) : 0, date: t, time: hhmm,
         notes: f.note || '',
         status: 'arrived', arrivedAt: now.toISOString(),
         fromFollowup: f.id, createdAt: now.toISOString()
@@ -3225,10 +3226,9 @@ const FORMS = {
     const d = formData(form), b = db.bookings.find(x => x.id === form.dataset.id);
     if (!b) return;
     const priceRaw = String(d.price == null ? '' : d.price).trim();
-    if (priceRaw === '') return toast('اكتب سعر الخدمة الأول — لو الخدمة مجانية اكتب 0');
     const price = num(priceRaw);
     const paid = num(d.paid);
-    if (paid > price) return toast('دفع الآن أكتر من السعر — راجع المبلغ');
+    if (paid > price) return toast(price ? 'دفع الآن أكتر من السعر — راجع المبلغ' : 'اكتب السعر الأول قبل ما تسجل دفعة');
     const svc = d.serviceId ? serviceById(d.serviceId) : null;
     const serviceName = svc ? svc.name : (b.serviceName || 'خدمة مخصصة');
     const vRec = addRec('visits', { id: uid('v'), patientId: b.patientId, date: b.date, serviceId: svc ? svc.id : (b.serviceId || ''), serviceName: serviceName, price: price, notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
@@ -3236,7 +3236,9 @@ const FORMS = {
     patchRec('bookings', b.id, { status: 'done', doneAt: new Date().toISOString(), serviceName: serviceName, price: price });
     closeModal(); render();
     const left = Math.round((price - paid) * 100) / 100;
-    toast(left > 0 ? 'الزيارة اتسجلت — الباقي ' + money(left) + ' مديونية على ' + b.patientName : 'الزيارة اتسجلت — الحساب مسدد');
+    toast(!price ? 'الزيارة اتسجلت — مجانية من غير حساب'
+      : left > 0 ? 'الزيارة اتسجلت — الباقي ' + money(left) + ' مديونية على ' + b.patientName
+      : 'الزيارة اتسجلت — الحساب مسدد');
   },
 
   expenseCat: (form) => {
