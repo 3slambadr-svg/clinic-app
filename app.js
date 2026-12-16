@@ -57,7 +57,7 @@ function waIcon(size) {
 }
 function waBtn(phone, text, title) {
   if (!waNumber(phone)) return '';
-  return `<a class="wa-btn" title="${esc(title || 'تذكير واتساب')}" aria-label="${esc(title || 'تذكير واتساب')}" target="_blank" rel="noopener" href="${waLink(phone, text)}">${waIcon(19)}</a>`;
+  return `<button type="button" class="wa-btn" title="${esc(title || 'تذكير واتساب')}" aria-label="${esc(title || 'تذكير واتساب')}" data-act="waOpen" data-phone="${esc(phone)}" data-text="${esc(text || '')}">${waIcon(19)}</button>`;
 }
 function bookingWaText(b) {
   const when = fmtDate(b.date, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -69,19 +69,26 @@ function followupWaText(f) {
   return 'أهلاً ' + nm + '، متابعة من ' + db.clinic.name + ' — ميعاد المتابعة ' + fmtDate(f.date) +
     '. لو حابب تحجز كلمنا. شكراً 🙏';
 }
+// كل أزرار واتساب في التطبيق بتمشي من هنا — عشان السلوك ميبقاش مختلف من شاشة لشاشة.
+// على أندرويد بنطلب «واتساب بيزنس» بالباكدج بتاعه (com.whatsapp.w4b) عن طريق intent.
+// مفيش رجوع تلقائي للواتساب الشخصي: لو بيزنس مش متسطب، كروم بيفتح صفحة #/wa-missing جوه التطبيق
+// اللي بتقول للمستخدم إن مفيش حاجة اتبعتت. رسالة روشتة تطلع من رقمه الشخصي غلطة مش مسموحة.
+// wa.me العادي فاضل بس للنظام اللي مش أندرويد (آيفون/كمبيوتر) لأن الـ intent مش موجود هناك.
 function waLink(phone, text) {
   const n = waNumber(phone);
   if (!n) return '';
-  return 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '');
-}
-function waChatHref(phone, text) {
-  const n = waNumber(phone);
-  if (!n) return '';
   const web = 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '');
-  // أندرويد: نجرب نفتح واتساب بيزنس بالباكتدج بتاعه، ولو مش متسطب بيروح على wa.me
   if (!/Android/i.test(navigator.userAgent || '')) return web;
   const q = '?phone=' + n + (text ? '&text=' + encodeURIComponent(text) : '');
-  return 'intent://send' + q + '#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
+  const back = location.origin + location.pathname + '#/wa-missing';
+  return 'intent://send' + q + '#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url=' + encodeURIComponent(back) + ';end';
+}
+function openWa(phone, text) {
+  const link = waLink(phone, text);
+  if (!link) return false;
+  if (/Android/i.test(navigator.userAgent || '')) window.location.href = link;
+  else window.open(link, '_blank');
+  return true;
 }
 function saveRxFiles(files) {
   (files || []).forEach(f => {
@@ -661,7 +668,7 @@ function applyHash() {
   const parts = raw.split('?');
   const route = parts[0];
   const p = new URLSearchParams(parts[1] || '');
-  const known = ROUTES.some(r => r.id === route) || route === 'patient' || route === 'prescription';
+  const known = ROUTES.some(r => r.id === route) || route === 'patient' || route === 'prescription' || route === 'wa-missing';
   if (!known) return false;
   state.bookingFilter = route === 'bookings' ? (p.get('f') || null) : null;
   state.accFilter = route === 'accounts' ? (p.get('f') || null) : null;
@@ -704,7 +711,7 @@ function render() {
     dashboard: viewDashboard, bookings: viewBookings, patients: viewPatients,
     patient: viewPatient, accounts: viewAccounts, expenses: viewExpenses,
     prescriptions: viewPrescriptions, prescription: viewPrescription,
-    reports: viewReports, settings: viewSettings
+    reports: viewReports, settings: viewSettings, 'wa-missing': viewWaMissing
   };
   const fn = views[state.route] || viewDashboard;
   try {
@@ -715,6 +722,15 @@ function render() {
   }
   updateBell();
   if (state.route === 'settings' && cloudEnabled() && can('settings')) loadBackupList();
+}
+
+function viewWaMissing() {
+  return `<div class="card" style="border-color:var(--danger)">
+    <h2 style="margin-top:0">واتساب بيزنس مش متسطب على التليفون</h2>
+    <p>التطبيق بيبعت من رقم العيادة عن طريق «واتساب بيزنس» بس، ومش لاقيينه على الجهاز — <b>فمفيش أي رسالة اتبعتت</b>.</p>
+    <p class="muted small">لو عايز تبعتها: نزّل واتساب بيزنس من جوجل بلاي، وسجّل عليه رقم العيادة، وارجع جرّب تاني من نفس الزرار.</p>
+    <button class="btn" data-act="nav" data-route="dashboard">رجوع للرئيسية</button>
+  </div>`;
 }
 
 function overdueBadgeHTML() {
@@ -856,7 +872,7 @@ function queueItem(b) {
     ${b.status === 'booked' ? `<button class="btn sm" data-act="checkin" data-id="${b.id}">وصل</button>` : ''}
     ${b.status === 'arrived' ? `<button class="btn sm" data-act="inchair" data-id="${b.id}">دخل</button>` : ''}
     ${b.status === 'inchair' ? `<button class="btn sm" data-act="checkoutBooking" data-id="${b.id}">خلص</button>` : ''}
-    ${b.phone ? `<a class="icon-btn" title="واتساب" target="_blank" rel="noopener" href="${waLink(b.phone, 'أهلاً ' + b.patientName + '، عيادة ' + db.clinic.name + ' 👋')}">${icon('chat', 17)}</a>` : ''}
+    ${b.phone ? `<button type="button" class="icon-btn" title="واتساب" data-act="waOpen" data-phone="${esc(b.phone)}" data-text="${esc('أهلاً ' + b.patientName + '، عيادة ' + db.clinic.name + ' 👋')}">${icon('chat', 17)}</button>` : ''}
   </div>`;
 }
 
@@ -2110,11 +2126,14 @@ const ACTIONS = {
   openPrescription: (el) => nav('prescription', el.dataset.id),
   delPrescription: (el) => { if (!confirm('تحذف الروشتة دي؟')) return; delRec('prescriptions', el.dataset.id); render(); },
   printRx: (el) => printRx(el.dataset.id),
+  waOpen: (el) => {
+    if (!openWa(el.dataset.phone || '', el.dataset.text || '')) toast('مفيش رقم واتساب');
+  },
   waRx: (el) => {
     const rx = db.prescriptions.find(r => r.id === el.dataset.id); if (!rx) return;
     const p = patientById(rx.patientId);
     if (!p || !p.phone) return toast('مفيش رقم واتساب للمريض');
-    window.open(waLink(p.phone, rxText(rx)), '_blank');
+    openWa(p.phone, rxText(rx));
   },
   rxPickPatient: (el) => {
     const id = el.dataset.id;
@@ -2165,10 +2184,9 @@ const ACTIONS = {
       toast('المريض ملوش رقم واتساب — الصورة اتحفظت على جهازك');
       return;
     }
-    const link = waChatHref(p.phone, text);
     closeModal();
     toast('الصورة اتحفظت في المعرض — دوس + في واتساب وارفقها');
-    window.location.href = link;
+    openWa(p.phone, text);
   },
   rxSendWa: async () => {
     if (!pendingRx) return;
@@ -2180,7 +2198,7 @@ const ACTIONS = {
       catch (e) { if (e && e.name === 'AbortError') return; }
     }
     saveRxFiles(files);
-    if (p.phone && waNumber(p.phone)) window.open(waLink(p.phone, text), '_blank');
+    if (p.phone && waNumber(p.phone)) openWa(p.phone, text);
     else toast('الصورة اتحفظت على جهازك');
   },
   rxPickDrug: (el) => {
