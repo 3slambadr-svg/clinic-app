@@ -416,3 +416,10 @@ td.actions{white-space:nowrap; text-align:end}
 .filter-bar{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px}
 .chip{display:inline-flex; align-items:center; gap:6px; background:var(--primary-weak); color:var(--primary-2);
   border-radius:999px; padding:6px 12px; font-size:.82rem; font-weight:700}
+
+/* قايمة الأدوية في الروشتة */
+.drug-combo{position:relative; flex:1 1 100%}
+.rx-item .drug-combo .combo-list{inset-inline:0}
+.drug-combo .combo-list{max-height:220px; z-index:60}
+.combo-item.add{border-top:1px solid var(--line); margin-top:4px}
+.combo-item.add b{color:var(--primary-2)}

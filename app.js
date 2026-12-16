@@ -1211,7 +1211,10 @@ function viewPrescription() {
 }
 function rxItemRow(it) {
   return `<div class="row rx-item" style="gap:8px;margin-bottom:8px">
-    <input name="drug" list="drugList" value="${esc(it.name || '')}" placeholder="اسم الدواء" style="flex:2;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--text)">
+    <div class="combo drug-combo" style="flex:1 1 100%;min-width:0">
+      <input name="drug" class="drug-input" autocomplete="off" value="${esc(it.name || '')}" placeholder="اسم الدواء" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--text)">
+      <div class="combo-list" hidden></div>
+    </div>
     <input name="dose" value="${esc(it.dose || '')}" placeholder="الجرعة (مثال: قرص كل 8 ساعات)" style="flex:3;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--text)">
     <button type="button" class="icon-btn" data-act="rxDelItem">✕</button>
   </div>`;
@@ -1928,6 +1931,9 @@ function bindSearch() {
   });
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.search-wrap')) box.hidden = true;
+    if (!e.target.closest('.drug-combo')) {
+      document.querySelectorAll('.drug-combo .combo-list').forEach(el => { el.hidden = true; el.innerHTML = ''; });
+    }
   });
 }
 
@@ -2148,6 +2154,40 @@ const ACTIONS = {
     });
     if (p.phone) window.open(waLink(p.phone, text + '\n(الصورة اتنزّلت على جهازك — ارفقها من المعرض هنا)'), '_blank');
     else toast('الصورة اتنزّلت على جهازك');
+  },
+  rxPickDrug: (el) => {
+    const wrap = el.closest('.drug-combo');
+    if (!wrap) return;
+    const nameInp = wrap.querySelector('.drug-input');
+    const row = wrap.closest('.rx-item');
+    const doseInp = row && row.querySelector('input[name=dose]');
+    if (nameInp) nameInp.value = el.dataset.name || '';
+    if (doseInp && !doseInp.value.trim() && el.dataset.dose) doseInp.value = el.dataset.dose;
+    const box = wrap.querySelector('.combo-list');
+    if (box) { box.hidden = true; box.innerHTML = ''; }
+    if (doseInp && !doseInp.value.trim()) doseInp.focus();
+  },
+  rxAddDrug: (el) => {
+    const wrap = el.closest('.drug-combo');
+    const nm = String(el.dataset.name || '').trim();
+    if (!nm) return;
+    const exists = (db.drugs || []).some(d => String(d.name || '').trim().toLowerCase() === nm.toLowerCase());
+    if (!exists) {
+      db.drugs = db.drugs || [];
+      db.drugs.push({ id: uid('dr'), name: nm, dose: '' });
+      saveDB(true);
+      if (window.Cloud && Cloud.online) Cloud.write('drugs', db.drugs[db.drugs.length - 1].id, db.drugs[db.drugs.length - 1]);
+      toast('اتضاف لقائمة الأدوية');
+    }
+    if (wrap) {
+      const nameInp = wrap.querySelector('.drug-input');
+      if (nameInp) nameInp.value = nm;
+      const box = wrap.querySelector('.combo-list');
+      if (box) { box.hidden = true; box.innerHTML = ''; }
+      const row = wrap.closest('.rx-item');
+      const doseInp = row && row.querySelector('input[name=dose]');
+      if (doseInp) doseInp.focus();
+    }
   },
   rxAddItem: () => { $('#rxItems').insertAdjacentHTML('beforeend', rxItemRow({ name: '', dose: '' })); },
   rxDelItem: (el) => { const row = el.closest('.rx-item'); if (row && $('#rxItems').children.length > 1) row.remove(); },
@@ -2620,6 +2660,25 @@ function bindEvents() {
         `<button type="button" class="combo-item" data-act="rxPickPatient" data-id="${p.id}">
           <b>${esc(p.name)}</b>${p.phone ? `<small dir="ltr">${esc(p.phone)}</small>` : ''}
         </button>`).join('');
+      return;
+    }
+    if (e.target.classList && e.target.classList.contains('drug-input')) {
+      const wrap = e.target.closest('.drug-combo');
+      if (!wrap) return;
+      const box = wrap.querySelector('.combo-list');
+      const raw = String(e.target.value || '').trim();
+      const q = raw.toLowerCase();
+      const all = db.drugs || [];
+      const hits = (q ? all.filter(d => String(d.name || '').toLowerCase().includes(q)) : all).slice(0, 8);
+      let html = hits.map(d =>
+        `<button type="button" class="combo-item" data-act="rxPickDrug" data-name="${esc(d.name)}" data-dose="${esc(d.dose || '')}">
+          <b>${esc(d.name)}</b>${d.dose ? `<small>${esc(d.dose)}</small>` : ''}
+        </button>`).join('');
+      if (raw && !all.some(d => String(d.name || '').trim().toLowerCase() === q)) {
+        html += `<button type="button" class="combo-item add" data-act="rxAddDrug" data-name="${esc(raw)}"><b>+ إضافة «${esc(raw)}» لقائمة الأدوية</b><small>هتلاقيه بعد كده في الاقتراحات</small></button>`;
+      }
+      if (!html) { box.hidden = true; box.innerHTML = ''; return; }
+      box.hidden = false; box.innerHTML = html;
       return;
     }
     if (e.target.id === 'patientSearch') {
