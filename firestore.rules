@@ -47,7 +47,7 @@ service cloud.firestore {
         allow create: if request.auth.uid == uid && (
           (request.resource.data.role == 'assistant'
             && request.resource.data.active == false
-            && request.resource.data.email == request.auth.token.email)
+            && request.resource.data.email.lower() == request.auth.token.email.lower())
           || (request.resource.data.role == 'admin'
             && request.resource.data.active == true
             && get(/databases/$(database)/documents/clinics/$(cid)).data.ownerUid == request.auth.uid)

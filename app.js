@@ -383,7 +383,9 @@ function cloudLoginHTML() {
     <button class="btn ghost sm" data-act="cloudSignupForm">مساعد جديد؟ اعمل حساب</button>
     <button class="btn ghost sm" data-act="cloudReset">نسيت كلمة السر</button>
     <button class="btn ghost sm" data-act="useLocal">استخدام بدون مزامنة</button>
-  </div>`;
+  </div>
+  <div class="divider"></div>
+  <button class="btn soft block" data-act="cloudSetupForm">أول مرة؟ اعمل حساب الدكتور</button>`;
 }
 
 function cloudSignupHTML() {
@@ -426,20 +428,7 @@ function authErrorMsg(e) {
 
 async function showCloudAuth() {
   $('#lock').hidden = false; $('#app').hidden = true;
-  $('#lock-body').innerHTML = '<p class="muted small" style="text-align:center;padding:14px 0">بنتحقق من الاتصال…</p>';
-  let exists = true, failed = false, errMsg = '';
-  try {
-    exists = await Promise.race([
-      Cloud.clinicExists(),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 7000))
-    ]);
-  } catch (e) {
-    failed = true;
-    errMsg = e && e.message ? e.message : '';
-    console.warn('cloud check:', errMsg);
-  }
-  if (failed) { $('#lock-body').innerHTML = cloudNotReadyHTML(errMsg); return; }
-  $('#lock-body').innerHTML = exists ? cloudLoginHTML() : cloudSetupHTML();
+  $('#lock-body').innerHTML = cloudLoginHTML();
 }
 
 function showPending(name) {
@@ -463,10 +452,17 @@ async function enterCloudApp() {
   const user = Cloud.user;
   if (!user) { showCloudAuth(); return; }
   me = { userId: user.uid };
-  let mine = await Cloud.myDoc();
+  let mine = null;
+  try {
+    mine = await Cloud.myDoc();
+  } catch (e) {
+    $('#lock').hidden = false; $('#app').hidden = true;
+    $('#lock-body').innerHTML = cloudNotReadyHTML();
+    return;
+  }
   if (!mine) {
     try { await Cloud.createPendingAssistant(user.displayName || '', user.email || ''); } catch (e) {}
-    mine = await Cloud.myDoc();
+    try { mine = await Cloud.myDoc(); } catch (e) { mine = null; }
   }
   if (!mine || mine.active === false) {
     showPending(mine && mine.name);
@@ -1629,6 +1625,7 @@ const ACTIONS = {
   logout: () => { closeModal(); logout(); },
   cloudSignupForm: () => { $('#lock-body').innerHTML = cloudSignupHTML(); },
   cloudRetry: () => { showCloudAuth(); },
+  cloudSetupForm: () => { $('#lock-body').innerHTML = cloudSetupHTML(); },
   useLocal: () => { setLocalMode(true); location.reload(); },
   useCloud: () => { setLocalMode(false); location.reload(); },
   pushLocal: async () => {
@@ -1764,7 +1761,14 @@ const FORMS = {
     setupBusy = true;
     try {
       await Cloud.signUp(d.email, d.pass);
-      await Cloud.createClinic({ name: d.clinicName });
+      try {
+        await Cloud.createClinic({ name: d.clinicName });
+      } catch (eC) {
+        setupBusy = false;
+        await Cloud.signOutUser().catch(() => {});
+        $('#lock-body').innerHTML = cloudLoginHTML();
+        return toast('فيه عيادة معمولة بالفعل على المشروع ده — سجّل دخول بحسابك');
+      }
       await Cloud.createAdminDoc(d.name, d.email);
       if (!db.services.length) db.services = SEED_SERVICES.map((x, i) => ({ id: uid('svc'), name: x.name, price: x.price, active: true, order: i }));
       const batchItems = db.services.map(x => ({ coll: 'services', item: x }));
