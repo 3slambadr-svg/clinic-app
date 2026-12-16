@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217AC';
+const APP_VERSION = '1.0.0 · 20261217AD';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -464,12 +464,11 @@ function cloudNotReadyHTML(msg) {
   <div style="text-align:center">
     <div style="font-size:1.8rem;margin-bottom:6px">☁️</div>
     <h2 style="font-size:1.05rem">السحابة لسه مش جاهزة</h2>
-    <p class="muted small">مش قادر أوصل للسحابة. غالبًا فيه خطوة لسه في إعدادات Firebase (زي إنشاء قاعدة البيانات أو قواعد الأمان). خلّصها وبعدين اضغط «جرّب تاني». وفي الوقت ده تقدر تستخدم التطبيق محليًا عادي.</p>
+    <p class="muted small">مش قادر أوصل للسحابة. غالبًا فيه خطوة لسه في إعدادات Firebase (زي إنشاء قاعدة البيانات أو قواعد الأمان). خلّصها وبعدين اضغط «جرّب تاني».</p>
     <div class="row" style="gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px">
       <button class="btn" data-act="cloudRetry">جرّب تاني</button>
-      <button class="btn ghost" data-act="useLocal">استخدم التطبيق محليًا دلوقتي</button>
     </div>
-    <p class="hint" style="margin-top:10px">الوضع المحلي بيحفظ البيانات على الجهاز ده بس، وتقدر تنقلها للسحابة بعدين من الإعدادات.</p>
+    <p class="hint" style="margin-top:10px">التطبيق بيشتغل بالسحابة بس، وبيحتاج نت في أول فتحة.</p>
   </div>`;
 }
 
@@ -1903,7 +1902,6 @@ function viewSettings() {
     <p class="small">${sync.label === 'متزامن' ? 'البيانات بتتحفظ في Firebase وبتظهر على كل الأجهزة لحظيًا.' : 'بيتم الاتصال بالسحابة…'}</p>
     <p class="hint">الحساب: ${esc((Cloud.user && Cloud.user.email) || '')} · المشروع: ${esc((window.FIREBASE_CONFIG && FIREBASE_CONFIG.projectId) || '')}</p>
     ${Cloud.error ? `<p class="hint" style="color:var(--danger)">آخر خطأ: ${esc(Cloud.error)}</p>` : ''}
-    <button class="btn ghost sm" data-act="useLocal" style="margin-top:8px">استخدام محلي على الجهاز ده</button>
     ${isAdmin ? `<button class="btn ghost sm" data-act="migrateLocal" style="margin-top:8px">نقل بيانات الجهاز القديمة للسحابة</button>` : ''}
   </div>` : ''}
 
