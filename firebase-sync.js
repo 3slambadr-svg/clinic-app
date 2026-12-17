@@ -110,6 +110,18 @@
     });
   }
 
+  /* ---- علامة عامة: العيادة اتعملت ولا لسه (مقروءة لأي حد، وبيكتبها المدير بس) ---- */
+  const claimDoc = () => store.collection('clinics_public').doc(CLINIC_ID);
+  async function clinicClaimed() {
+    await boot();
+    const snap = await claimDoc().get();
+    return !!snap.exists;
+  }
+  async function markClinicClaimed() {
+    await boot();
+    await claimDoc().set({ claimed: true, at: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+  }
+
   async function myDoc() {
     if (!authUser) return null;
     const snap = await userDoc(authUser.uid).get();
@@ -331,6 +343,7 @@
     boot: boot, onAuth: onAuth, signIn: signIn, signUp: signUp,
     signOutUser: signOutUser, resetPassword: resetPassword,
     clinicExists: clinicExists, createClinic: createClinic,
+    clinicClaimed: clinicClaimed, markClinicClaimed: markClinicClaimed,
     createAdminDoc: createAdminDoc, createPendingAssistant: createPendingAssistant,
     myDoc: myDoc, startSync: startSync,
     write: write, patch: patch, remove: remove, removeAsync: removeAsync, writeClinic: writeClinic,

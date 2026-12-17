@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BN';
+const APP_VERSION = '1.0.0 · 20261217BO';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -406,7 +406,15 @@ async function startApp() {
   if ($('#avatar').parentElement) $('#avatar').parentElement.title = user.role === 'admin' ? 'حسابي — الأدمن' : 'حسابي';
   render();
   checkNotifications();
-  if (cloudEnabled() && user.role === 'admin') migrateLocalToCloud(false);
+  if (cloudEnabled() && user.role === 'admin') {
+    try {
+      if (localStorage.getItem('clinic_cloud_ok') !== '1') {
+        localStorage.setItem('clinic_cloud_ok', '1');
+        if (Cloud.markClinicClaimed) Cloud.markClinicClaimed().catch(function () {});
+      }
+    } catch (e) {}
+    migrateLocalToCloud(false);
+  }
   if (user.role === 'admin') {
     if (window.DriveSync && window.DriveSync.connected) {
       window.DriveSync.ensureFresh();
@@ -504,10 +512,7 @@ function cloudLoginHTML() {
       <input name="pass" type="password" required autocomplete="current-password"></label>
     <button class="btn block" type="submit">دخول</button>
   </form>
-  <div class="lock-first" style="margin-top:14px">
-    <button class="btn ghost block" type="button" data-act="cloudSetupForm">أول مرة؟ اعمل حساب العيادة</button>
-    <p class="hint" style="margin-top:6px;text-align:center">لو دي أول مرة تفتح التطبيق على أي جهاز، اعمل حساب الدكتور من هنا.</p>
-  </div>
+  <div class="lock-first" id="loginFirstRun" style="margin-top:14px;display:none"></div>
   <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
     <button class="btn ghost sm" data-act="cloudSignupForm">مساعد جديد؟ اعمل حساب</button>
     <button class="btn ghost sm" data-act="cloudReset">نسيت كلمة السر</button>
@@ -556,9 +561,37 @@ function authErrorMsg(e) {
   return (e && e.message) || 'حصل خطأ في تسجيل الدخول';
 }
 
+// العيادة اتعملت ولا لسه؟ true = متعملة (نخفي خيار «أول مرة»)، false = لسه، null = مش عارف
+// بنقرا علامة عامة (clinics_public) — أي حد يقدر يقراها، فبتشتغل قبل تسجيل الدخول كمان.
+// لو العلامة مش مقروءة (قواعد قديمة)، بنعتمد على إن الجهاز ده دخل قبل كده كمدير.
+async function clinicClaimState() {
+  try {
+    if (window.Cloud && Cloud.clinicClaimed) {
+      const c = await Cloud.clinicClaimed();
+      if (c === true || c === false) return c;
+    }
+  } catch (e) { /* القواعد لسه قديمة */ }
+  try { if (localStorage.getItem('clinic_cloud_ok') === '1') return true; } catch (e) {}
+  return null;
+}
+
+async function loadLoginFirstRun() {
+  const box = $('#loginFirstRun');
+  if (!box) return;
+  box.style.display = 'none';
+  box.innerHTML = '';
+  const claimed = await clinicClaimState();
+  if (claimed === true) return;           // العيادة معمولة خلاص — مفيش خيار تسجيل
+  box.innerHTML = `
+    <button class="btn ghost block" type="button" data-act="cloudSetupForm">أول مرة؟ اعمل حساب العيادة</button>
+    <p class="hint" style="margin-top:6px;text-align:center">لو دي أول مرة تفتح التطبيق على أي جهاز، اعمل حساب الدكتور من هنا.</p>`;
+  box.style.display = '';
+}
+
 async function showCloudAuth() {
   $('#lock').hidden = false; $('#app').hidden = true;
   $('#lock-body').innerHTML = cloudLoginHTML();
+  loadLoginFirstRun();
 }
 
 function showPending(name) {
@@ -572,6 +605,9 @@ function showPending(name) {
 async function loadPendingFix() {
   const box = $('#pendingFix');
   if (!box || !(window.Cloud && Cloud.enabled) || !Cloud.user) return;
+  box.innerHTML = '';
+  const claimed = await clinicClaimState();
+  if (claimed === true) return;   // العيادة معمولة بحساب الدكتور — ده مساعد فعلاً، يستنى الموافقة
   box.innerHTML = `<div class="cloud-fix" style="text-align:start">
     <p class="hint" style="margin:0 0 8px">لو انت الدكتور وصاحب العيادة، ومفيش عيادة متعملة على السحابة لسه، اعملها من هنا بحسابك انت.</p>
     <button class="btn sm" data-act="cloudRepair">أنا الدكتور — اعمل عيادتي على السحابة</button>
@@ -3053,6 +3089,8 @@ const ACTIONS = {
       // نفس مسار الدخول العادي: مزامنة + شاشة التطبيق (بيشتغل من الإعدادات ومن شاشة الانتظار)
       await enterCloudApp();
       try { await migrateLocalToCloud(true); } catch (e) {}
+      try { await Cloud.markClinicClaimed(); } catch (e) {}
+      try { localStorage.setItem('clinic_cloud_ok', '1'); } catch (e) {}
       render();
       toast(madeClinic ? 'العيادة اتعملت على السحابة وبياناتك اترفعت' : 'اتظبطت وبياناتك اترفعت على السحابة');
     } catch (e) {

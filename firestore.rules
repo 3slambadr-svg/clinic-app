@@ -13,6 +13,13 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // علامة عامة: العيادة اتعملت ولا لسه — أي حد يقدر يقراها (مفيش فيها أي بيانات)،
+    // ومدير العيادة بس هو اللي بيكتبها. التطبيق بيستخدمها عشان يخفي خيار «أول مرة».
+    match /clinics_public/{cid} {
+      allow read: if true;
+      allow write: if isAdmin(cid);
+    }
+
     function memberPath(cid) {
       return /databases/$(database)/documents/clinics/$(cid)/users/$(request.auth.uid);
     }
