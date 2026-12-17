@@ -659,16 +659,18 @@ body{overscroll-behavior-y:contain}
 .cloud-fix{border:1px solid var(--warn); border-radius:12px; padding:10px 12px; background:var(--warn-weak)}
 .cloud-fix .btn{margin-top:2px}
 
-/* ===== صف المستخدم في الإعدادات: اسم في سطر وإيميل في سطر، من غير كسر حرف حرف ===== */
-.user-row{display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px 12px; flex-wrap:nowrap}
+/* ===== صفوف القوايم: سطر للاسم وسطر للتفاصيل، من غير كسر حرف حرف ===== */
+/* نفس الشكل بيستخدم في المستخدمين والروشتات والمصروفات والمتابعات والحسابات والتنبيهات */
+.user-row,.list-row{display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px 12px; flex-wrap:nowrap}
 /* .list-item .who بياخد order:1 على الموبايل — في الجريد ده بيبعته لآخر الصف، فبنرجّعه مكانه */
-.user-row .avatar-lg{order:0}
-.user-row .who{min-width:0; flex:0 1 auto; order:0}
-.user-row .user-acts{order:0}
-.user-row .who b{display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%}
-.user-row .who small{display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; unicode-bidi:plaintext}
-.user-row .user-acts{display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end}
+.user-row .avatar-lg,.list-row .avatar-lg{order:0}
+.user-row .who,.list-row .who{min-width:0; flex:0 1 auto; order:0}
+.user-row .user-acts,.list-row .row-acts{order:0}
+.user-row .who b,.list-row .who b{display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%}
+.user-row .who small,.list-row .who small{display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; unicode-bidi:plaintext}
+.user-row .user-acts,.list-row .row-acts{display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end}
+/* على الموبايل الزراير تنزل سطر لوحدها تحت الاسم — نفس شكل صف المستخدمين */
 @media(max-width:470px){
-  .user-row{grid-template-columns:auto minmax(0,1fr)}
-  .user-row .user-acts{grid-column:1 / -1; justify-content:flex-start}
+  .user-row,.list-row{grid-template-columns:auto minmax(0,1fr)}
+  .user-row .user-acts,.list-row .row-acts{grid-column:1 / -1; justify-content:flex-start}
 }

@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BS';
+const APP_VERSION = '1.0.0 · 20261217BT';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -31,11 +31,6 @@ function fmtDate(iso, opts) {
   const d = new Date(String(iso).slice(0, 10) + 'T00:00:00');
   if (isNaN(d)) return '—';
   return d.toLocaleDateString('ar-EG-u-nu-latn', opts || { weekday: 'short', day: 'numeric', month: 'long' });
-}
-function fmtDateShort(iso) {
-  if (!iso) return '—';
-  const d = new Date(String(iso).slice(0, 10) + 'T00:00:00');
-  return isNaN(d) ? '—' : d.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' });
 }
 function fmtTime(t) { return t ? String(t).slice(0, 5) : '—'; }
 // تاريخ قصير بالأرقام: 16/12 (وبالسنة لو مش نفس السنة)
@@ -1471,7 +1466,7 @@ function viewPatient() {
     ${tab === 'payments' ? (pays.length ? `<div class="table-wrap"><table>
       <thead><tr><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>ملاحظات</th><th></th></tr></thead>
       <tbody>${pays.map(x => `<tr>
-        <td>${fmtDateShort(x.date)}</td><td>${money(x.amount)}</td><td>${esc(x.method || 'كاش')}</td>
+        <td>${dmy(x.date)}</td><td>${money(x.amount)}</td><td>${esc(x.method || 'كاش')}</td>
         <td class="small muted">${esc(x.note || '')}</td>
         <td class="actions">${can('delete') ? `<button class="icon-btn" data-act="delPayment" data-id="${x.id}">${icon('trash', 15)}</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div>` : `<p class="muted small">مفيش مدفوعات مسجلة.</p>`) : ''}
@@ -1489,15 +1484,17 @@ function viewPatient() {
       <p class="hint">إجمالي الخصومات ${money(discTotal)} — بتتخصم من اللي عليه وبتظهر في كشف الحساب بسطر لوحدها.</p>`
       : `<p class="muted small">مفيش خصومات على الملف ده.</p>`) : ''}
 
-    ${tab === 'followups' ? (fus.length ? fus.map(f => `<div class="list-item">
-        <div class="who" style="flex:1"><b>${fmtDate(f.date)}</b><small>${esc(f.note || 'متابعة')} · ${fuEveryLabel(f.everyDays)}${Number(f.missedCount) ? ' · غاب ' + Number(f.missedCount) + ' مرة' : ''}</small></div>
-        <span class="pill ${f.done ? 'ok' : f.cancelled ? '' : 'warn'}">${f.done ? 'خلصت' : f.cancelled ? 'ملغية' : 'مستنية'}</span>
+    ${tab === 'followups' ? (fus.length ? fus.map(f => `<div class="list-item list-row">
+        <div class="who"><b>${dmy(f.date)}</b><small>${esc(f.note || 'متابعة')} · ${fuEveryLabel(f.everyDays)}${Number(f.missedCount) ? ' · غاب ' + Number(f.missedCount) + ' مرة' : ''}</small></div>
+        <div class="row-acts"><span class="pill ${f.done ? 'ok' : f.cancelled ? '' : 'warn'}">${f.done ? 'خلصت' : f.cancelled ? 'ملغية' : 'مستنية'}</span></div>
       </div>`).join('') : `<p class="muted small">مفيش متابعات.</p>`) : ''}
 
-    ${tab === 'rx' ? (rxs.length ? rxs.map(r => `<div class="list-item">
-        <div class="who" style="flex:1"><b>${fmtDate(r.date)}</b><small>${r.items.map(i => esc(i.name)).join(' · ')}</small></div>
-        <button class="btn ghost sm" data-act="printRx" data-id="${r.id}">طباعة</button>
-        <button class="btn ghost sm" data-act="openPrescription" data-id="${r.id}">فتح</button>
+    ${tab === 'rx' ? (rxs.length ? rxs.map(r => `<div class="list-item list-row">
+        <div class="who"><b>${dmy(r.date)}</b><small>${r.items.map(i => esc(i.name)).join(' · ')}</small></div>
+        <div class="row-acts">
+          <button class="btn ghost sm" data-act="printRx" data-id="${r.id}">طباعة</button>
+          <button class="btn ghost sm" data-act="openPrescription" data-id="${r.id}">فتح</button>
+        </div>
       </div>`).join('') : `<p class="muted small">مفيش روشتات.</p>`) : ''}
   </div>
 
@@ -1530,9 +1527,9 @@ function viewAccounts() {
     <h3 style="margin-top:0">مدفوعات النهاردة (${db.payments.filter(p => p.date === today).length})</h3>
     ${db.payments.filter(p => p.date === today).length ? db.payments.filter(p => p.date === today)
       .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
-      .map(p => `<div class="list-item">
+      .map(p => `<div class="list-item list-row">
         <div class="who"><b>${esc(patientName(p.patientId))}</b><small>${esc(p.method || 'كاش')}${p.note ? ' · ' + esc(p.note) : ''}</small></div>
-        <span class="pill ok">${money(p.amount)}</span>
+        <div class="row-acts"><span class="pill ok">${money(p.amount)}</span></div>
       </div>`).join('') : '<p class="muted small">مفيش مدفوعات النهاردة.</p>'}
     <p class="small" style="margin-top:10px">إجمالي النهاردة: <b>${money(sum(db.payments.filter(p => p.date === today), p => p.amount))}</b></p>
   </div>` : ''}
@@ -1548,7 +1545,7 @@ function viewAccounts() {
     <p class="small muted">دي مديونيات عدّى عليها ${num(db.settings.overdueDays) || 7} يوم من غير سداد. التنبيه بيتكرر كل ${num(db.settings.overdueDays) || 7} يوم لحد السداد.</p>
     ${over.map(o => `<div class="list-item acc-item">
       <span class="avatar-lg">${esc(initials(o.patient.name))}</span>
-      <div class="who" style="flex:1"><b>${esc(o.patient.name)}</b><small>عليه ${money(o.balance)} · آخر حركة ${fmtDateShort(o.last)} · متأخر ${o.days} يوم</small></div>
+      <div class="who"><b>${esc(o.patient.name)}</b><small>عليه ${money(o.balance)} · آخر حركة ${o.last ? dmy(o.last) : '—'} · متأخر ${o.days} يوم</small></div>
       <div class="acc-actions">
         ${waBtn(o.patient.phone, 'أهلاً ' + o.patient.name + '، تذكير من ' + db.clinic.name + ': فيه مبلغ ' + o.balance + ' ج.م متبقي. لو حابب تحجز أو تسدد كلمنا. شكراً 🙏', 'تذكير واتساب')}
         <button class="btn sm" data-act="addPayment" data-id="${o.patient.id}">سداد</button>
@@ -1563,7 +1560,7 @@ function viewAccounts() {
       <tbody>${rows.map(r => `<tr>
         <td><b>${esc(r.p.name)}</b>${r.p.phone ? `<br><small class="muted" dir="ltr">${esc(r.p.phone)}</small>` : ''}</td>
         <td>${r.bal > 0 ? `<span class="pill danger">${money(r.bal)}</span>` : `<span class="pill ok">له ${money(-r.bal)}</span>`}</td>
-        <td class="small muted">${r.last ? fmtDateShort(r.last) : '—'}</td>
+        <td class="small muted">${r.last ? dmy(r.last) : '—'}</td>
         <td class="actions">
           ${waBtn(r.p.phone, 'أهلاً ' + r.p.name + '، تذكير من ' + db.clinic.name + ': فيه مبلغ ' + Math.round(r.bal) + ' ج.م متبقي. لو حابب تحجز أو تسدد كلمنا. شكراً 🙏', 'تذكير واتساب')}
           <button class="btn sm" data-act="addPayment" data-id="${r.p.id}">دفعة</button>
@@ -1622,8 +1619,8 @@ function viewExpenses() {
     </div>
     <div class="card">
       <h3>آخر المصروفات</h3>
-      ${list.length ? list.slice(0, 12).map(e => `<div class="list-item">
-        <div class="who" style="flex:1"><b>${esc(e.category || 'أخرى')}</b><small>${fmtDateShort(e.date)}${e.note ? ' · ' + esc(e.note) : ''}</small></div>
+      ${list.length ? list.slice(0, 12).map(e => `<div class="list-item list-row">
+        <div class="who"><b>${esc(e.category || 'أخرى')}</b><small>${dmy(e.date)}${e.note ? ' · ' + esc(e.note) : ''}</small></div>
         <span class="money">${money(e.amount)}</span>
         ${can('delete') ? `<button class="icon-btn" data-act="delExpense" data-id="${e.id}">${icon('trash', 15)}</button>` : ''}
       </div>`).join('') : `<p class="muted small">مفيش مصروفات مسجلة.</p>`}
@@ -1638,12 +1635,14 @@ function viewPrescriptions() {
   <div class="page-head"><h1>الروشتات</h1><div class="spacer"></div>
     <button class="btn" data-act="newPrescription">+ روشتة جديدة</button></div>
   <div class="card">
-    ${list.length ? list.map(r => `<div class="list-item">
+    ${list.length ? list.map(r => `<div class="list-item list-row">
       <span class="avatar-lg">💊</span>
-      <div class="who" style="flex:1"><b>${esc(r.patientName)}</b><small>${fmtDateShort(r.date)} · ${r.items.length} دواء${r.items[0] ? ' · ' + esc(r.items[0].name) : ''}</small></div>
-      <button class="btn ghost sm" data-act="openPrescription" data-id="${r.id}">فتح</button>
-      <button class="btn ghost sm" data-act="printRx" data-id="${r.id}">طباعة</button>
-      ${can('delete') ? `<button class="icon-btn" data-act="delPrescription" data-id="${r.id}">${icon('trash', 15)}</button>` : ''}
+      <div class="who"><b title="${esc(r.patientName)}">${esc(r.patientName)}</b><small>${dmy(r.date)} · ${r.items.length} دواء${r.items[0] ? ' · ' + esc(r.items[0].name) : ''}</small></div>
+      <div class="row-acts">
+        <button class="btn ghost sm" data-act="openPrescription" data-id="${r.id}">فتح</button>
+        <button class="btn ghost sm" data-act="printRx" data-id="${r.id}">طباعة</button>
+        ${can('delete') ? `<button class="icon-btn" data-act="delPrescription" data-id="${r.id}">${icon('trash', 15)}</button>` : ''}
+      </div>
     </div>`).join('') : `<div class="empty"><span class="big">${icon('pill', 34)}</span>مفيش روشتات لسه.</div>`}
   </div>`;
 }
@@ -1890,7 +1889,7 @@ function viewReports() {
           ? 'مريض دخلوا العيادة في آخر 7 أيام'
           : 'مرضى دخلوا العيادة في الفترة المختارة'}</div>
       <div class="hint">${state.reportPeriod === 'month'
-        ? `${monthVisits.length} زيارة من ${fmtDateShort(monthStart)} لحد النهاردة · العدد لمرضى مختلفين`
+        ? `${monthVisits.length} زيارة من ${dmy(monthStart)} لحد النهاردة · العدد لمرضى مختلفين`
         : `${visits.length} زيارة · عدد المرضى المختلفين`}</div>
     </div>
   </div>`;
@@ -1908,7 +1907,7 @@ function viewReports() {
     <label class="field" style="margin:0"><span>لـ</span><input type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="16/12/2026" value="${dmy(state.reportTo)}" data-act="reportToTxt"></label>
   </div>
   <p class="hint" style="margin:8px 0 0">التاريخ بالشكل: يوم/شهر/سنة</p></div>` : ''}
-  <p class="muted small" style="margin-bottom:12px">${esc(label)} · ${fmtDate(from)} → ${fmtDate(to)}</p>
+  <p class="muted small" style="margin-bottom:12px">${esc(label)} · ${dmy(from)} → ${dmy(to)}</p>
 
   ${counterCard}
 
@@ -1952,12 +1951,12 @@ function viewReports() {
 
   ${state.reportPeriod === 'today' ? '' : isCustom ? `<div class="card" style="margin-top:22px">
     <h3>حركة الفترة يوم بيوم</h3>
-    <p class="hint" style="margin-top:-4px">تحصيل ومصروفات كل يوم من ${fmtDateShort(from)} لحد ${fmtDateShort(to)}.</p>
+    <p class="hint" style="margin-top:-4px">تحصيل ومصروفات كل يوم من ${dmy(from)} لحد ${dmy(to)}.</p>
     ${barChart(days, revSeries, expSeries)}
     <div class="legend"><span><i style="background:var(--primary)"></i>تحصيل</span><span><i style="background:var(--accent)"></i>مصروفات</span></div>
   </div>` : state.reportPeriod === 'week' ? `<div class="card" style="margin-top:22px">
     <h3>حركة الأسبوع يوم بيوم</h3>
-    <p class="hint" style="margin-top:-4px">تحصيل ومصروفات كل يوم من ${fmtDateShort(from)} لحد ${fmtDateShort(to)}.</p>
+    <p class="hint" style="margin-top:-4px">تحصيل ومصروفات كل يوم من ${dmy(from)} لحد ${dmy(to)}.</p>
     ${barChart(days, revSeries, expSeries)}
     <div class="legend"><span><i style="background:var(--primary)"></i>تحصيل</span><span><i style="background:var(--accent)"></i>مصروفات</span></div>
   </div>` : `<div class="card" style="margin-top:22px">
@@ -2211,7 +2210,7 @@ function viewSettings() {
       <button class="btn ghost" data-act="importPick">استيراد نسخة</button>
       <input type="file" id="importFile" accept="application/json,.json" hidden data-act="importFile">
     </div>
-    <p class="hint" style="margin-top:8px">آخر نسخة: ${db.settings.lastBackupAt ? fmtDate(db.settings.lastBackupAt.slice(0, 10)) + ' · ' + new Date(db.settings.lastBackupAt).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : 'مفيش'}</p>
+    <p class="hint" style="margin-top:8px">آخر نسخة: ${db.settings.lastBackupAt ? dmy(db.settings.lastBackupAt.slice(0, 10)) + ' · ' + new Date(db.settings.lastBackupAt).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : 'مفيش'}</p>
   </div>
 
   ${cloudEnabled() && isAdmin ? `<div class="card">
@@ -2904,9 +2903,9 @@ function bellModal() {
   const perm = (typeof Notification !== 'undefined') ? Notification.permission : 'unsupported';
   openModal('التنبيهات', `
     <h3 style="margin-top:0">${icon('alert', 18)} مديونيات متأخرة (${over.length})</h3>
-    ${over.length ? over.map(o => `<div class="list-item">
-      <div class="who" style="flex:1"><b>${esc(o.patient.name)}</b><small>${money(o.balance)} · متأخر ${o.days} يوم</small></div>
-      <button class="btn sm" data-act="addPayment" data-id="${o.patient.id}">سداد</button></div>`).join('')
+    ${over.length ? over.map(o => `<div class="list-item list-row">
+      <div class="who"><b>${esc(o.patient.name)}</b><small>${money(o.balance)} · متأخر ${o.days} يوم</small></div>
+      <div class="row-acts"><button class="btn sm" data-act="addPayment" data-id="${o.patient.id}">سداد</button></div></div>`).join('')
     : `<p class="muted small">مفيش متأخرات.</p>`}
     <div class="divider"></div>
     <h3>متابعات قريبة (${fus.length})</h3>
@@ -2965,11 +2964,11 @@ function runSearch(q) {
     if (row && byPerson) { // نفس الشخص ظاهر — الحجز يتلم على سطره بدل سطر تاني
       if (!mergedBooking[row.id]) {
         mergedBooking[row.id] = 1;
-        row.sub += ' · حجز ' + fmtDateShort(b.date) + ' ' + fmtTime(b.time);
+        row.sub += ' · حجز ' + dmy(b.date) + ' ' + fmtTime(b.time);
       }
       return;
     }
-    out.push({ tag: 'حجز', label: b.patientName, sub: fmtDateShort(b.date) + ' · ' + fmtTime(b.time) + ' · ' + (STATUS[b.status] || {}).label, route: 'bookings', id: b.id, date: b.date });
+    out.push({ tag: 'حجز', label: b.patientName, sub: dmy(b.date) + ' · ' + fmtTime(b.time) + ' · ' + (STATUS[b.status] || {}).label, route: 'bookings', id: b.id, date: b.date });
   });
   db.drugs.forEach(d => { if (hit(d.name)) out.push({ tag: 'دواء', label: d.name, sub: d.dose || '', route: 'prescriptions' }); });
   // الخدمات مش نتايج بحث — ليها شاشتها. لو البحث طابق خدمات بنحط سطر واحد بيوصلهالها
@@ -2983,10 +2982,10 @@ function runSearch(q) {
     if (hit(r.patientName) || r.items.some(i => hit(i.name))) {
       const row = byName[svcKey(r.patientName)];
       if (row && hit(r.patientName)) {
-        if (!mergedRx[row.id]) { mergedRx[row.id] = 1; row.sub += ' · روشتة ' + fmtDateShort(r.date); }
+        if (!mergedRx[row.id]) { mergedRx[row.id] = 1; row.sub += ' · روشتة ' + dmy(r.date); }
         return;
       }
-      out.push({ tag: 'روشتة', label: r.patientName, sub: fmtDateShort(r.date) + ' · ' + r.items.map(i => i.name).join(', '), route: 'prescription', id: r.id });
+      out.push({ tag: 'روشتة', label: r.patientName, sub: dmy(r.date) + ' · ' + r.items.map(i => i.name).join(', '), route: 'prescription', id: r.id });
     }
   });
   return out.slice(0, 24);
