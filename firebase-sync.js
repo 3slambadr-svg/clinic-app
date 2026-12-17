@@ -9,7 +9,7 @@
   const ENABLED = !!(CFG && CFG.apiKey && CFG.projectId && CFG.appId);
   const SDK = 'https://www.gstatic.com/firebasejs/10.12.5/';
   const CLINIC_ID = 'main';
-  const COLLS = ['services', 'drugs', 'patients', 'bookings', 'visits', 'payments', 'expenses', 'prescriptions', 'followups', 'users'];
+  const COLLS = ['services', 'drugs', 'patients', 'bookings', 'visits', 'payments', 'expenses', 'prescriptions', 'followups', 'discounts', 'users'];
 
   let app = null, auth = null, store = null, booted = false;
   let online = false, unsubs = [], authUser = null, lastError = '';
