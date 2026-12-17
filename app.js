@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BO';
+const APP_VERSION = '1.0.0 · 20261217BP';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -512,7 +512,6 @@ function cloudLoginHTML() {
       <input name="pass" type="password" required autocomplete="current-password"></label>
     <button class="btn block" type="submit">دخول</button>
   </form>
-  <div class="lock-first" id="loginFirstRun" style="margin-top:14px;display:none"></div>
   <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
     <button class="btn ghost sm" data-act="cloudSignupForm">مساعد جديد؟ اعمل حساب</button>
     <button class="btn ghost sm" data-act="cloudReset">نسيت كلمة السر</button>
@@ -541,7 +540,6 @@ function cloudPendingHTML(name) {
     <div style="font-size:2rem;margin-bottom:6px">⏳</div>
     <h2 style="font-size:1.05rem">حسابك مستني موافقة الدكتور</h2>
     <p class="muted small">أهلاً ${esc(name || '')}. الدكتور لازم يوافق على حسابك ويحدد صلاحياتك قبل ما تشوف بيانات العيادة. أول ما يوافق، الصفحة هتفتح لوحدها.</p>
-    <div id="pendingFix" class="small" style="margin-top:14px"></div>
     <button class="btn ghost sm" data-act="logout" style="margin-top:8px">خروج</button>
   </div>`;
 }
@@ -591,13 +589,11 @@ async function loadLoginFirstRun() {
 async function showCloudAuth() {
   $('#lock').hidden = false; $('#app').hidden = true;
   $('#lock-body').innerHTML = cloudLoginHTML();
-  loadLoginFirstRun();
 }
 
 function showPending(name) {
   $('#lock').hidden = false; $('#app').hidden = true;
   $('#lock-body').innerHTML = cloudPendingHTML(name);
-  loadPendingFix();
 }
 
 // زرار الدكتور على شاشة الانتظار: لو العيادة لسه مش معمولة على السحابة، صاحبها هو اللي يعملها.
