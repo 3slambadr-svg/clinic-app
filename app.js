@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BU';
+const APP_VERSION = '1.0.0 · 20261217BV';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1907,7 +1907,14 @@ function viewReports() {
   <p class="hint" style="margin:8px 0 0">التاريخ بالشكل: يوم/شهر/سنة</p></div>` : ''}
   <p class="muted small" style="margin-bottom:12px">${esc(label)} · ${dmy(from)} → ${dmy(to)}</p>
 
-  ${counterCard}
+  ${isCustom ? `<div class="rep-pair">
+    <div class="stat"><div class="lbl">مرضى دخلوا العيادة في الفترة المختارة</div><div class="val">${periodPatients}</div>
+      <div class="hint">${visits.length} زيارة · عدد المرضى المختلفين</div></div>
+    <div class="stat"><div class="lbl">إجمالي المرضى المسجلين</div><div class="val">${db.patients.length}</div>
+      <div class="hint">كل المرضى على النظام — مش مرتبط بالفترة</div></div>
+  </div>` : counterCard}
+
+
 
   ${showTodayCards ? `<div class="card" style="margin-top:14px">
     <h3 style="margin:0">مرضى النهاردة (${todayPatientsArr.length})</h3>
