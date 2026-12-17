@@ -638,3 +638,10 @@ body{overscroll-behavior-y:contain}
   .pat-row .pat-name{font-size:.92rem}
   .pat-row .pat-meta{font-size:.7rem}
 }
+
+/* ===== نافذة المتابعة: اختيار مدة التكرار بضغطة ===== */
+.fu-seg{display:grid; grid-template-columns:repeat(3,1fr); gap:7px}
+.fu-seg button{border:1px solid var(--line); background:var(--surface-2); color:var(--muted); border-radius:11px; padding:11px 4px; font:inherit; font-size:.86rem; font-weight:700; cursor:pointer; min-height:44px; -webkit-tap-highlight-color:transparent}
+.fu-seg button:active{transform:scale(.97)}
+.fu-seg button.on{background:var(--primary-weak); border-color:var(--primary); color:var(--primary-2); box-shadow:0 1px 2px rgba(0,0,0,.06)}
+@media(max-width:360px){ .fu-seg{grid-template-columns:repeat(2,1fr)} }

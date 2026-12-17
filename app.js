@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BG';
+const APP_VERSION = '1.0.0 · 20261217BH';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -932,7 +932,7 @@ const STATUS = {
 /* ---------------------------- FOLLOW-UPS ---------------------------- */
 // كل متابعة ليها ميعاد متكرر (كل كام يوم بعد الحضور). الافتراضي يومين.
 const FU_EVERY_DEFAULT = 2;
-const FU_EVERY_OPTS = [1, 2, 3, 5, 7, 14, 30];
+const FU_EVERY_OPTS = [1, 2, 7, 15, 30];
 
 function fuEveryOf(f) { return Math.max(1, Number(f && f.everyDays) || FU_EVERY_DEFAULT); }
 function fuEveryLabel(n) {
@@ -940,13 +940,23 @@ function fuEveryLabel(n) {
   if (n === 1) return 'كل يوم';
   if (n === 2) return 'كل يومين';
   if (n === 7) return 'كل أسبوع';
-  if (n === 14) return 'كل أسبوعين';
+  if (n === 15) return 'كل 15 يوم';
   if (n === 30) return 'كل شهر';
   return 'كل ' + n + ' أيام';
 }
 function fuSoonKind(d) {
   const t = todayISO();
   return d === t ? 'today' : d === addDays(t, 1) ? 'tomorrow' : '';
+}
+// سطر توضيحي في نافذة المتابعة: المدة المختارة + التاريخ اللي هيتحفظ
+function updateFuHint(form) {
+  if (!form) return;
+  const hint = form.querySelector('#fuHint');
+  if (!hint) return;
+  const every = Math.max(1, Number((form.querySelector('[name=everyDays]') || {}).value) || FU_EVERY_DEFAULT);
+  const hid = form.querySelector('input[name=date]');
+  const iso = hid ? hid.value : '';
+  hint.textContent = fuEveryLabel(every) + (iso ? ' · الميعاد الجاي ' + dmy(iso) : '');
 }
 
 // كارت المتابعة: نفس الشكل في الرئيسية وفي ملف المريض وفي التنبيهات
@@ -2644,13 +2654,19 @@ function followupModal(pid, fuId) {
   everyOpts.sort((a, b) => a - b);
   openModal(fu ? 'تعديل المتابعة — ' + patientName(pid) : 'متابعة جديدة — ' + patientName(pid), `
   <form data-form="followup" data-id="${fu ? fu.id : pid}" data-mode="${fu ? 'edit' : 'new'}">
-    ${dateFieldHTML('date', fu ? fu.date : addDays(todayISO(), 7), 'تاريخ المتابعة')}
-    <label class="field"><span>الميعاد بيتكرر كل قد إيه بعد ما يحضر؟</span>
-      <select name="everyDays">${everyOpts.map(n => `<option value="${n}" ${n === every ? 'selected' : ''}>${fuEveryLabel(n)}</option>`).join('')}</select></label>
+    ${dateFieldHTML('date', fu ? fu.date : addDays(todayISO(), every), 'تاريخ المتابعة (تقدر تكتبه بإيدك)')}
+    <div class="field"><span>الميعاد بيتكرر كل قد إيه بعد ما يحضر؟</span>
+      <div class="fu-seg" id="fuEverySeg">
+        ${everyOpts.map(n => `<button type="button" data-act="fuEvery" data-days="${n}" class="${n === every ? 'on' : ''}">${fuEveryLabel(n)}</button>`).join('')}
+      </div>
+      <input type="hidden" name="everyDays" value="${every}">
+      <div class="hint" id="fuHint" style="margin-top:8px"></div></div>
     <label class="field"><span>ملاحظات</span><input name="note" value="${fu ? esc(fu.note || '') : ''}" placeholder="مثال: مراجعة حشو / فك خيوط"></label>
     <div class="modal-foot"><button class="btn" type="submit">حفظ</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
-  </form>`);
+  </form>`, { focus: false });
+  const fEl = document.querySelector('#modalBody form[data-form=followup]');
+  updateFuHint(fEl);
 }
 
 /* ---------- users ---------- */
@@ -2993,6 +3009,32 @@ const ACTIONS = {
   delPayment: (el) => { if (!confirm('تحذف الدفعة دي؟')) return; delRec('payments', el.dataset.id); render(); },
   addFollowup: (el) => followupModal(el.dataset.id),
   editFollowup: (el) => followupModal(el.dataset.pid, el.dataset.id),
+  // اختيار مدة التكرار: بيتحفظ في الحقل المخفي، والتاريخ يتظبط على النهاردة + المدة
+  fuEvery: (el) => {
+    const form = el.closest('form');
+    if (!form) return;
+    const days = Math.max(1, Number(el.dataset.days) || FU_EVERY_DEFAULT);
+    const hid = form.querySelector('[name=everyDays]');
+    const prevDays = Math.max(1, Number(hid && hid.value) || FU_EVERY_DEFAULT);
+    const dateHid = form.querySelector('input[name=date]');
+    const dateTxt = form.querySelector('input[data-act=dateText]');
+    // لو التاريخ اللي في الخانة لسه هو تاريخ المدة القديمة، نحركه للمدة الجديدة.
+    // لو المستخدم كتب تاريخ بإيده، نسيبه زي ما هو.
+    const expected = addDays(todayISO(), prevDays);
+    const typed = dateTxt ? parseDMY(dateTxt.value) : null;
+    const manual = !!(dateTxt && dateTxt.value && (!typed || (dateHid && typed !== dateHid.value)));
+    if (hid) hid.value = days;
+    form.querySelectorAll('#fuEverySeg button').forEach(b => b.classList.toggle('on', b === el));
+    if (!manual) {
+      const iso = addDays(todayISO(), days);
+      if (dateHid) dateHid.value = iso;
+      if (dateTxt) dateTxt.value = dmy(iso);
+    } else if (typed && dateHid) {
+      dateHid.value = typed;
+      dateTxt.value = dmy(typed);
+    }
+    updateFuHint(form);
+  },
   // حضر: الميعاد الجاي بعد المدة المتكررة
   fuAttended: (el) => {
     const f = db.followups.find(x => x.id === el.dataset.id);
@@ -3660,6 +3702,13 @@ const FORMS = {
   followup: (form) => {
     const d = formData(form), pid = form.dataset.id;
     const every = Math.max(1, Number(d.everyDays) || FU_EVERY_DEFAULT);
+    // التاريخ اللي مكتوب بإيد المستخدم هو المصدر: لو مظبوط نستخدمه، ولو مش مظبوط منحفظش
+    const txt = form.querySelector('input[data-act=dateText]');
+    const typed = txt ? parseDMY(txt.value) : null;
+    if (txt && (txt.dataset.bad || !typed)) return toast('التاريخ بالشكل ده: يوم/شهر/سنة مثال 16/12/2026');
+    if (!d.date && !typed) return toast('التاريخ بالشكل ده: يوم/شهر/سنة مثال 16/12/2026');
+    const dateISO = typed || d.date;
+    d.date = dateISO;
     if (form.dataset.mode === 'edit') {
       patchRec('followups', pid, { date: d.date, note: d.note || '', everyDays: every });
       closeModal(); render(); toast('المتابعة اتعدلت');
@@ -3787,9 +3836,18 @@ function bindEvents() {
     if (act === 'dateText') {
       const iso = parseDMY(el.value);
       const hid = el.parentElement.querySelector('input[type=hidden]');
-      if (!iso) { toast('التاريخ بالشكل ده: يوم/شهر/سنة مثال 16/12/2026'); if (hid) el.value = dmy(hid.value); return; }
+      const fuForm = el.closest('form[data-form=followup]');
+      if (!iso) {
+        toast('التاريخ بالشكل ده: يوم/شهر/سنة مثال 16/12/2026');
+        // في نافذة المتابعة بنسيب اللي كتبه زي ما هو عشان يصلحه، ومنحفظش غير لما يبقى مظبوط
+        if (fuForm) el.dataset.bad = '1';
+        else if (hid) el.value = dmy(hid.value);
+        return;
+      }
+      delete el.dataset.bad;
       if (hid) hid.value = iso;
       el.value = dmy(iso);
+      if (fuForm) updateFuHint(fuForm);
     }
     if (act === 'expenseMonth') {
       const iso = parseMY(el.value);
@@ -3848,6 +3906,15 @@ function bindEvents() {
   });
 
   document.addEventListener('input', (e) => {
+    // التاريخ في نافذة المتابعة: السطر التوضيحي يتحدث أول بأول وهو بيكتب
+    const fuDate = e.target.closest && e.target.closest('form[data-form=followup] input[data-act=dateText]');
+    if (fuDate) {
+      const iso = parseDMY(fuDate.value);
+      const hid = fuDate.parentElement.querySelector('input[type=hidden]');
+      if (iso) { delete fuDate.dataset.bad; if (hid) hid.value = iso; }
+      updateFuHint(fuDate.closest('form'));
+      return;
+    }
     const moneyForm = e.target.closest && e.target.closest('form[data-form=money]');
     if (moneyForm) { moneyPreview(moneyForm); return; }
     const svcBox = e.target.closest && e.target.closest('[data-svc-editor]');
