@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BM';
+const APP_VERSION = '1.0.0 · 20261217BN';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -601,8 +601,22 @@ async function migrateLocalToCloud(force) {
   if (!cloudEnabled() || !Cloud.online) return;
   const u = currentUser();
   if (!u || u.role !== 'admin') return;
-  let local = null;
-  try { const raw = localStorage.getItem(DB_KEY); if (raw) local = JSON.parse(raw); } catch (e) {}
+  // بيانات الجهاز ممكن تكون تحت أكتر من مفتاح: مفتاح الوضع المحلي، أو كاش الوضع السحابي
+  // (الجهاز اللي اشتغل قبل كده على السحابة كان بيحفظ في كاش السحابة، ومفتاحه المحلي فاضي).
+  // فبنجمع من كل المفاتيح اللي بتبدأ بـ clinic_app_db ونرفع كل اللي مش موجود في السحابة.
+  const sources = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || k.indexOf('clinic_app_db') !== 0) continue;
+      try { const d = JSON.parse(localStorage.getItem(k)); if (d && typeof d === 'object') sources.push({ key: k, data: d }); } catch (e) {}
+    }
+  } catch (e) {}
+  // الأكبر عدد سجلات الأول، عشان بيانات العيادة الحقيقية تسبق أي نسخة فاضية
+  const recCount = (d) => (['patients', 'visits', 'payments', 'bookings'].reduce((t, c) => t + ((d[c] || []).length), 0));
+  sources.sort((a, b) => recCount(b.data) - recCount(a.data));
+  const local = sources.length ? sources[0].data : null;
+  const merged = {};
 
   // بيانات العيادة نفسها بتتنقل كل مرة (بس الحقول الفاضية)، حتى لو السجلات اتنقلت قبل كده
   let clinicFields = 0;
@@ -618,13 +632,26 @@ async function migrateLocalToCloud(force) {
   colls.forEach(function (c) {
     const have = {};
     (db[c] || []).forEach(function (x) { have[x.id] = true; });
-    (local[c] || []).forEach(function (it) { if (it && it.id && !have[it.id]) missing.push({ c: c, it: it }); });
+    sources.forEach(function (src) {
+      (src.data[c] || []).forEach(function (it) {
+        if (!it || !it.id || have[it.id] || merged[c + ':' + it.id]) return;
+        merged[c + ':' + it.id] = true;
+        missing.push({ c: c, it: it });
+      });
+    });
   });
   if (!missing.length) {
     localStorage.setItem('clinic_migrated_v1', '1');
     if (force && !clinicFields) toast('مفيش بيانات قديمة زيادة — كله موجود في السحابة');
     return;
   }
+  // نسخة أمان من اللي على الجهاز قبل أي رفع، عشان لو حصل أي حاجة تبقى موجودة
+  try {
+    const snap = {};
+    sources.forEach(function (src) { snap[src.key] = localStorage.getItem(src.key); });
+    if (Object.keys(snap).length) localStorage.setItem('clinic_app_db_precloud_' + todayISO(), JSON.stringify(snap));
+  } catch (e) {}
+
   toast('بننقل ' + missing.length + ' سجل من بياناتك القديمة…');
   let ok = 0;
   for (const m of missing) {
