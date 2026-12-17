@@ -54,7 +54,14 @@ service cloud.firestore {
         );
 
         // التفعيل والصلاحيات بيد الأدمن بس
-        allow update, delete: if isAdmin(cid);
+        // + صاحب العيادة يقدر يصلّح مستنده هو بس (role admin و active true) لو المستند قديم أو ناقص
+        allow update: if isAdmin(cid) || (
+          request.auth.uid == uid
+          && request.resource.data.role == 'admin'
+          && request.resource.data.active == true
+          && get(/databases/$(database)/documents/clinics/$(cid)).data.ownerUid == request.auth.uid
+        );
+        allow delete: if isAdmin(cid);
       }
 
       match /services/{doc} {
@@ -114,6 +121,13 @@ service cloud.firestore {
       match /followups/{doc} {
         allow read: if can(cid, 'patients') || can(cid, 'book');
         allow write: if can(cid, 'patients') || can(cid, 'book');
+      }
+
+      // الخصومات اللي على مستوى ملف المريض: نفس صلاحيات الحسابات والمرضى
+      match /discounts/{doc} {
+        allow read: if can(cid, 'accounts') || can(cid, 'patients');
+        allow create, update: if can(cid, 'accounts') || can(cid, 'patients');
+        allow delete: if can(cid, 'accounts') && can(cid, 'delete');
       }
     }
   }

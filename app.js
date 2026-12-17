@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BJ';
+const APP_VERSION = '1.0.0 · 20261217BK';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -658,6 +658,29 @@ async function loadBackupList() {
   }
 }
 
+// فحص ربط العيادة بالسحابة: العيادة موجودة؟ والمستخدم مدير مفعّل؟
+// لو لأ، بنعرض زرار الإصلاح اللي بينشئ clinics/main ومستند المدير
+async function loadCloudFix() {
+  const box = $('#cloudFix');
+  if (!box || !(window.Cloud && Cloud.enabled)) return;
+  const u = currentUser();
+  if (!u) { box.innerHTML = ''; return; }
+  let exists = false, err = '', mine = null;
+  try { exists = await Cloud.clinicExists(); } catch (e) { err = String((e && (e.code || e.message)) || e); }
+  try { mine = await Cloud.myDoc(); } catch (e) { err = err || String((e && (e.code || e.message)) || e); }
+  const docOk = !!(mine && mine.active === true && mine.role === 'admin');
+  if (exists && docOk) { box.innerHTML = '<p class="hint ok-text" style="margin:0">العيادة مربوطة بالسحابة وحسابك مدير فيها.</p>'; return; }
+  const perm = /permission-denied|insufficient/i.test(err);
+  box.innerHTML = `<div class="cloud-fix">
+    <p class="hint" style="margin:0 0 8px">${exists
+      ? 'العيادة موجودة على السحابة، بس حسابك مش مدير فيها لسه — يعني مش هتقدر تقرا أو تكتب حاجة.'
+      : 'عيادتك لسه مش متعملة على السحابة. حسابك مسجل، بس ملف العيادة نفسه مش موجود.'}</p>
+    <button class="btn sm" data-act="cloudRepair">أنشئ عيادتي على السحابة</button>
+    ${perm ? '<p class="hint" style="margin:8px 0 0">آخر رد من السحابة كان رفض صلاحيات (permission-denied) — يعني قواعد Firestore لسه محتاجة تتنشر.</p>' : ''}
+    <p class="hint" style="margin:8px 0 0">ده بيعمل عيادة باسم عيادتك على حسابك انت، وبعدها بينقل بيانات الجهاز القديمة لوحدها. مبيلمسش أي بيانات تانية.</p>
+  </div>`;
+}
+
 async function showApp() {
   const u = currentUser();
   if (!u) return;
@@ -805,6 +828,7 @@ function render() {
   }
   updateBell();
   if (state.route === 'settings' && cloudEnabled() && can('settings')) loadBackupList();
+  if (state.route === 'settings' && cloudEnabled()) loadCloudFix();
 }
 
 function viewWaMissing() {
@@ -2111,6 +2135,7 @@ function viewSettings() {
     <p class="small">${sync.label === 'متزامن' ? 'البيانات بتتحفظ في Firebase وبتظهر على كل الأجهزة لحظيًا.' : 'بيتم الاتصال بالسحابة…'}</p>
     <p class="hint">الحساب: ${esc((Cloud.user && Cloud.user.email) || '')} · المشروع: ${esc((window.FIREBASE_CONFIG && FIREBASE_CONFIG.projectId) || '')}</p>
     ${Cloud.error ? `<p class="hint" style="color:var(--danger)">آخر خطأ: ${esc(Cloud.error)}</p>` : ''}
+    <div id="cloudFix" class="small" style="margin-top:10px"><span class="muted">بيفحص ربط العيادة…</span></div>
     ${isAdmin ? `<button class="btn ghost sm" data-act="migrateLocal" style="margin-top:8px">نقل بيانات الجهاز القديمة للسحابة</button>` : ''}
   </div>` : ''}
 
@@ -2955,6 +2980,46 @@ const ACTIONS = {
   useLocal: () => { setLocalMode(true); location.reload(); },
   useCloud: () => { setLocalMode(false); location.reload(); },
   migrateLocal: () => { migrateLocalToCloud(true); },
+  // إصلاح الربط: عيادة على حساب المستخدم الحالي + مستند مدير مفعّل + مزامنة + رفع بيانات الجهاز
+  cloudRepair: async () => {
+    if (!(window.Cloud && Cloud.enabled)) return toast('مفيش إعدادات سحابة');
+    const u = currentUser();
+    if (!u) return toast('ادخل بحسابك الأول');
+    const btn = document.querySelector('[data-act=cloudRepair]');
+    const reset = (txt) => { if (btn) { btn.disabled = false; btn.textContent = txt || 'أنشئ عيادتي على السحابة'; } };
+    if (btn) { btn.disabled = true; btn.textContent = 'بيتظبط…'; }
+    const errTxt = (e) => String((e && (e.code || e.message)) || e || '');
+    try {
+      let exists = null;
+      try { exists = await Cloud.clinicExists(); } catch (e) { exists = null; }
+      let madeClinic = false;
+      if (exists !== true) {
+        try { await Cloud.createClinic({ name: db.clinic.name }); madeClinic = true; }
+        catch (e) { /* موجودة ومش بتاعتنا؟ مستند المدير هو اللي هيحكم */ }
+      }
+      try { await Cloud.createAdminDoc(u.name, u.email); }
+      catch (e) {
+        reset();
+        return toast('مش عادتك — العيادة دي معمولة بحساب تاني');
+      }
+      try { me.doc = await Cloud.myDoc(); } catch (e) { me.doc = null; }
+      if (!me.doc || me.doc.active !== true) {
+        reset();
+        return toast('السحابة رفضت العملية (صلاحيات) — قواعد Firestore محتاجة تتنشر الأول');
+      }
+      await Cloud.startSync(db, function () { if (!$('#app').hidden) render(); });
+      render();
+      try { await migrateLocalToCloud(true); } catch (e) {}
+      render();
+      toast(madeClinic ? 'العيادة اتعملت على السحابة وبياناتك اترفعت' : 'اتظبطت وبياناتك اترفعت على السحابة');
+    } catch (e) {
+      reset();
+      const t = errTxt(e);
+      toast(/permission-denied|insufficient/i.test(t)
+        ? 'السحابة رفضت العملية (صلاحيات) — قواعد Firestore محتاجة تتنشر الأول'
+        : 'مش عارف أظبط العيادة: ' + t);
+    }
+  },
   pushLocal: async () => {
     if (!(window.Cloud && Cloud.enabled)) return toast('مفيش إعدادات سحابة');
     try {

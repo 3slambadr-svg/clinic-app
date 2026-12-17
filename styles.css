@@ -654,3 +654,7 @@ body{overscroll-behavior-y:contain}
 /* ===== شاشة الدخول: إنشاء حساب العيادة أول مرة ===== */
 .lock-first{border-top:1px solid var(--line); padding-top:14px}
 .lock-first .btn.block{width:100%}
+
+/* ===== إصلاح ربط العيادة بالسحابة ===== */
+.cloud-fix{border:1px solid var(--warn); border-radius:12px; padding:10px 12px; background:var(--warn-weak)}
+.cloud-fix .btn{margin-top:2px}
