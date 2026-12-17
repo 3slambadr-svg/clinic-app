@@ -650,3 +650,7 @@ body{overscroll-behavior-y:contain}
 .warn-text{color:var(--warn); font-weight:700}
 .led-row.disc .led-amt{color:var(--warn)}
 .led-row.disc .led-lbl{color:var(--warn)}
+
+/* ===== شاشة الدخول: إنشاء حساب العيادة أول مرة ===== */
+.lock-first{border-top:1px solid var(--line); padding-top:14px}
+.lock-first .btn.block{width:100%}

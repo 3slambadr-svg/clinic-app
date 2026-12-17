@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BI';
+const APP_VERSION = '1.0.0 · 20261217BJ';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -504,6 +504,10 @@ function cloudLoginHTML() {
       <input name="pass" type="password" required autocomplete="current-password"></label>
     <button class="btn block" type="submit">دخول</button>
   </form>
+  <div class="lock-first" style="margin-top:14px">
+    <button class="btn ghost block" type="button" data-act="cloudSetupForm">أول مرة؟ اعمل حساب العيادة</button>
+    <p class="hint" style="margin-top:6px;text-align:center">لو دي أول مرة تفتح التطبيق على أي جهاز، اعمل حساب الدكتور من هنا.</p>
+  </div>
   <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
     <button class="btn ghost sm" data-act="cloudSignupForm">مساعد جديد؟ اعمل حساب</button>
     <button class="btn ghost sm" data-act="cloudReset">نسيت كلمة السر</button>
