@@ -8,7 +8,9 @@
   const CFG = window.FIREBASE_CONFIG;
   const ENABLED = !!(CFG && CFG.apiKey && CFG.projectId && CFG.appId);
   const SDK = 'https://www.gstatic.com/firebasejs/10.12.5/';
-  const CLINIC_ID = 'main';
+  // شجرة العيادة الجديدة. 'main' كانت شجرة نسخة قديمة فيها بيانات مش بتاعتنا،
+  // فسبناها زي ما هي ومنكتبش فيها حاجة — كل شغلنا بقى تحت clinics/main2.
+  const CLINIC_ID = 'main2';
   const COLLS = ['services', 'drugs', 'patients', 'bookings', 'visits', 'payments', 'expenses', 'prescriptions', 'followups', 'discounts', 'users'];
 
   let app = null, auth = null, store = null, booted = false;

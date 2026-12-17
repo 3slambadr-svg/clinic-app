@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BK';
+const APP_VERSION = '1.0.0 · 20261217BL';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -659,7 +659,7 @@ async function loadBackupList() {
 }
 
 // فحص ربط العيادة بالسحابة: العيادة موجودة؟ والمستخدم مدير مفعّل؟
-// لو لأ، بنعرض زرار الإصلاح اللي بينشئ clinics/main ومستند المدير
+// لو لأ، بنعرض زرار الإصلاح اللي بينشئ clinics/main2 ومستند المدير
 async function loadCloudFix() {
   const box = $('#cloudFix');
   if (!box || !(window.Cloud && Cloud.enabled)) return;
