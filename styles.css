@@ -537,7 +537,12 @@ body{overscroll-behavior-y:contain}
 }
 
 /* كارت المتابعات في الرئيسية: كل المتابعات ظاهرة، والكارت بيسحب لجوه لو طالت */
-.fu-scroll{max-height:66vh; overflow-y:auto; overscroll-behavior:contain; padding-inline-end:2px}
+/* متابعات الرئيسية: سحب على الجنب بين المتابعات، والسحب لتحت بيمشي الصفحة */
+.fu-strip{display:flex; gap:10px; overflow-x:auto; overflow-y:hidden; touch-action:pan-x pan-y;
+  overscroll-behavior-x:contain; scroll-snap-type:x mandatory; -webkit-overflow-scrolling:touch;
+  padding:2px 2px 8px; margin-top:2px; scrollbar-width:none}
+.fu-strip::-webkit-scrollbar{display:none}
+.fu-strip > .fu-item{flex:0 0 min(86%, 340px); scroll-snap-align:start; align-self:flex-start; margin-top:0 !important}
 .fu-sec{font-size:.78rem; font-weight:700; color:var(--muted); margin:12px 0 2px}
 .fu-sec:first-child{margin-top:10px}
 .fu-item .fu-late{display:block; color:var(--danger); font-size:.78rem; font-weight:700; margin-top:2px}

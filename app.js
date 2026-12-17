@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BT';
+const APP_VERSION = '1.0.0 · 20261217BU';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1213,11 +1213,9 @@ function viewDashboard() {
   </div>
 
   <div class="card" style="margin-top:14px">
-    <div class="row"><h3 style="margin:0">متابعات قريبة (${followups.length})</h3>
-      ${followups.length > 4 ? `<span class="hint right">اللي تحت كله موجود — اسحب لجوه</span>` : ''}</div>
-    ${followups.length ? `<div class="fu-scroll">
-      ${fuGroups.map(g => `<div class="fu-sec">${esc(g.label)} (${g.items.length})</div>${g.items.map(fuCard).join('')}`).join('')}
-    </div>` : `<p class="muted small" style="margin-top:8px">مفيش متابعات مسجلة.</p>`}
+    <div class="row"><h3 style="margin:0">متابعات قريبة (${followups.length})</h3></div>
+    ${followups.length ? fuGroups.map(g => `<div class="fu-sec">${esc(g.label)} (${g.items.length})</div>
+      <div class="fu-strip">${g.items.map(fuCard).join('')}</div>`).join('') : `<p class="muted small" style="margin-top:8px">مفيش متابعات مسجلة.</p>`}
   </div>
 
   ${over.length ? `<div class="card" style="margin-top:14px;border-color:var(--danger)">
