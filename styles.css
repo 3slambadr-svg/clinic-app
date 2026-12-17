@@ -610,3 +610,12 @@ body{overscroll-behavior-y:contain}
 .money-row .mr-del{grid-area:del; color:var(--muted)}
 .money-row .mr-del:hover{color:var(--danger); background:var(--danger-weak)}
 @media(max-width:400px){ .money-row{grid-template-columns:minmax(0,1fr) 78px 24px} }
+/* جدول الزيارات على الموبايل: عمود الملاحظات بيتشال عشان «الباقي» يبان كامل */
+@media(max-width:480px){
+  .visits-table{min-width:0; font-size:.76rem}
+  .visits-table th:nth-child(6), .visits-table td:nth-child(6){display:none}
+  .visits-table th:nth-child(2), .visits-table td:nth-child(2){min-width:112px}
+  .visits-table td, .visits-table th{padding:7px 4px}
+  .visits-table .money small{display:none}
+  .visits-table .svc-it .money{font-size:.76rem}
+}

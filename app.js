@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BE';
+const APP_VERSION = '1.0.0 · 20261217BF';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1326,7 +1326,7 @@ function viewPatient() {
       <tbody>${visits.map(v => { const vp = visitPaid(v.id); const rest = Math.round(((Number(v.price) || 0) - vp) * 100) / 100; return `<tr>
         <td class="led-date">${dmy(v.date)}</td><td>${recItems(v).length ? recItemsHTML(v) : '—'}</td><td class="money">${money(v.price)}${recDiscount(v) > 0 ? `<br><small class="muted">الخدمات ${money(recGross(v))}</small>` : ''}</td>
         <td class="money ok-text">${vp ? money(vp) : '—'}</td>
-        <td class="money ${rest > 0 ? 'due-text' : (Number(v.price) > 0 ? 'ok-text' : 'muted')}">${rest > 0 ? money(rest) : (Number(v.price) > 0 ? 'مسدد' : 'مجانية')}</td>
+        <td class="money ${rest > 0 ? 'due-text' : (Number(v.price) > 0 ? 'ok-text' : 'muted')}">${rest > 0 ? money(rest) : (Number(v.price) > 0 ? 'مسدد' : 'مدفعش')}</td>
         <td class="small muted">${esc(v.notes || '')}</td>
         <td class="actions">${can('delete') ? `<button class="icon-btn" data-act="delVisit" data-id="${v.id}">${icon('trash', 15)}</button>` : ''}</td></tr>`; }).join('')}
       </tbody></table></div>` : `<p class="muted small">مفيش زيارات مسجلة.</p>`) : ''}
