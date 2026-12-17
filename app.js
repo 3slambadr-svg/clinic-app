@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BL';
+const APP_VERSION = '1.0.0 · 20261217BM';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -536,6 +536,7 @@ function cloudPendingHTML(name) {
     <div style="font-size:2rem;margin-bottom:6px">⏳</div>
     <h2 style="font-size:1.05rem">حسابك مستني موافقة الدكتور</h2>
     <p class="muted small">أهلاً ${esc(name || '')}. الدكتور لازم يوافق على حسابك ويحدد صلاحياتك قبل ما تشوف بيانات العيادة. أول ما يوافق، الصفحة هتفتح لوحدها.</p>
+    <div id="pendingFix" class="small" style="margin-top:14px"></div>
     <button class="btn ghost sm" data-act="logout" style="margin-top:8px">خروج</button>
   </div>`;
 }
@@ -563,6 +564,19 @@ async function showCloudAuth() {
 function showPending(name) {
   $('#lock').hidden = false; $('#app').hidden = true;
   $('#lock-body').innerHTML = cloudPendingHTML(name);
+  loadPendingFix();
+}
+
+// زرار الدكتور على شاشة الانتظار: لو العيادة لسه مش معمولة على السحابة، صاحبها هو اللي يعملها.
+// المساعد الحقيقي لو داسه، القواعد بترفض الكتابة وهو بيفضل مستني — مفيش أي ضرر.
+async function loadPendingFix() {
+  const box = $('#pendingFix');
+  if (!box || !(window.Cloud && Cloud.enabled) || !Cloud.user) return;
+  box.innerHTML = `<div class="cloud-fix" style="text-align:start">
+    <p class="hint" style="margin:0 0 8px">لو انت الدكتور وصاحب العيادة، ومفيش عيادة متعملة على السحابة لسه، اعملها من هنا بحسابك انت.</p>
+    <button class="btn sm" data-act="cloudRepair">أنا الدكتور — اعمل عيادتي على السحابة</button>
+    <p class="hint" style="margin:8px 0 0">لو انت مساعد، استنى موافقة الدكتور — الزرار ده مش هيعمل حاجة لحسابك.</p>
+  </div>`;
 }
 
 async function migrateClinicProfile(local) {
@@ -2983,7 +2997,8 @@ const ACTIONS = {
   // إصلاح الربط: عيادة على حساب المستخدم الحالي + مستند مدير مفعّل + مزامنة + رفع بيانات الجهاز
   cloudRepair: async () => {
     if (!(window.Cloud && Cloud.enabled)) return toast('مفيش إعدادات سحابة');
-    const u = currentUser();
+    // على شاشة الانتظار لسه مفيش مستخدم مفعّل، فبناخد الاسم والإيميل من حساب السحابة نفسه
+    const u = currentUser() || (Cloud.user ? { name: Cloud.user.displayName || '', email: Cloud.user.email || '', role: 'admin' } : null);
     if (!u) return toast('ادخل بحسابك الأول');
     const btn = document.querySelector('[data-act=cloudRepair]');
     const reset = (txt) => { if (btn) { btn.disabled = false; btn.textContent = txt || 'أنشئ عيادتي على السحابة'; } };
@@ -3002,13 +3017,14 @@ const ACTIONS = {
         reset();
         return toast('مش عادتك — العيادة دي معمولة بحساب تاني');
       }
-      try { me.doc = await Cloud.myDoc(); } catch (e) { me.doc = null; }
-      if (!me.doc || me.doc.active !== true) {
+      let mine = null;
+      try { mine = await Cloud.myDoc(); } catch (e) { mine = null; }
+      if (!mine || mine.active !== true) {
         reset();
         return toast('السحابة رفضت العملية (صلاحيات) — قواعد Firestore محتاجة تتنشر الأول');
       }
-      await Cloud.startSync(db, function () { if (!$('#app').hidden) render(); });
-      render();
+      // نفس مسار الدخول العادي: مزامنة + شاشة التطبيق (بيشتغل من الإعدادات ومن شاشة الانتظار)
+      await enterCloudApp();
       try { await migrateLocalToCloud(true); } catch (e) {}
       render();
       toast(madeClinic ? 'العيادة اتعملت على السحابة وبياناتك اترفعت' : 'اتظبطت وبياناتك اترفعت على السحابة');
