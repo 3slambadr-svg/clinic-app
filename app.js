@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BQ';
+const APP_VERSION = '1.0.0 · 20261217BR';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -152,6 +152,13 @@ async function sha256(text) {
   return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 async function hashPass(pass, salt) { return sha256(salt + '::' + pass); }
+// اسم المستخدم اللي يبان في القوايم: الاسم، ولو فاضي بناخد أول جزء من الإيميل
+function userLabel(u) {
+  const n = String((u && u.name) || '').trim();
+  if (n) return n;
+  const e = String((u && u.email) || '').trim();
+  return e ? e.split('@')[0] : 'بدون اسم';
+}
 function initials(name) { return String(name || '؟').trim().charAt(0); }
 
 
@@ -2145,24 +2152,30 @@ function viewSettings() {
 
   ${isAdmin && pending.length ? `<div class="card" style="border-color:var(--warn)">
     <h3>طلبات انضمام (${pending.length})</h3>
-    ${pending.map(x => `<div class="list-item">
-      <span class="avatar-lg">${esc(initials(x.name))}</span>
-      <div class="who" style="flex:1"><b>${esc(x.name || 'بدون اسم')}</b><small dir="ltr">${esc(x.email || '')}</small></div>
-      <button class="btn sm" data-act="approveUser" data-id="${x.id}">موافقة</button>
-      <button class="icon-btn" data-act="rejectUser" data-id="${x.id}" title="رفض الطلب">${icon('trash', 15)}</button>
+    ${pending.map(x => `<div class="list-item user-row">
+      <span class="avatar-lg">${esc(initials(userLabel(x)))}</span>
+      <div class="who"><b title="${esc(userLabel(x))}">${esc(userLabel(x))}</b><small dir="ltr" title="${esc(x.email || '')}">${esc(x.email || '')}</small></div>
+      <div class="user-acts">
+        <span class="pill warn">طلب انضمام</span>
+        <button class="btn sm" data-act="approveUser" data-id="${x.id}">موافقة</button>
+        <button class="icon-btn" data-act="rejectUser" data-id="${x.id}" title="رفض الطلب">${icon('trash', 15)}</button>
+      </div>
     </div>`).join('')}
   </div>` : ''}
 
   ${isAdmin ? `<div class="card">
     <div class="row"><h3 style="margin:0">المستخدمين والصلاحيات</h3>
       <button class="btn soft sm right" data-act="addUser">+ مساعد</button></div>
-    ${db.users.map(x => `<div class="list-item">
-      <span class="avatar-lg">${esc(initials(x.name))}</span>
-      <div class="who" style="flex:1"><b>${esc(x.name)} ${x.active === false ? '<span class="pill danger">موقوف</span>' : ''}</b><small dir="ltr">${esc(x.email)}</small></div>
-      <span class="pill ${x.role === 'admin' ? 'info' : ''}">${x.role === 'admin' ? 'مدير' : 'مساعد'}</span>
-      ${x.role !== 'admin' ? `<button class="btn ghost sm" data-act="editPerms" data-id="${x.id}">الصلاحيات</button>
-        <button class="btn ghost sm" data-act="toggleUser" data-id="${x.id}">${x.active === false ? 'تفعيل' : 'إيقاف'}</button>
-        <button class="icon-btn" data-act="delUser" data-id="${x.id}" title="مسح المستخدم">${icon('trash', 15)}</button>` : ''}
+    ${db.users.map(x => `<div class="list-item user-row">
+      <span class="avatar-lg">${esc(initials(userLabel(x)))}</span>
+      <div class="who"><b title="${esc(userLabel(x))}">${esc(userLabel(x))}</b><small dir="ltr" title="${esc(x.email || '')}">${esc(x.email || '')}</small></div>
+      <div class="user-acts">
+        <span class="pill ${x.role === 'admin' ? 'info' : ''}">${x.role === 'admin' ? 'مدير' : 'مساعد'}</span>
+        ${x.active === false ? '<span class="pill danger">موقوف</span>' : ''}
+        ${x.role !== 'admin' ? `<button class="btn ghost sm" data-act="editPerms" data-id="${x.id}">الصلاحيات</button>
+          <button class="btn ghost sm" data-act="toggleUser" data-id="${x.id}">${x.active === false ? 'تفعيل' : 'إيقاف'}</button>
+          <button class="icon-btn" data-act="delUser" data-id="${x.id}" title="مسح المستخدم">${icon('trash', 15)}</button>` : ''}
+      </div>
     </div>`).join('')}
     <p class="hint" style="margin-top:8px">المساعد بيدخل بإيميله وكلمة السر اللي هتحددها. الصلاحيات بتتحكم في اللي بيشوفه ويعمله.</p>
   </div>` : ''}

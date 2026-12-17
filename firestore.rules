@@ -101,13 +101,15 @@ service cloud.firestore {
       }
 
       match /payments/{doc} {
-        allow read: if can(cid, 'accounts');
+        // كل أعضاء العيادة بيقروا المدفوعات عشان أرصدة المرضى تطلع صح عند الكل،
+        // والتسجيل والتعديل والمسح بيد صلاحية «الحسابات» بس.
+        allow read: if isMember(cid);
         allow create: if can(cid, 'accounts');
         allow update, delete: if can(cid, 'accounts') && can(cid, 'delete');
       }
 
       match /expenses/{doc} {
-        allow read: if can(cid, 'expenses') || can(cid, 'reports');
+        allow read: if isMember(cid);
         allow write: if can(cid, 'expenses');
       }
 
