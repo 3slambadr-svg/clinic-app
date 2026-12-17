@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BC';
+const APP_VERSION = '1.0.0 · 20261217BE';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -78,6 +78,8 @@ function parseDMY(txt) {
   if (dt.getDate() !== d || dt.getMonth() !== mo - 1) return null;
   return todayISO(dt);
 }
+// نص بسيط للمبلغ للتوست (التوست بيحط نص عادي، مش HTML)
+function moneyTxt(n) { return plainMoney(n) + ' ج.م'; }
 function money(n) {
   const v = Math.round(num(n) * 100) / 100;
   return '<span class="money" dir="ltr">' + v.toLocaleString('en-US') + '</span> <small class="muted">ج.م</small>';
@@ -1324,7 +1326,7 @@ function viewPatient() {
       <tbody>${visits.map(v => { const vp = visitPaid(v.id); const rest = Math.round(((Number(v.price) || 0) - vp) * 100) / 100; return `<tr>
         <td class="led-date">${dmy(v.date)}</td><td>${recItems(v).length ? recItemsHTML(v) : '—'}</td><td class="money">${money(v.price)}${recDiscount(v) > 0 ? `<br><small class="muted">الخدمات ${money(recGross(v))}</small>` : ''}</td>
         <td class="money ok-text">${vp ? money(vp) : '—'}</td>
-        <td class="money ${rest > 0 ? 'due-text' : 'ok-text'}">${rest > 0 ? money(rest) : 'مسدد'}</td>
+        <td class="money ${rest > 0 ? 'due-text' : (Number(v.price) > 0 ? 'ok-text' : 'muted')}">${rest > 0 ? money(rest) : (Number(v.price) > 0 ? 'مسدد' : 'مجانية')}</td>
         <td class="small muted">${esc(v.notes || '')}</td>
         <td class="actions">${can('delete') ? `<button class="icon-btn" data-act="delVisit" data-id="${v.id}">${icon('trash', 15)}</button>` : ''}</td></tr>`; }).join('')}
       </tbody></table></div>` : `<p class="muted small">مفيش زيارات مسجلة.</p>`) : ''}
@@ -3632,9 +3634,11 @@ const FORMS = {
     const after = Math.round(patientBalance(b.patientId) * 100) / 100;
     toast(!price
       ? (paid > 0
-        ? 'الزيارة اتسجلت متابعة — اتحصل ' + money(paid) + (after > 0.001 ? '، الباقي عليه ' + money(after) : '، الحساب مسدد')
-        : (wasSettled ? 'الزيارة اتسجلت — الحساب مسدد' : 'الزيارة اتسجلت — مجانية من غير حساب'))
-      : left > 0 ? 'الزيارة اتسجلت — الباقي ' + money(left) + ' مديونية على ' + b.patientName
+        ? 'الزيارة اتسجلت متابعة — اتحصل ' + moneyTxt(paid) + (after > 0.001 ? '، الباقي عليه ' + moneyTxt(after) : '، الحساب مسدد')
+        : (after > 0.001
+          ? 'الزيارة اتسجلت — من غير فلوس، والباقي عليه ' + moneyTxt(after)
+          : (wasSettled ? 'الزيارة اتسجلت — الحساب مسدد' : 'الزيارة اتسجلت — مجانية من غير حساب')))
+      : left > 0 ? 'الزيارة اتسجلت — الباقي ' + moneyTxt(left) + ' مديونية على ' + b.patientName
       : 'الزيارة اتسجلت — الحساب مسدد');
   },
 
