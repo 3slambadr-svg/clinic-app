@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BP';
+const APP_VERSION = '1.0.0 · 20261217BQ';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -779,8 +779,12 @@ async function enterCloudApp() {
     return;
   }
   if (!mine) {
-    try { await Cloud.createPendingAssistant(user.displayName || '', user.email || ''); } catch (e) {}
+    // الحساب موجود في Firebase بس مش موجود في العيادة (الدكتور مسحه مثلًا) — بنعمل طلب انضمام جديد
+    // عشان يرجع يظهر في «طلبات انضمام» عند الدكتور ويقدر يوافق عليه تاني.
+    let made = false;
+    try { await Cloud.createPendingAssistant(user.displayName || '', user.email || ''); made = true; } catch (e) {}
     try { mine = await Cloud.myDoc(); } catch (e) { mine = null; }
+    if (made) setTimeout(function () { toast('طلبك راح للدكتور تاني للموافقة'); }, 300);
   }
   if (!mine || mine.active === false) {
     showPending(mine && mine.name);
@@ -2157,7 +2161,8 @@ function viewSettings() {
       <div class="who" style="flex:1"><b>${esc(x.name)} ${x.active === false ? '<span class="pill danger">موقوف</span>' : ''}</b><small dir="ltr">${esc(x.email)}</small></div>
       <span class="pill ${x.role === 'admin' ? 'info' : ''}">${x.role === 'admin' ? 'مدير' : 'مساعد'}</span>
       ${x.role !== 'admin' ? `<button class="btn ghost sm" data-act="editPerms" data-id="${x.id}">الصلاحيات</button>
-        <button class="btn ghost sm" data-act="toggleUser" data-id="${x.id}">${x.active === false ? 'تفعيل' : 'إيقاف'}</button>` : ''}
+        <button class="btn ghost sm" data-act="toggleUser" data-id="${x.id}">${x.active === false ? 'تفعيل' : 'إيقاف'}</button>
+        <button class="icon-btn" data-act="delUser" data-id="${x.id}" title="مسح المستخدم">${icon('trash', 15)}</button>` : ''}
     </div>`).join('')}
     <p class="hint" style="margin-top:8px">المساعد بيدخل بإيميله وكلمة السر اللي هتحددها. الصلاحيات بتتحكم في اللي بيشوفه ويعمله.</p>
   </div>` : ''}
@@ -3121,10 +3126,28 @@ const ACTIONS = {
     patchRec('users', u.id, { active: true, perms });
     closeModal(); render(); toast('اتوافق على ' + u.name);
   },
-  rejectUser: (el) => {
+  // مسح مستخدم: بنمسح مستنده من العيادة (ومعاه أي أثر ليه في القوائم)، والحساب نفسه في Firebase
+  // بيفضل — فلو حاول يعمل حساب تاني بنفس الإيميل، التطبيق بيوديه للدخول ويعمل طلب انضمام جديد.
+  delUser: async (el) => {
+    const u = db.users.find(x => x.id === el.dataset.id);
+    if (!u) return;
+    if (u.role === 'admin') return toast('مينفعش تمسح حساب المدير');
+    if (!confirm('تمسح ' + (u.name || u.email) + ' من العيادة؟ مش هيشوف بياناتها، ولو دخل تاني هيطلب انضمام من جديد.')) return;
+    try {
+      if (window.Cloud && Cloud.removeAsync) await Cloud.removeAsync('users', u.id);
+      else if (window.Cloud && Cloud.online) Cloud.remove('users', u.id);
+    } catch (e) {}
+    delRec('users', u.id);
+    render(); toast('اتمسح — لو دخل تاني هيظهر في طلبات الانضمام');
+  },
+  rejectUser: async (el) => {
     const u = db.users.find(x => x.id === el.dataset.id);
     if (!u) return;
     if (!confirm('ترفض طلب ' + (u.name || u.email) + '؟ مش هيشوف بيانات العيادة.')) return;
+    try {
+      if (window.Cloud && Cloud.removeAsync) await Cloud.removeAsync('users', u.id);
+      else if (window.Cloud && Cloud.online) Cloud.remove('users', u.id);
+    } catch (e) {}
     delRec('users', u.id);
     render(); toast('الطلب اترفض');
   },
@@ -3751,6 +3774,14 @@ const FORMS = {
       await Cloud.createPendingAssistant(d.name, d.email);
     } catch (e) {
       setupBusy = false;
+      // الإيميل معمول بيه حساب قبل كده (مثلًا الدكتور مسحه من العيادة): منعملش حساب جديد،
+      // بنوديه لشاشة الدخول بنفس الإيميل وكلمة السر اللي كتبها، والدخول بيعمل طلب جديد.
+      if (e && e.code === 'auth/email-already-in-use') {
+        $('#lock-body').innerHTML = cloudLoginHTML();
+        const em = $('#lock-body input[name=email]'); if (em) em.value = d.email || '';
+        const pw = $('#lock-body input[name=pass]'); if (pw) pw.value = d.pass || '';
+        return toast('الإيميل ده معمول بيه حساب قبل كده. دوس دخول بنفس كلمة السر');
+      }
       return toast(authErrorMsg(e));
     }
     setupBusy = false;
