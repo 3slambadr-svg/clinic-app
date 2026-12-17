@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BF';
+const APP_VERSION = '1.0.0 · 20261217BG';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1198,14 +1198,12 @@ function viewPatients() {
     ${list.length ? list.map(p => {
       const bal = patientBalance(p.id);
       const visits = patientVisits(p.id);
-      return `<div class="list-item">
-        <span class="avatar-lg">${esc(initials(p.name))}</span>
-        <div class="who" style="flex:1;min-width:0">
-          <b>${esc(p.name)}</b>
-          <small>${p.phone ? `<span dir="ltr">${esc(p.phone)}</span> · ` : ''}${visits.length} زيارة${visits[0] ? ' · آخر زيارة ' + fmtDateShort(visits[0].date) : ''}</small>
-        </div>
-        ${bal > 0 ? `<span class="pill danger">عليه ${money(bal)}</span>` : bal < 0 ? `<span class="pill ok">له ${money(-bal)}</span>` : `<span class="pill">مسدد</span>`}
-        <button class="btn ghost sm" data-act="openPatient" data-id="${p.id}">فتح</button>
+      return `<div class="pat-row">
+        <span class="avatar-lg pat-av">${esc(initials(p.name))}</span>
+        <b class="pat-name">${esc(p.name)}</b>
+        ${bal > 0 ? `<span class="pill danger pat-chip">عليه ${money(bal)}</span>` : bal < 0 ? `<span class="pill ok pat-chip">له ${money(-bal)}</span>` : `<span class="pill pat-chip">مسدد</span>`}
+        <button class="btn ghost sm pat-open" data-act="openPatient" data-id="${p.id}">فتح</button>
+        <small class="pat-meta">${p.phone ? `<span dir="ltr">${esc(p.phone)}</span> · ` : ''}${visits.length} زيارة${visits[0] ? ' · آخر زيارة ' + dmy(visits[0].date) : ''}</small>
       </div>`;
     }).join('') : `<div class="empty"><span class="big">${icon('tooth', 34)}</span>مفيش مرضى ${patientQuery() ? 'بالاسم ده' : 'لسه'}.<br>
       <button class="btn soft sm" data-act="newPatient" style="margin-top:10px">ضيف مريض</button></div>`}

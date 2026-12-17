@@ -619,3 +619,22 @@ body{overscroll-behavior-y:contain}
   .visits-table .money small{display:none}
   .visits-table .svc-it .money{font-size:.76rem}
 }
+
+/* ===== قايمة المرضى: كارت أفقي مريح ===== */
+.pat-row{display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; grid-template-areas:"av name chip open" "av meta meta open"; column-gap:8px; row-gap:2px; align-items:center; padding:10px 12px; border:1px solid var(--line); border-radius:14px; background:var(--surface)}
+.pat-row + .pat-row{margin-top:8px}
+.pat-row .pat-av{grid-area:av}
+.pat-row .pat-name{grid-area:name; font-size:.95rem; font-weight:800; line-height:1.3; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
+.pat-row .pat-chip{grid-area:chip; white-space:nowrap; align-self:center}
+.pat-row .pat-open{grid-area:open; align-self:center}
+.pat-row .pat-meta{grid-area:meta; color:var(--muted); font-size:.73rem; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+@media(max-width:360px){ .pat-row{grid-template-columns:auto minmax(0,1fr) auto; grid-template-areas:"av name open" "av chip open" "av meta meta"; padding:9px 10px} .pat-row .pat-chip{justify-self:start} }
+
+@media(max-width:420px){
+  .pat-row{column-gap:6px; padding:9px 10px}
+  .pat-row .pat-av{width:34px; height:34px; border-radius:10px; font-size:.88rem}
+  .pat-row .pat-chip{font-size:.7rem; padding:3px 7px}
+  .pat-row .pat-open{padding:6px 9px; font-size:.78rem}
+  .pat-row .pat-name{font-size:.92rem}
+  .pat-row .pat-meta{font-size:.7rem}
+}
