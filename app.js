@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BW';
+const APP_VERSION = '1.0.0 · 20261218BX';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1766,6 +1766,37 @@ function reportRange() {
   }
 }
 
+// كل مريض عنده أي نشاط في الفترة: زيارة، دفعة، حجز وصل، متابعة، روشتة — كل واحد مرة واحدة
+function periodActivity(from, to) {
+  const map = {};
+  const bump = function (pid, kind, amt) {
+    if (!pid) return;
+    if (!map[pid]) map[pid] = { pid: pid, visits: 0, pays: 0, paid: 0, bookings: 0, followups: 0, rxs: 0 };
+    const o = map[pid];
+    if (kind === 'visit') o.visits++;
+    else if (kind === 'pay') { o.pays++; o.paid += Number(amt) || 0; }
+    else if (kind === 'booking') o.bookings++;
+    else if (kind === 'followup') o.followups++;
+    else if (kind === 'rx') o.rxs++;
+  };
+  db.visits.forEach(v => { if (v.date >= from && v.date <= to) bump(v.patientId, 'visit'); });
+  db.payments.forEach(p => { if (p.date >= from && p.date <= to) bump(p.patientId, 'pay', p.amount); });
+  db.bookings.forEach(b => { if (b.date >= from && b.date <= to && (b.status === 'arrived' || b.status === 'inchair' || b.status === 'done')) bump(b.patientId, 'booking'); });
+  db.followups.forEach(f => { if (f.date >= from && f.date <= to && !f.cancelled && (f.done || Number(f.missedCount) > 0)) bump(f.patientId, 'followup'); });
+  db.prescriptions.forEach(r => { if (r.date >= from && r.date <= to) bump(r.patientId, 'rx'); });
+  return Object.keys(map).map(k => map[k]);
+}
+// سطر صغير يقول المريض عمل إيه في الفترة
+function activityLabel(x) {
+  const out = [];
+  if (x.visits) out.push(x.visits === 1 ? 'زيارة' : x.visits + ' زيارات');
+  if (x.pays) out.push('دفعة ' + plainMoney(x.paid) + ' ج.م');
+  if (!x.visits && !x.pays && x.bookings) out.push('حجز');
+  if (!x.visits && !x.pays && !x.bookings && x.followups) out.push('متابعة');
+  if (!out.length && x.rxs) out.push('روشتة');
+  return out.slice(0, 2).join(' · ');
+}
+
 function viewReports() {
   const { from, to, label } = reportRange();
   const inRange = (d) => d >= from && d <= to;
@@ -1791,13 +1822,10 @@ function viewReports() {
   const nowISO = todayISO();
   const monthStart = nowISO.slice(0, 8) + '01';
   const monthVisits = db.visits.filter(v => v.date >= monthStart && v.date <= nowISO);
-  const monthPatients = {};
-  monthVisits.forEach(v => { monthPatients[v.patientId] = (monthPatients[v.patientId] || 0) + 1; });
-  const monthPatientCount = Object.keys(monthPatients).length;
+  const monthPatientCount = periodActivity(monthStart, nowISO).length;
   const todayVisits = db.visits.filter(v => v.date === nowISO);
-  const todayPatients = {};
-  todayVisits.forEach(v => { todayPatients[v.patientId] = (todayPatients[v.patientId] || 0) + 1; });
-  const todayPatientsArr = Object.keys(todayPatients).map(pid => ({ pid, count: todayPatients[pid] }))
+  // كل اللي كانوا في العيادة النهاردة — زيارة أو دفعة أو حجز وصل أو متابعة، كل واحد مرة واحدة
+  const todayPatientsArr = periodActivity(nowISO, nowISO)
     .sort((x, y) => patientName(x.pid).localeCompare(patientName(y.pid), 'ar'));
   const todayPays = db.payments.filter(p => p.date === nowISO);
   const todayPayers = {};
@@ -1811,11 +1839,13 @@ function viewReports() {
   const todayPaidTotal = todayPayersArr.reduce((t, x) => t + x.total, 0);
   const monthName = fmtDate(monthStart, { month: 'long' });
   const months = monthlySeries(10);
-  const periodPatients = Object.keys(patientsIn).length;
+  const periodAct = periodActivity(from, to);
+  const periodPatients = periodAct.length;
   const isCustom = state.reportPeriod === 'custom';
 
   // مخصص: كل حاجة بالتفصيل — كل مريض باسمه، وكل دفعة، وكل مصروف
-  const patientRows = Object.keys(patientsIn).map(pid => {
+  const patientRows = periodAct.map(x => {
+    const pid = x.pid;
     const pv = visits.filter(v => v.patientId === pid);
     const pp = payments.filter(p => p.patientId === pid);
     return {
@@ -1929,11 +1959,11 @@ function viewReports() {
 
   ${showTodayCards ? `<div class="card" style="margin-top:14px">
     <h3 style="margin:0">مرضى النهاردة (${todayPatientsArr.length})</h3>
-    <p class="hint" style="margin:5px 0 0">${todayVisits.length} زيارات النهاردة</p>
+    <p class="hint" style="margin:5px 0 0">كل اللي كانوا في العيادة النهاردة — زيارة أو دفعة أو حجز · ${todayVisits.length} زيارة</p>
     ${todayPatientsArr.length ? `<div class="rep-list">
       ${todayPatientsArr.map(x => `<button class="rep-row" data-act="openPatient" data-id="${x.pid}">
         <span class="rep-name">${esc(patientName(x.pid))}</span>
-        ${x.count > 1 ? `<span class="rep-sub">${x.count} زيارات</span>` : ''}
+        <span class="rep-sub">${esc(activityLabel(x))}</span>
         <span class="rep-chev" dir="ltr">‹</span></button>`).join('')}
     </div>` : `<p class="muted small" style="margin-top:8px">محدش دخل النهاردة لسه.</p>`}
   </div>` : ''}

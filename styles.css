@@ -500,7 +500,7 @@ td.actions{white-space:nowrap; text-align:end}
 .rep-row{display:flex; align-items:center; gap:10px; width:100%; text-align:start; background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:11px 12px; color:inherit; font:inherit; cursor:pointer}
 .rep-row:hover{border-color:var(--primary)}
 .rep-row .rep-name{flex:1 1 auto; min-width:0; font-weight:700; font-size:.95rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-.rep-row .rep-sub{flex:0 0 auto; color:var(--muted); font-size:.76rem}
+.rep-row .rep-sub{flex:0 1 auto; min-width:0; color:var(--muted); font-size:.76rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .rep-row .rep-amt{flex:0 0 auto; font-weight:800; font-size:.95rem; color:var(--ok)}
 .rep-row .rep-chev{flex:0 0 auto; color:var(--muted)}
 @media(max-width:560px){ .rep-month-num{font-size:2.2rem; min-width:56px} }
