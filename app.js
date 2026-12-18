@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261218BZ';
+const APP_VERSION = '1.0.0 · 20261218CA';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1669,12 +1669,7 @@ function viewPrescription() {
   <form class="card" data-form="rx" data-id="${rx.id || ''}">
     <div class="field-row">
       <label class="field"><span>المريض</span>
-        <div class="combo">
-          <input type="text" id="rxPatientSearch" autocomplete="off" placeholder="اكتب اسم المريض أو رقم تليفونه"
-            value="${rx.patientId ? esc(patientName(rx.patientId)) : ''}">
-          <input type="hidden" name="patientId" id="rxPatientId" value="${rx.patientId || ''}">
-          <div id="rxPatientList" class="combo-list" hidden></div>
-        </div></label>
+        ${patientPickerHTML(rx.patientId || '', { placeholder: 'اكتب اسم المريض أو رقم تليفونه' })}</label>
       <label class="field"><span>التاريخ</span>
         <input type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="16/12/2026" value="${dmy(rx.date)}" data-act="dateText" required>
         <input type="hidden" name="date" value="${esc(rx.date)}"></label>
@@ -2443,6 +2438,46 @@ function dateFieldHTML(name, iso, label, attrs) {
     <input type="hidden" name="${name}" value="${esc(iso)}"></label>`;
 }
 
+// اختيار المريض بالبحث: بيكتب حرفين، النتايج تظهر تحت الخانة بالاسم والموبايل واللي عليه، ويدوس يختار
+function patientPickerHTML(selectedId, opts) {
+  const o = opts || {};
+  const pid = selectedId || '';
+  const nm = pid ? patientName(pid) : '';
+  return `<div class="combo pat-pick" data-pat-pick>
+    <div class="pat-pick-box">
+      <input type="text" class="pat-pick-input" data-act="patPickSearch" autocomplete="off"
+        placeholder="${esc(o.placeholder || 'اكتب اسم المريض أو رقم الموبايل')}" value="${esc(nm)}">
+      <button type="button" class="pat-pick-clear" data-act="patPickClear" aria-label="مسح المريض" ${nm ? '' : 'hidden'}>✕</button>
+    </div>
+    <input type="hidden" name="patientId" value="${esc(pid)}">
+    <div class="combo-list pat-pick-list" hidden></div>
+  </div>`;
+}
+function patPickRender(box, q) {
+  const list = box.querySelector('.pat-pick-list');
+  if (!list) return;
+  const query = String(q || '').trim().toLowerCase();
+  if (!query) { list.hidden = true; list.innerHTML = ''; return; }
+  const hits = db.patients.filter(p =>
+    String(p.name || '').toLowerCase().includes(query) || String(p.phone || '').includes(query)
+  ).slice(0, 8);
+  if (!hits.length) {
+    list.hidden = false;
+    list.innerHTML = '<div class="combo-empty">مفيش مريض بالاسم أو الرقم ده</div>';
+    return;
+  }
+  list.hidden = false;
+  list.innerHTML = hits.map(p => {
+    const bal = patientBalance(p.id);
+    const balTxt = bal > 0.001 ? `<small class="due-text">عليه ${money(bal)}</small>`
+      : bal < -0.001 ? `<small class="ok-text">له ${money(Math.abs(bal))}</small>`
+        : `<small class="muted">مسدد</small>`;
+    return `<button type="button" class="combo-item pat-hit" data-act="patPickPick" data-id="${p.id}" data-name="${esc(p.name)}">
+      <b>${esc(p.name)}</b>
+      <span class="pat-hit-meta">${p.phone ? `<small dir="ltr">${esc(p.phone)}</small>` : '<small class="muted">من غير رقم</small>'}${balTxt}</span>
+    </button>`;
+  }).join('');
+}
 function patientOptions(selected) {
   const list = db.patients.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
   return `<option value="">— اختر المريض —</option>` + list.map(p =>
@@ -2605,7 +2640,7 @@ function bookingModal(id) {
   openModal(b ? 'تعديل الحجز' : 'حجز جديد', `
   <form data-form="booking" data-id="${b ? b.id : ''}">
     <label class="field"><span>مريض موجود</span>
-      <select name="patientId">${patientOptions(b ? b.patientId : '')}</select></label>
+      ${patientPickerHTML(b ? b.patientId : '')}</label>
     <div class="field-row">
       <label class="field"><span>أو اسم مريض جديد</span><input name="newName" placeholder="اسم المريض"></label>
       <label class="field"><span>رقم الواتساب</span><input name="newPhone" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx"></label>
@@ -2663,7 +2698,7 @@ function paymentModal(pid) {
   openModal('تسجيل دفعة', `
   <form data-form="payment" data-id="${pid || ''}">
     <label class="field"><span>المريض</span>
-      <select name="patientId" required>${patientOptions(pid || '')}</select></label>
+      ${patientPickerHTML(pid || '')}</label>
     <div class="field-row">
       <label class="field"><span>المبلغ</span><input name="amount" type="number" step="1" min="1" value="${bal ? bal : ''}" required></label>
       ${dateFieldHTML('date', todayISO(), 'التاريخ')}
@@ -3449,6 +3484,30 @@ const ACTIONS = {
     const p = patientById(rx.patientId);
     if (!p || !p.phone) return toast('مفيش رقم واتساب للمريض');
     openWa(p.phone, rxText(rx));
+  },
+  patPickPick: (el) => {
+    const wrap = el.closest('[data-pat-pick]');
+    if (!wrap) return;
+    const hid = wrap.querySelector('input[name=patientId]');
+    const inp = wrap.querySelector('.pat-pick-input');
+    const clear = wrap.querySelector('.pat-pick-clear');
+    const list = wrap.querySelector('.pat-pick-list');
+    if (hid) hid.value = el.dataset.id || '';
+    if (inp) inp.value = el.dataset.name || '';
+    if (clear) clear.hidden = false;
+    if (list) { list.hidden = true; list.innerHTML = ''; }
+    if (inp) { try { inp.blur(); } catch (e) {} }
+  },
+  patPickClear: (el) => {
+    const wrap = el.closest('[data-pat-pick]');
+    if (!wrap) return;
+    const hid = wrap.querySelector('input[name=patientId]');
+    const inp = wrap.querySelector('.pat-pick-input');
+    const list = wrap.querySelector('.pat-pick-list');
+    if (hid) hid.value = '';
+    if (inp) { inp.value = ''; try { inp.focus(); } catch (e) {} }
+    if (el) el.hidden = true;
+    if (list) { list.hidden = true; list.innerHTML = ''; }
   },
   rxPickPatient: (el) => {
     const id = el.dataset.id;
@@ -4298,22 +4357,14 @@ function bindEvents() {
       refreshCheckoutSum(e.target.closest('form[data-form=checkout]'));
       return;
     }
-    if (e.target.id === 'rxPatientSearch') {
-      const box = $('#rxPatientList');
-      const hid = $('#rxPatientId');
-      if (!box) return;
-      const q = String(e.target.value || '').trim().toLowerCase();
+    if (e.target.matches && e.target.matches('[data-act=patPickSearch]')) {
+      const wrap = e.target.closest('[data-pat-pick]');
+      if (!wrap) return;
+      const hid = wrap.querySelector('input[name=patientId]');
+      const clear = wrap.querySelector('.pat-pick-clear');
       if (hid) hid.value = '';
-      if (!q) { box.hidden = true; box.innerHTML = ''; return; }
-      const hits = db.patients.filter(p =>
-        String(p.name || '').toLowerCase().includes(q) || String(p.phone || '').includes(q)
-      ).slice(0, 8);
-      if (!hits.length) { box.hidden = false; box.innerHTML = '<div class="combo-empty">مفيش مريض بالاسم أو الرقم ده</div>'; return; }
-      box.hidden = false;
-      box.innerHTML = hits.map(p =>
-        `<button type="button" class="combo-item" data-act="rxPickPatient" data-id="${p.id}">
-          <b>${esc(p.name)}</b>${p.phone ? `<small dir="ltr">${esc(p.phone)}</small>` : ''}
-        </button>`).join('');
+      if (clear) clear.hidden = !String(e.target.value || '').trim();
+      patPickRender(wrap, e.target.value);
       return;
     }
     if (e.target.classList && e.target.classList.contains('drug-input')) {

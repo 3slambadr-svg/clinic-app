@@ -395,6 +395,15 @@ td.actions{white-space:nowrap; text-align:end}
 
 /* اختيار المريض بالبحث في الروشتة */
 .combo{position:relative}
+/* اختيار المريض بالبحث */
+.pat-pick-box{position:relative; display:flex; align-items:center}
+.pat-pick-input{width:100%; padding-inline-end:38px}
+.pat-pick-clear{position:absolute; inset-inline-end:8px; width:26px; height:26px; border-radius:999px; border:1px solid var(--line);
+  background:var(--surface-2); color:var(--muted); font:inherit; font-size:.85rem; line-height:1; display:flex; align-items:center; justify-content:center; cursor:pointer}
+.pat-pick-clear:hover{color:var(--danger); border-color:var(--danger)}
+.pat-pick .pat-pick-list{z-index:60}
+.pat-hit-meta{display:flex; align-items:center; gap:8px; flex-wrap:wrap; width:100%}
+.pat-hit-meta small{width:auto}
 .combo-list{position:absolute; inset-inline:0; top:calc(100% + 4px); z-index:30; background:var(--surface);
   border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); max-height:240px; overflow:auto; padding:4px}
 .combo-item{display:flex; flex-direction:column; align-items:flex-start; gap:3px; width:100%; text-align:start;
