@@ -615,6 +615,7 @@ body{overscroll-behavior-y:contain}
 .money-row{display:grid; grid-template-columns:minmax(0,1fr) 92px 26px; grid-template-areas:"who amt del" "date amt del"; column-gap:8px; row-gap:1px; align-items:center; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--surface-2); margin-bottom:6px}
 .money-row .mr-date{grid-area:date; font-size:.72rem; color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums}
 .money-row .mr-name{grid-area:who; font-size:.85rem; font-weight:700; overflow-wrap:anywhere; min-width:0; line-height:1.35}
+.money-row .mr-sub{display:block; font-size:.7rem; font-weight:700; color:var(--muted); line-height:1.4}
 .money-row .mr-method{grid-area:who; font:inherit; font-size:.82rem; padding:5px 6px; border-radius:8px; border:1px solid var(--line); background:var(--surface); color:var(--text); min-width:0; width:100%}
 .money-row .mr-amt{grid-area:amt; width:100%; text-align:end; font:inherit; font-size:.88rem; font-weight:800; font-variant-numeric:tabular-nums; padding:5px 7px; border-radius:8px; border:1px solid var(--line); background:var(--surface); color:var(--text)}
 .money-row .mr-amt:focus{outline:none; border-color:var(--primary)}

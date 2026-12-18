@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261217BV';
+const APP_VERSION = '1.0.0 · 20261217BW';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1381,6 +1381,8 @@ function viewPatient() {
   const charges = patientCharges(p.id), paid = patientPaid(p.id);
   const discs = patientDiscounts(p.id), discTotal = patientDiscountTotal(p.id);
   const visits = patientVisits(p.id), pays = patientPayments(p.id);
+  const visitDiscs = visits.filter(v => recDiscount(v) > 0);
+  const visitDiscTotal = Math.round(sum(visitDiscs, v => recDiscount(v)) * 100) / 100;
   const rxs = db.prescriptions.filter(r => r.patientId === p.id).sort((a, b) => b.date.localeCompare(a.date));
   const fus = db.followups.filter(f => f.patientId === p.id).sort((a, b) => b.date.localeCompare(a.date));
   const activeFus = fus.filter(f => !f.done && !f.cancelled).sort((a, b) => a.date.localeCompare(b.date));
@@ -1398,7 +1400,7 @@ function viewPatient() {
   </div>
 
   <div class="grid stats3">
-    <div class="stat"><div class="lbl">إجمالي الخدمات</div><div class="val">${money(charges)}</div><div class="hint">${visits.length} زيارة${discTotal > 0 ? ' · خصم ' + money(discTotal) : ''}</div></div>
+    <div class="stat"><div class="lbl">إجمالي الخدمات</div><div class="val">${money(charges)}</div><div class="hint">${visits.length} زيارة${(discTotal + visitDiscTotal) > 0 ? ' · خصم ' + money(discTotal + visitDiscTotal) : ''}</div></div>
     <div class="stat ok"><div class="lbl">المدفوع</div><div class="val">${money(paid)}</div><div class="hint">${pays.length} دفعة</div></div>
     <div class="stat ${bal > 0 ? 'danger' : ''}"><div class="lbl">${bal >= 0 ? 'المتبقي عليه' : 'رصيد له'}</div><div class="val">${money(Math.abs(bal))}</div><div class="hint">${bal > 0 ? 'مطلوب تحصيله' : 'مسدد'}</div></div>
   </div>
@@ -1447,7 +1449,7 @@ function viewPatient() {
 
   <div class="card">
     <div class="seg" style="margin-bottom:12px">
-      ${[['visits', 'الزيارات (' + visits.length + ')'], ['payments', 'المدفوعات (' + pays.length + ')'], ['discounts', 'الخصومات (' + discs.length + ')'], ['followups', 'المتابعات (' + fus.length + ')'], ['rx', 'الروشتات (' + rxs.length + ')']]
+      ${[['visits', 'الزيارات (' + visits.length + ')'], ['payments', 'المدفوعات (' + pays.length + ')'], ['discounts', 'الخصومات (' + (discs.length + visitDiscs.length) + ')'], ['followups', 'المتابعات (' + fus.length + ')'], ['rx', 'الروشتات (' + rxs.length + ')']]
         .map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="patientTab" data-tab="${k}">${l}</button>`).join('')}
     </div>
 
@@ -1456,7 +1458,7 @@ function viewPatient() {
       <tbody>${visits.map(v => { const vp = visitPaid(v.id); const rest = Math.round(((Number(v.price) || 0) - vp) * 100) / 100; return `<tr>
         <td class="led-date">${dmy(v.date)}</td><td>${recItems(v).length ? recItemsHTML(v) : '—'}</td><td class="money">${money(v.price)}${recDiscount(v) > 0 ? `<br><small class="muted">الخدمات ${money(recGross(v))}</small>` : ''}</td>
         <td class="money ok-text">${vp ? money(vp) : '—'}</td>
-        <td class="money ${rest > 0 ? 'due-text' : (Number(v.price) > 0 ? 'ok-text' : 'muted')}">${rest > 0 ? money(rest) : (Number(v.price) > 0 ? 'مسدد' : 'مدفعش')}</td>
+        <td class="money ${rest > 0 ? 'due-text' : (Number(v.price) > 0 || recDiscount(v) > 0 ? 'ok-text' : 'muted')}">${rest > 0 ? money(rest) : (Number(v.price) > 0 ? 'مسدد' : (recDiscount(v) > 0 ? 'بالخصم' : 'مدفعش'))}</td>
         <td class="small muted">${esc(v.notes || '')}</td>
         <td class="actions">${can('delete') ? `<button class="icon-btn" data-act="delVisit" data-id="${v.id}">${icon('trash', 15)}</button>` : ''}</td></tr>`; }).join('')}
       </tbody></table></div>` : `<p class="muted small">مفيش زيارات مسجلة.</p>`) : ''}
@@ -1469,7 +1471,16 @@ function viewPatient() {
         <td class="actions">${can('delete') ? `<button class="icon-btn" data-act="delPayment" data-id="${x.id}">${icon('trash', 15)}</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div>` : `<p class="muted small">مفيش مدفوعات مسجلة.</p>`) : ''}
 
-    ${tab === 'discounts' ? (discs.length ? `<div class="table-wrap"><table>
+    ${tab === 'discounts' ? ((visitDiscs.length || discs.length) ? `
+      ${visitDiscs.length ? `<div class="table-wrap" style="margin-bottom:14px"><table>
+        <thead><tr><th>التاريخ</th><th>خصم على زيارة</th><th>الخدمة</th></tr></thead>
+        <tbody>${visitDiscs.map(v => `<tr>
+          <td>${dmy(v.date)}</td><td class="money warn-text">${money(recDiscount(v))}</td>
+          <td class="small muted">${esc(recNames(v) || v.serviceName || '')}${recGross(v) > recDiscount(v) ? ` <span class="muted">· من ${money(recGross(v))}</span>` : ''}</td>
+        </tr>`).join('')}
+        </tbody></table></div>
+        <p class="hint" style="margin-top:-4px">خصومات الزيارات ${money(visitDiscTotal)} — بتتخصم من سعر الزيارة نفسها، وبتظهر في كشف الحساب تحت الزيارة.</p>` : ''}
+      ${discs.length ? `<div class="table-wrap"><table>
       <thead><tr><th>التاريخ</th><th>الخصم</th><th>ملاحظات</th><th></th></tr></thead>
       <tbody>${discs.map(x => `<tr>
         <td>${dmy(x.date)}</td><td class="money warn-text">${money(x.amount)}</td>
@@ -1479,7 +1490,7 @@ function viewPatient() {
           ${can('delete') ? `<button class="icon-btn" data-act="delDiscount" data-id="${x.id}">${icon('trash', 15)}</button>` : ''}
         </td></tr>`).join('')}
       </tbody></table></div>
-      <p class="hint">إجمالي الخصومات ${money(discTotal)} — بتتخصم من اللي عليه وبتظهر في كشف الحساب بسطر لوحدها.</p>`
+      <p class="hint">إجمالي خصومات الملف ${money(discTotal)} — بتتخصم من اللي عليه وبتظهر في كشف الحساب بسطر لوحدها.</p>` : ''}`
       : `<p class="muted small">مفيش خصومات على الملف ده.</p>`) : ''}
 
     ${tab === 'followups' ? (fus.length ? fus.map(f => `<div class="list-item list-row">
@@ -2495,8 +2506,8 @@ function svcRead(box) {
   const dInp = box.querySelector('[name=discount]');
   let disc = dInp ? num(dInp.value) : 0;
   if (disc < 0) disc = 0;
-  if (disc > gross) disc = gross;
-  const net = Math.round((gross - disc) * 100) / 100;
+  // الخصم ممكن يبقى أكبر من سعر الزيارة (متابعة بسعر صفر مثلًا) — الجزء الزايد بيتخصم من حساب المريض
+  const net = Math.round(Math.max(0, gross - disc) * 100) / 100;
   return { items: items, discount: Math.round(disc * 100) / 100, gross: gross, net: net };
 }
 function svcRecalc(box) {
@@ -2530,7 +2541,7 @@ function svcRecalc(box) {
   if (br) {
     br.innerHTML = disc > 0
       ? (disc > gross
-        ? 'الخصم أكبر من سعر الخدمات — راجع الرقم.'
+        ? 'الخصم ' + money(disc) + ' — ' + money(gross) + ' على الزيارة و' + money(Math.round((disc - gross) * 100) / 100) + ' هتتخصم من حساب المريض القديم.'
         : 'الخدمات ' + money(gross) + ' − خصم ' + money(disc) + ' = ' + money(net))
       : (gross ? 'الخدمات ' + money(gross)
         : (lines.length ? 'السطر متسجل من غير سعر — لو حصلت فلوس اكتبها في «دفع الآن».'
@@ -2660,7 +2671,7 @@ function moneyModal(pid) {
       الرصيد دلوقتي: ${bal > 0.001 ? 'عليه ' + money(bal) : bal < -0.001 ? 'له ' + money(Math.abs(bal)) : 'مسدد'}.</p>
     <div class="money-sec">الزيارات (${visits.length})</div>
     ${visits.length ? visits.map(v => `<div class="money-row" data-kind="visit" data-id="${v.id}">
-      <span class="mr-name">${esc(recNames(v) || v.serviceName || 'خدمة')}</span>
+      <span class="mr-name">${esc(recNames(v) || v.serviceName || 'خدمة')}${recDiscount(v) > 0 ? `<span class="mr-sub">خصم − ${money(recDiscount(v))}</span>` : ''}</span>
       <span class="mr-date">${dmy(v.date)}</span>
       <input class="mr-amt" type="number" step="1" min="0" inputmode="numeric" value="${Number(v.price) || 0}" aria-label="سعر الزيارة">
       <button class="icon-btn mr-del" type="button" data-act="moneyDel" aria-label="امسح الزيارة">${icon('trash', 15)}</button>
@@ -2709,11 +2720,20 @@ function discountModal(pid, id) {
 
 /* ---------- checkout a booking ---------- */
 // ملخص الحساب: السعر ناقص اللي اتدفع = الباقي، وده اللي بيتسجل مديونية على المريض
-function checkoutSumHTML(price, paid, settled, pbal) {
+function checkoutSumHTML(price, paid, settled, pbal, gross, disc) {
   const p = Math.round((Number(price) || 0) * 100) / 100;
   const q = Math.round((Number(paid) || 0) * 100) / 100;
   const left = Math.round((p - q) * 100) / 100;
   const bal = Math.round((Number(pbal) || 0) * 100) / 100;
+  const g = Math.round((Number(gross) || 0) * 100) / 100;
+  const dc = Math.round((Number(disc) || 0) * 100) / 100;
+  const visitPart = Math.min(dc, g);
+  const extraPart = Math.round((dc - visitPart) * 100) / 100;
+  // خصم أكبر من سعر الزيارة: الجزء الزايد بيتسجل خصم على حساب المريض
+  if (dc > 0 && extraPart > 0) {
+    const rest = Math.round((bal - extraPart) * 100) / 100;
+    return `<p class="hint ok-text" id="ckSum">الخصم <b>${money(dc)}</b>: ${money(visitPart)} على الزيارة و<b>${money(extraPart)}</b> على حساب المريض القديم — ${rest > 0.001 ? 'يفضل عليه <b>' + money(rest) + '</b>' : 'الحساب يبقى مسدد'}${q > 0.001 ? ' (بعد الدفعة ' + money(q) + ')' : ''}.</p>`;
+  }
   // متابعة من غير سعر: الزيارة بتتسجل من غير فلوس، والدفعة بتتخصم من حساب المريض
   if (!p) {
     if (q > 0) {
@@ -2721,19 +2741,32 @@ function checkoutSumHTML(price, paid, settled, pbal) {
       return `<p class="hint" id="ckSum">الزيارة هتتسجل من غير سعر، و<b>${money(q)}</b> هتتخصم من حساب المريض${
         after > 0.001 ? ' — الباقي عليه <b>' + money(after) + '</b>' : bal > 0.001 ? ' — الحساب مسدد' : ''}.</p>`;
     }
+    if (dc > 0 && g > 0) return `<p class="hint ok-text" id="ckSum">الخصم <b>${money(dc)}</b> غطّى الحساب كله — الزيارة هتتسجل <b>مسددة بالخصم</b>، مش مجانية.</p>`;
     return settled
       ? `<p class="hint ok-text" id="ckSum">الحساب مسدد — دوس «تم» وخلاص، مش محتاج تحط أي حاجة.</p>`
       : `<p class="hint" id="ckSum">من غير سعر — لو حصلت فلوس اكتبها في «دفع الآن» وهتتخصم من حسابه، ولو سبتها فاضية الزيارة هتتحسب مجانية.</p>`;
   }
-  if (left <= 0) return `<p class="hint" id="ckSum">الحساب مسدد بالكامل.</p>`;
-  return `<p class="hint" id="ckSum">الباقي <b>${money(left)}</b> هيتسجل مديونية على حساب المريض.</p>`;
+  if (left <= 0) return `<p class="hint ok-text" id="ckSum">الحساب مسدد بالكامل${dc > 0 ? ` — بعد خصم <b>${money(dc)}</b>` : ''}.</p>`;
+  return `<p class="hint" id="ckSum">الباقي <b>${money(left)}</b> هيتسجل مديونية على حساب المريض${dc > 0 ? ` (بعد خصم ${money(dc)} من ${money(g)})` : ''}.</p>`;
+}
+function svcGrossFromBox(form) {
+  const ed = form && form.querySelector('[data-svc-editor]');
+  if (!ed) return 0;
+  let g = 0;
+  Array.from(ed.querySelectorAll('.svc-price')).forEach(function (i) {
+    const v = String(i.value || '').trim();
+    if (v !== '') g += num(v);
+  });
+  return Math.round(g * 100) / 100;
 }
 function refreshCheckoutSum(form) {
   const box = form && form.querySelector('#ckSum');
   if (!box) return;
   const pr = form.querySelector('[name=price]');
   const pa = form.querySelector('[name=paid]');
-  box.outerHTML = checkoutSumHTML(pr ? pr.value : 0, pa ? pa.value : 0, form.dataset.settled === '1', form.dataset.pbal);
+  const dInp = form.querySelector('[data-svc-editor] [name=discount]');
+  box.outerHTML = checkoutSumHTML(pr ? pr.value : 0, pa ? pa.value : 0, form.dataset.settled === '1', form.dataset.pbal,
+    svcGrossFromBox(form), dInp ? num(dInp.value) : 0);
 }
 function checkoutModal(bid) {
   const b = db.bookings.find(x => x.id === bid);
@@ -2785,7 +2818,7 @@ function checkoutModal(bid) {
       <button type="button" class="btn ghost sm" data-act="ckPaidAll">دفع السعر كله</button>
       <button type="button" class="btn ghost sm" data-act="ckNoPay">مدفعش حاجة</button>
     </div>
-    ${checkoutSumHTML(net, settled ? 0 : net, settled, pbal)}
+    ${checkoutSumHTML(net, settled ? 0 : net, settled, pbal, gross, disc)}
     <div class="modal-foot"><button class="btn" type="submit">${settled && !net ? 'تم — سجّل الزيارة (مسدد)' : 'تم — سجّل الزيارة'}</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);
@@ -3848,16 +3881,19 @@ const FORMS = {
   visit: (form) => {
     const d = formData(form), pid = form.dataset.id;
     const sv = svcRead(form.querySelector('[data-svc-editor]'));
+    const visitDisc = Math.min(sv.discount, sv.gross);
+    const extraDisc = Math.round((sv.discount - visitDisc) * 100) / 100;
     const vRec = addRec('visits', {
       id: uid('v'), patientId: pid, date: d.date,
-      items: sv.items, discount: sv.discount,
+      items: sv.items, discount: visitDisc,
       serviceId: (sv.items[0] && sv.items[0].serviceId) || '',
       serviceName: sv.items.map(i => i.name).filter(Boolean).join(' + ') || 'خدمة مخصصة',
       price: sv.net, notes: d.notes || '', createdAt: new Date().toISOString()
     });
     const paid = num(d.paid);
     if (paid > 0) addRec('payments', { id: uid('pay'), patientId: pid, amount: paid, date: d.date, method: 'كاش', note: 'مع الزيارة', visitId: vRec.id, createdAt: new Date().toISOString() });
-    closeModal(); render(); toast('الزيارة اتسجلت');
+    if (extraDisc > 0) addRec('discounts', { id: uid('dsc'), patientId: pid, amount: extraDisc, date: d.date, note: 'خصم على الحساب مع زيارة ' + dmy(d.date), createdAt: new Date().toISOString() });
+    closeModal(); render(); toast(extraDisc > 0 ? 'الزيارة اتسجلت — وخصم ' + moneyTxt(extraDisc) + ' على الحساب' : 'الزيارة اتسجلت');
   },
 
   money: (form) => {
@@ -3873,8 +3909,18 @@ const FORMS = {
         const old = Number(v.price) || 0;
         if (Math.abs(amt - old) > 0.001) {
           const patchObj = { price: amt };
-          // بنود الزيارة بتتحرك بنفس الفرق، عشان «الخدمات − الخصم = السعر» يفضل مظبوط في كشف الحساب
-          if (Array.isArray(v.items) && v.items.length) {
+          const g = recGross(v);
+          if (g > 0.001) {
+            // بنحافظ على قيمة الخدمة زي ما هي، والفرق بيتحسب خصم — عشان الخصم ميتلغييش
+            if (amt <= g + 0.001) {
+              patchObj.discount = Math.round(Math.max(0, g - amt) * 100) / 100;
+            } else if (Array.isArray(v.items) && v.items.length) {
+              const items = v.items.map(i => Object.assign({}, i));
+              items[0].price = Math.round(((Number(items[0].price) || 0) + (amt - g)) * 100) / 100;
+              patchObj.items = items;
+              patchObj.discount = 0;
+            }
+          } else if (Array.isArray(v.items) && v.items.length) {
             const items = v.items.map(i => Object.assign({}, i));
             items[0].price = Math.round(((Number(items[0].price) || 0) + (amt - old)) * 100) / 100;
             patchObj.items = items;
@@ -3941,6 +3987,8 @@ const FORMS = {
     if (!b) return;
     const sv = svcRead(form.querySelector('[data-svc-editor]'));
     const price = sv.net;
+    const visitDisc = Math.min(sv.discount, sv.gross);
+    const extraDisc = Math.round((sv.discount - visitDisc) * 100) / 100;
     const paid = num(d.paid);
     const owed = patientBalance(b.patientId);
     // مفيش سعر (متابعة): أي دفعة مسموحة وبتتخصم من حساب المريض.
@@ -3949,20 +3997,24 @@ const FORMS = {
     const serviceName = sv.items.map(i => i.name).filter(Boolean).join(' + ') || b.serviceName || 'متابعة';
     const firstSvc = (sv.items[0] && sv.items[0].serviceId) || b.serviceId || '';
     const wasSettled = patientBalance(b.patientId) <= 0.001 && patientCharges(b.patientId) > 0.001;
-    const vRec = addRec('visits', { id: uid('v'), patientId: b.patientId, date: b.date, items: sv.items, discount: sv.discount, serviceId: firstSvc, serviceName: serviceName, price: price, notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
+    const vRec = addRec('visits', { id: uid('v'), patientId: b.patientId, date: b.date, items: sv.items, discount: visitDisc, serviceId: firstSvc, serviceName: serviceName, price: price, notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
     if (paid > 0) addRec('payments', { id: uid('pay'), patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', visitId: vRec.id, createdAt: new Date().toISOString() });
-    patchRec('bookings', b.id, { status: 'done', doneAt: new Date().toISOString(), items: sv.items, discount: sv.discount, serviceId: firstSvc, serviceName: serviceName, price: price });
+    // الجزء اللي فوق سعر الزيارة بيتسجل خصم على حساب المريض، عشان ينزل من اللي عليه فعلًا
+    if (extraDisc > 0) addRec('discounts', { id: uid('dsc'), patientId: b.patientId, amount: extraDisc, date: b.date, note: 'خصم على الحساب مع زيارة ' + dmy(b.date), createdAt: new Date().toISOString() });
+    patchRec('bookings', b.id, { status: 'done', doneAt: new Date().toISOString(), items: sv.items, discount: visitDisc, serviceId: firstSvc, serviceName: serviceName, price: price });
     closeModal(); render();
     const left = Math.round((price - paid) * 100) / 100;
     const after = Math.round(patientBalance(b.patientId) * 100) / 100;
     toast(!price
       ? (paid > 0
         ? 'الزيارة اتسجلت متابعة — اتحصل ' + moneyTxt(paid) + (after > 0.001 ? '، الباقي عليه ' + moneyTxt(after) : '، الحساب مسدد')
-        : (after > 0.001
-          ? 'الزيارة اتسجلت — من غير فلوس، والباقي عليه ' + moneyTxt(after)
-          : (wasSettled ? 'الزيارة اتسجلت — الحساب مسدد' : 'الزيارة اتسجلت — مجانية من غير حساب')))
+        : (sv.discount > 0
+          ? 'الزيارة اتسجلت — الخصم ' + moneyTxt(sv.discount) + (extraDisc > 0 ? ' (' + moneyTxt(extraDisc) + ' منه على الحساب)' : '') + ' غطّى الحساب' + (after > 0.001 ? '، والباقي عليه ' + moneyTxt(after) : '، والحساب مسدد')
+          : (after > 0.001
+            ? 'الزيارة اتسجلت — من غير فلوس، والباقي عليه ' + moneyTxt(after)
+            : (wasSettled ? 'الزيارة اتسجلت — الحساب مسدد' : 'الزيارة اتسجلت — مجانية من غير حساب'))))
       : left > 0 ? 'الزيارة اتسجلت — الباقي ' + moneyTxt(left) + ' مديونية على ' + b.patientName
-      : 'الزيارة اتسجلت — الحساب مسدد');
+      : (sv.discount > 0 ? 'الزيارة اتسجلت — الحساب مسدد بخصم ' + moneyTxt(sv.discount) : 'الزيارة اتسجلت — الحساب مسدد'));
   },
 
   expenseCat: (form) => {
