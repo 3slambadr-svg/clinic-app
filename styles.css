@@ -700,10 +700,12 @@ body{overscroll-behavior-y:contain}
   .user-row .user-acts,.list-row .row-acts{grid-column:1 / -1; justify-content:flex-start}
 }
 
-/* نقطة الحضور جنب اسم المساعد: خضرا = التطبيق مفتوح دلوقتي، حمرا = مش مفتوح */
-.pres-dot{display:inline-block; width:9px; height:9px; border-radius:999px; margin-inline-start:7px; vertical-align:middle;
-  background:var(--danger); box-shadow:0 0 0 3px color-mix(in srgb, var(--danger) 16%, transparent)}
-.pres-dot.on{background:var(--ok); box-shadow:0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent)}
-.pres-lbl{font-size:.66rem !important; font-weight:700; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-.pres-lbl.on{color:var(--ok)}
-.pres-lbl.off{color:var(--muted)}
+/* نقطة الحضور جنب اسم المساعد: خضرا = التطبيق مفتوح دلوقتي، حمرا = مش مفتوح.
+   خفيفة عشان تبقى لمبة حالة هادية مش شارة: نقطة صغيرة من غير هالة، وسطر رمادي صغير تحتها */
+.pres-dot{display:inline-block; width:6px; height:6px; border-radius:999px; margin-inline-start:6px; vertical-align:middle;
+  background:color-mix(in srgb, var(--danger) 55%, var(--muted)); opacity:.9}
+.pres-dot.on{background:color-mix(in srgb, var(--ok) 52%, var(--muted))}
+.pres-lbl{font-size:.6rem !important; font-weight:600; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  color:var(--muted); opacity:.82}
+.pres-lbl.on{color:color-mix(in srgb, var(--ok) 55%, var(--muted)); opacity:.95}
+.pres-lbl.off{color:var(--muted); opacity:.75}
