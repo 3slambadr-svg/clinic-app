@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261218BY';
+const APP_VERSION = '1.0.0 · 20261218BZ';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1402,7 +1402,7 @@ function viewPatient() {
   <div class="grid stats3">
     <div class="stat"><div class="lbl">إجمالي الخدمات</div><div class="val">${money(charges)}</div><div class="hint">${visits.length} زيارة${(discTotal + visitDiscTotal) > 0 ? ' · خصم ' + money(discTotal + visitDiscTotal) : ''}</div></div>
     <div class="stat ok"><div class="lbl">المدفوع</div><div class="val">${money(paid)}</div><div class="hint">${pays.length} دفعة</div></div>
-    <div class="stat ${bal > 0 ? 'danger' : ''}"><div class="lbl">${bal >= 0 ? 'المتبقي عليه' : 'رصيد له'}</div><div class="val">${money(Math.abs(bal))}</div><div class="hint">${bal > 0 ? 'مطلوب تحصيله' : 'مسدد'}</div></div>
+    <div class="stat ${bal > 0 ? 'danger' : ''}"><div class="lbl">${bal >= 0 ? 'المتبقي عليه' : 'رصيد له'}</div><div class="val ${bal > 0.001 ? 'due-text' : ''}">${money(Math.abs(bal))}</div><div class="hint">${bal > 0 ? 'مطلوب تحصيله' : 'مسدد'}</div></div>
   </div>
 
   <div class="card" style="margin-top:14px">
@@ -1554,7 +1554,7 @@ function viewAccounts() {
     <p class="small muted">دي مديونيات عدّى عليها ${num(db.settings.overdueDays) || 7} يوم من غير سداد. التنبيه بيتكرر كل ${num(db.settings.overdueDays) || 7} يوم لحد السداد.</p>
     ${over.map(o => `<div class="list-item acc-item">
       <span class="avatar-lg">${esc(initials(o.patient.name))}</span>
-      <div class="who"><b>${esc(o.patient.name)}</b><small>عليه ${money(o.balance)} · آخر حركة ${o.last ? dmy(o.last) : '—'} · متأخر ${o.days} يوم</small></div>
+      <div class="who"><b>${esc(o.patient.name)}</b><small><span class="due-text">عليه ${money(o.balance)}</span> · آخر حركة ${o.last ? dmy(o.last) : '—'} · متأخر ${o.days} يوم</small></div>
       <div class="acc-actions">
         ${waBtn(o.patient.phone, 'أهلاً ' + o.patient.name + '، تذكير من ' + db.clinic.name + ': فيه مبلغ ' + o.balance + ' ج.م متبقي. لو حابب تحجز أو تسدد كلمنا. شكراً 🙏', 'تذكير واتساب')}
         <button class="btn sm" data-act="addPayment" data-id="${o.patient.id}">سداد</button>
@@ -2982,7 +2982,7 @@ function bellModal() {
   openModal('التنبيهات', `
     <h3 style="margin-top:0">${icon('alert', 18)} مديونيات متأخرة (${over.length})</h3>
     ${over.length ? over.map(o => `<div class="list-item list-row">
-      <div class="who"><b>${esc(o.patient.name)}</b><small>${money(o.balance)} · متأخر ${o.days} يوم</small></div>
+      <div class="who"><b>${esc(o.patient.name)}</b><small><span class="due-text">عليه ${money(o.balance)}</span> · متأخر ${o.days} يوم</small></div>
       <div class="row-acts"><button class="btn sm" data-act="addPayment" data-id="${o.patient.id}">سداد</button></div></div>`).join('')
     : `<p class="muted small">مفيش متأخرات.</p>`}
     <div class="divider"></div>
