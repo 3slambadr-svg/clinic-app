@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261218CD';
+const APP_VERSION = '1.0.0 · 20261218CE';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -913,8 +913,10 @@ function render() {
     reports: viewReports, settings: viewSettings, 'wa-missing': viewWaMissing
   };
   const fn = views[state.route] || viewDashboard;
+  const cu = currentUser();
+  const zeroPerms = !!(cu && cu.role !== 'admin' && !Object.keys(cu.perms || {}).some(k => cu.perms[k]));
   try {
-    $('#view').innerHTML = fn();
+    $('#view').innerHTML = zeroPerms ? noPermsHTML() : fn();
   } catch (e) {
     console.error(e);
     $('#view').innerHTML = `<div class="card"><h2>حصل خطأ في عرض الصفحة</h2><p class="muted small">${esc(e.message)}</p></div>`;
@@ -923,6 +925,19 @@ function render() {
   if (state.route === 'settings') wirePresence();
   if (state.route === 'settings' && cloudEnabled() && can('settings')) loadBackupList();
   if (state.route === 'settings' && cloudEnabled()) loadCloudFix();
+}
+
+// حساب مفعّل بس من غير أي صلاحية: بنقولها صريحة بدل ما نعرض عيادة مش هيعرف يحفظ فيها
+function noPermsHTML() {
+  const u = currentUser() || {};
+  return `<div class="card" style="border-color:var(--warn)">
+    <h2 style="margin-top:0">الحساب ده من غير صلاحيات</h2>
+    <p>إنت داخل بحساب <b dir="ltr">${esc(u.email || '')}</b>، والحساب مفعّل، بس المدير لسه ما فعّلش لك أي صلاحية —
+      يعني مش هتقدر تشوف المرضى ولا تحجز ولا تسجل أي حاجة، وأي حفظ هيتقفل.</p>
+    <p class="muted small">اطلب من الدكتور يفتح «الإعدادات → المستخدمين والصلاحيات» ويدوس «الصلاحيات» جنب اسمك ويعلّم اللي محتاجه
+      (المرضى، الحجز، الحسابات…)، وبعدها اقفل التطبيق وافتحه تاني.</p>
+    <button class="btn soft sm" data-act="reloadApp">حدّث الصفحة</button>
+  </div>`;
 }
 
 function viewWaMissing() {
@@ -3392,6 +3407,7 @@ const ACTIONS = {
   bookDay: (el) => { state.bookingDate = addDays(state.bookingDate, Number(el.dataset.delta)); render(); },
   bookToday: () => { state.bookingDate = todayISO(); render(); },
 
+  reloadApp: () => { location.reload(); },
   newPatient: () => patientModal(null),
   editPatient: (el) => patientModal(el.dataset.id),
   openPatient: (el) => { closeModal(); nav('patient', el.dataset.id); },
