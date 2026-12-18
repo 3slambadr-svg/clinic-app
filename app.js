@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261218CI';
+const APP_VERSION = '1.0.0 · 20261218CJ';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -4077,9 +4077,20 @@ const FORMS = {
 
   patient: (form) => {
     const d = formData(form), id = form.dataset.id;
-    if (id) { patchRec('patients', id, { name: d.name, phone: d.phone || '', address: d.address || '', notes: d.notes || '' }); }
-    else { addRec('patients', { id: uid('pat'), name: d.name, phone: d.phone || '', address: d.address || '', notes: d.notes || '', createdAt: new Date().toISOString() }); }
-    closeModal(); render(); toast('بيانات المريض اتحفظت');
+    if (!String(d.name || '').trim()) { logErr('مريض مرفوض', 'مفيش اسم'); return toast('اكتب اسم المريض الأول'); }
+    const rec = {
+      name: String(d.name).trim(), phone: d.phone || '', address: d.address || '', notes: d.notes || ''
+    };
+    if (id) {
+      patchRec('patients', id, rec);
+      closeModal(); render(); toast('بيانات المريض اتحفظت');
+      return;
+    }
+    // مريض جديد: بنروح على ملفه على طول عشان يضيف الخدمة والدفعة من غير ما يدور عليه
+    const p = addRec('patients', Object.assign({ id: uid('pat'), createdAt: new Date().toISOString() }, rec));
+    closeModal();
+    nav('patient', p.id);
+    toast('المريض اتسجل — ضيف الخدمة والدفعة من هنا');
   },
 
   visit: (form) => {
