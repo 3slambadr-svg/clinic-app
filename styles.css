@@ -723,3 +723,10 @@ body{overscroll-behavior-y:contain}
 .errlog-msg{min-width:0; overflow-wrap:anywhere; color:var(--text)}
 .errlog-t{color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums}
 @media(max-width:400px){ .errlog-row{grid-template-columns:minmax(0,1fr) auto} .errlog-kind{grid-column:1 / -1} }
+
+/* زرار «+ زيارة / خدمة» بارز لما المريض لسه من غير أي خدمة */
+.btn.big-first{display:block; width:100%; padding:16px; font-size:1.05rem; font-weight:800; border-radius:14px}
+/* في «تعديل الفلوس»: قسم فاضي فيه زرار شغال بدل سطر كلام بس */
+.empty-act{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 12px;
+  border:1px dashed var(--line); border-radius:12px; margin-bottom:6px}
+.empty-act p{margin:0}

@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261218CJ';
+const APP_VERSION = '1.0.0 · 20261218CK';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1455,8 +1455,10 @@ function viewPatient() {
   </div>
 
   <div class="card" style="margin-top:14px">
+    ${visits.length === 0 ? `<button class="btn big-first" data-act="addVisit" data-id="${p.id}">+ زيارة / خدمة</button>
+    <p class="hint" style="margin:6px 0 10px">أول حاجة تسجلها للمريض ده: الخدمة اللي اتعملت وسعرها. الدفع والخصم والمتابعة بعدها.</p>` : ''}
     <div class="row wrap" style="gap:8px">
-      <button class="btn" data-act="addVisit" data-id="${p.id}">+ زيارة / خدمة</button>
+      ${visits.length === 0 ? '' : `<button class="btn" data-act="addVisit" data-id="${p.id}">+ زيارة / خدمة</button>`}
       <button class="btn soft" data-act="addPayment" data-id="${p.id}">+ دفعة</button>
       <button class="btn soft" data-act="addDiscount" data-id="${p.id}">+ خصم</button>
       <button class="btn ghost" data-act="editMoney" data-id="${p.id}">تعديل الفلوس</button>
@@ -2813,21 +2815,30 @@ function moneyModal(pid) {
       <span class="mr-date">${dmy(v.date)}</span>
       <input class="mr-amt" type="number" step="1" min="0" inputmode="numeric" value="${Number(v.price) || 0}" aria-label="سعر الزيارة">
       <button class="icon-btn mr-del" type="button" data-act="moneyDel" aria-label="امسح الزيارة">${icon('trash', 15)}</button>
-    </div>`).join('') : '<p class="muted small">مفيش زيارات لسه — ضيف «+ زيارة / خدمة» من ملف المريض، وبعدها السعر بيظهر هنا وتقدر تعدله.</p>'}
+    </div>`).join('') : `<div class="empty-act">
+      <p class="muted small">مفيش زيارات لسه على المريض ده.</p>
+      <button class="btn" type="button" data-act="addVisit" data-id="${pid}">+ زيارة / خدمة</button>
+    </div>`}
     <div class="money-sec">الخصومات (${discs.length})</div>
     ${discs.length ? discs.map(x => `<div class="money-row" data-kind="disc" data-id="${x.id}">
       <span class="mr-name">${esc(x.note || 'خصم')}</span>
       <span class="mr-date">${dmy(x.date)}</span>
       <input class="mr-amt" type="number" step="1" min="0" inputmode="numeric" value="${Number(x.amount) || 0}" aria-label="قيمة الخصم">
       <button class="icon-btn mr-del" type="button" data-act="moneyDel" aria-label="امسح الخصم">${icon('trash', 15)}</button>
-    </div>`).join('') : '<p class="muted small">مفيش خصومات.</p>'}
+    </div>`).join('') : `<div class="empty-act">
+      <p class="muted small">مفيش خصومات.</p>
+      <button class="btn soft" type="button" data-act="addDiscount" data-id="${pid}">+ خصم</button>
+    </div>`}
     <div class="money-sec">المدفوعات (${pays.length})</div>
     ${pays.length ? pays.map(x => `<div class="money-row" data-kind="pay" data-id="${x.id}">
       <select class="mr-method" aria-label="طريقة الدفع">${methods.map(m => `<option ${String(x.method || 'كاش') === m ? 'selected' : ''}>${m}</option>`).join('')}${methods.indexOf(String(x.method || 'كاش')) < 0 ? `<option selected>${esc(x.method || 'كاش')}</option>` : ''}</select>
       <span class="mr-date">${dmy(x.date)}</span>
       <input class="mr-amt" type="number" step="1" min="0" inputmode="numeric" value="${Number(x.amount) || 0}" aria-label="قيمة الدفعة">
       <button class="icon-btn mr-del" type="button" data-act="moneyDel" aria-label="امسح الدفعة">${icon('trash', 15)}</button>
-    </div>`).join('') : '<p class="muted small">مفيش مدفوعات لسه — «+ دفعة» من ملف المريض.</p>'}
+    </div>`).join('') : `<div class="empty-act">
+      <p class="muted small">مفيش مدفوعات لسه.</p>
+      <button class="btn soft" type="button" data-act="addPayment" data-id="${pid}">+ دفعة</button>
+    </div>`}
     <p class="hint" id="moneySum" style="margin-top:12px"></p>
     <p class="hint">لو محتاج تغيّر الخدمة نفسها، امسح الزيارة وضيفها من جديد — هنا بيتعدل المبلغ بس. علامة 🗑 بتشيل السطر، والحفظ بيطبّق كل اللي في الشاشة.</p>
     <div class="modal-foot"><button class="btn" type="submit">حفظ التعديلات</button>
