@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261218CH';
+const APP_VERSION = '1.0.0 · 20261218CI';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -258,6 +258,25 @@ function loadDB() {
 const DB_KEY_CLOUD_CACHE = 'clinic_app_db_cloud_cache';
 function dbKey() { return cloudEnabled() ? DB_KEY_CLOUD_CACHE : DB_KEY; }
 let saveTimer = null;
+// سجل أخطاء صغير: آخر 20 حاجة فشلت أو اتقفلت، عشان لو حصلت مشكلة على جهاز حد نقدر نشوفها
+const ERR_KEY = 'clinic_err_log';
+function logErr(kind, msg) {
+  try {
+    const arr = JSON.parse(localStorage.getItem(ERR_KEY) || '[]');
+    arr.push({ t: new Date().toISOString(), kind: String(kind || ''), msg: String(msg || '').slice(0, 300) });
+    while (arr.length > 20) arr.shift();
+    localStorage.setItem(ERR_KEY, JSON.stringify(arr));
+  } catch (e) {}
+}
+function readErrLog() {
+  try { return JSON.parse(localStorage.getItem(ERR_KEY) || '[]'); } catch (e) { return []; }
+}
+window.addEventListener('error', function (e) { logErr('خطأ', (e && e.message) || 'خطأ غير معروف'); });
+window.addEventListener('unhandledrejection', function (e) {
+  const r = e && e.reason;
+  logErr('وعد فشل', (r && (r.code || r.message)) || String(r || ''));
+});
+
 function saveDB(immediate) {
   db.updatedAt = new Date().toISOString();
   const write = () => {
@@ -276,7 +295,7 @@ function addRec(coll, obj) {
   db[coll].push(obj); saveDB();
   if (window.Cloud && Cloud.online) {
     Promise.resolve(Cloud.write(coll, obj.id, obj)).then(ok => {
-      if (ok === false) toast('محفوظ على الجهاز — بس السحابة رفضت الحفظ. جرّب تاني لما النت يرجع');
+      if (ok === false) { logErr('رفض السحابة', coll + ' / ' + obj.id); toast('محفوظ على الجهاز — بس السحابة رفضت الحفظ. جرّب تاني لما النت يرجع'); }
     });
   }
   return obj;
@@ -292,7 +311,7 @@ function patchRec(coll, id, patchObj) {
   saveDB();
   if (window.Cloud && Cloud.online) {
     Promise.resolve(Cloud.patch(coll, id, patchObj)).then(ok => {
-      if (ok === false) toast('محفوظ على الجهاز — بس السحابة رفضت الحفظ. جرّب تاني لما النت يرجع');
+      if (ok === false) { logErr('رفض السحابة', coll + ' / ' + id); toast('محفوظ على الجهاز — بس السحابة رفضت الحفظ. جرّب تاني لما النت يرجع'); }
     });
   }
   return it;
@@ -2260,6 +2279,20 @@ function viewSettings() {
     <p class="hint" style="margin-top:8px">المساعد بيدخل بإيميله وكلمة السر اللي هتحددها. الصلاحيات بتتحكم في اللي بيشوفه ويعمله.</p>
   </div>` : ''}
 
+  ${isAdmin ? (() => {
+    const errs = readErrLog().slice().reverse();
+    return `<div class="card">
+      <div class="row"><h3 style="margin:0">سجل الأخطاء (${errs.length})</h3>
+        ${errs.length ? `<button class="btn ghost sm right" data-act="clearErrLog">مسح السجل</button>` : ''}</div>
+      <p class="hint" style="margin:5px 0 0">آخر ٢٠ حاجة فشلت أو اتقفلت على الجهاز ده — لو حصلت مشكلة، صوّر الشاشة دي.</p>
+      ${errs.length ? `<div class="errlog">${errs.map(e => `<div class="errlog-row">
+          <span class="errlog-kind">${esc(e.kind || '')}</span>
+          <span class="errlog-msg">${esc(e.msg || '')}</span>
+          <span class="errlog-t" dir="ltr">${esc(dmy(String(e.t || '').slice(0,10)))} ${esc(String(e.t || '').slice(11,16))}</span>
+        </div>`).join('')}</div>` : `<p class="muted small" style="margin-top:8px">مفيش أخطاء مسجلة — تمام.</p>`}
+    </div>`;
+  })() : ''}
+
   ${isAdmin || can('prices') ? `<div class="card">
     <div class="row"><h3 style="margin:0">الخدمات والأسعار</h3>
       <button class="btn soft sm right" data-act="addService">+ خدمة</button></div>
@@ -3414,6 +3447,7 @@ const ACTIONS = {
   bookToday: () => { state.bookingDate = todayISO(); render(); },
 
   reloadApp: () => { location.reload(); },
+  clearErrLog: () => { try { localStorage.removeItem('clinic_err_log'); } catch (e) {} render(); toast('السجل اتمسح'); },
   newPatient: () => patientModal(null),
   editPatient: (el) => patientModal(el.dataset.id),
   openPatient: (el) => { closeModal(); nav('patient', el.dataset.id); },
@@ -4051,6 +4085,9 @@ const FORMS = {
   visit: (form) => {
     const d = formData(form), pid = form.dataset.id;
     const sv = svcRead(form.querySelector('[data-svc-editor]'));
+    if (!pid) { logErr('زيارة مرفوضة', 'مفيش مريض'); return toast('مش لاقي المريض — اقفل الصفحة وافتحها تاني'); }
+    if (!sv.items.length && !sv.gross) { logErr('زيارة مرفوضة', 'مفيش خدمة'); return toast('اختار خدمة الأول من «ضيف خدمة» وبعدها احفظ'); }
+    if (!d.date) { logErr('زيارة مرفوضة', 'مفيش تاريخ'); return toast('اكتب التاريخ بالشكل يوم/شهر/سنة'); }
     const visitDisc = Math.min(sv.discount, sv.gross);
     const extraDisc = Math.round((sv.discount - visitDisc) * 100) / 100;
     const vRec = addRec('visits', {

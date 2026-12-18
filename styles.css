@@ -714,3 +714,12 @@ body{overscroll-behavior-y:contain}
   background:var(--surface); border:1px solid var(--primary); border-radius:14px; box-shadow:var(--shadow); font-size:.82rem}
 #updateBar span{font-weight:700}
 #updateBar button{border:0; border-radius:10px; padding:7px 12px; background:var(--primary); color:#fff; font:inherit; font-weight:800; cursor:pointer}
+
+/* سجل الأخطاء في الإعدادات */
+.errlog{margin-top:10px; display:flex; flex-direction:column; gap:6px}
+.errlog-row{display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:8px; align-items:start;
+  padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--surface-2); font-size:.74rem}
+.errlog-kind{font-weight:800; color:var(--danger); white-space:nowrap}
+.errlog-msg{min-width:0; overflow-wrap:anywhere; color:var(--text)}
+.errlog-t{color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums}
+@media(max-width:400px){ .errlog-row{grid-template-columns:minmax(0,1fr) auto} .errlog-kind{grid-column:1 / -1} }
