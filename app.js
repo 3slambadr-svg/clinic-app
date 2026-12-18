@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261218BX';
+const APP_VERSION = '1.0.0 · 20261218BY';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1766,34 +1766,44 @@ function reportRange() {
   }
 }
 
-// كل مريض عنده أي نشاط في الفترة: زيارة، دفعة، حجز وصل، متابعة، روشتة — كل واحد مرة واحدة
+// المرضى اللي دخلوا الكرسي وخلصوا جلستهم فعلًا في الفترة:
+// زيارة مسجلة، أو متابعة اتعلّمت «حضر» في اليوم ده، أو حساب اتقفل بخصم في اليوم ده.
+// الحجز لوحده أو ميعاد لسه مجاش مش بيتحسبوا.
 function periodActivity(from, to) {
   const map = {};
   const bump = function (pid, kind, amt) {
     if (!pid) return;
-    if (!map[pid]) map[pid] = { pid: pid, visits: 0, pays: 0, paid: 0, bookings: 0, followups: 0, rxs: 0 };
+    if (!map[pid]) map[pid] = { pid: pid, visits: 0, disc: 0, followups: 0, pays: 0, paid: 0 };
     const o = map[pid];
     if (kind === 'visit') o.visits++;
-    else if (kind === 'pay') { o.pays++; o.paid += Number(amt) || 0; }
-    else if (kind === 'booking') o.bookings++;
+    else if (kind === 'discount') o.disc += Number(amt) || 0;
     else if (kind === 'followup') o.followups++;
-    else if (kind === 'rx') o.rxs++;
   };
   db.visits.forEach(v => { if (v.date >= from && v.date <= to) bump(v.patientId, 'visit'); });
-  db.payments.forEach(p => { if (p.date >= from && p.date <= to) bump(p.patientId, 'pay', p.amount); });
-  db.bookings.forEach(b => { if (b.date >= from && b.date <= to && (b.status === 'arrived' || b.status === 'inchair' || b.status === 'done')) bump(b.patientId, 'booking'); });
-  db.followups.forEach(f => { if (f.date >= from && f.date <= to && !f.cancelled && (f.done || Number(f.missedCount) > 0)) bump(f.patientId, 'followup'); });
-  db.prescriptions.forEach(r => { if (r.date >= from && r.date <= to) bump(r.patientId, 'rx'); });
+  (db.discounts || []).forEach(d => { if (d.date >= from && d.date <= to) bump(d.patientId, 'discount', d.amount); });
+  db.followups.forEach(f => {
+    const at = String(f.lastActionAt || '').slice(0, 10);
+    if (f.lastAction === 'attended' && at && at >= from && at <= to) bump(f.patientId, 'followup');
+  });
+  // الدفعات مش بتضيف ناس للقايمة، بس بتقول كل واحد دفع كام
+  const pays = {};
+  db.payments.forEach(p => {
+    if (p.date < from || p.date > to) return;
+    if (!pays[p.patientId]) pays[p.patientId] = { n: 0, sum: 0 };
+    pays[p.patientId].n++; pays[p.patientId].sum += Number(p.amount) || 0;
+  });
+  Object.keys(map).forEach(pid => {
+    if (pays[pid]) { map[pid].pays = pays[pid].n; map[pid].paid = pays[pid].sum; }
+  });
   return Object.keys(map).map(k => map[k]);
 }
 // سطر صغير يقول المريض عمل إيه في الفترة
 function activityLabel(x) {
   const out = [];
   if (x.visits) out.push(x.visits === 1 ? 'زيارة' : x.visits + ' زيارات');
+  if (!x.visits && x.followups) out.push('متابعة');
+  if (x.disc) out.push('خصم ' + plainMoney(x.disc) + ' ج.م');
   if (x.pays) out.push('دفعة ' + plainMoney(x.paid) + ' ج.م');
-  if (!x.visits && !x.pays && x.bookings) out.push('حجز');
-  if (!x.visits && !x.pays && !x.bookings && x.followups) out.push('متابعة');
-  if (!out.length && x.rxs) out.push('روشتة');
   return out.slice(0, 2).join(' · ');
 }
 
@@ -1959,7 +1969,7 @@ function viewReports() {
 
   ${showTodayCards ? `<div class="card" style="margin-top:14px">
     <h3 style="margin:0">مرضى النهاردة (${todayPatientsArr.length})</h3>
-    <p class="hint" style="margin:5px 0 0">كل اللي كانوا في العيادة النهاردة — زيارة أو دفعة أو حجز · ${todayVisits.length} زيارة</p>
+    <p class="hint" style="margin:5px 0 0">اللي دخلوا الكرسي وخلصوا جلستهم النهاردة · ${todayVisits.length} زيارة</p>
     ${todayPatientsArr.length ? `<div class="rep-list">
       ${todayPatientsArr.map(x => `<button class="rep-row" data-act="openPatient" data-id="${x.pid}">
         <span class="rep-name">${esc(patientName(x.pid))}</span>
