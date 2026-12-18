@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261218CE';
+const APP_VERSION = '1.0.0 · 20261218CF';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -3115,12 +3115,15 @@ function updateBell() {
 }
 
 /* ---------------------------- GLOBAL SEARCH ---------------------------- */
+// البحث في الهيدر بيتظبط حسب القسم اللي إنت فيه:
+// في المرضى أو ملف المريض بيرجّع مرضى بس (اسم أو موبايل) — مفيش أدوية ولا خدمات.
 function runSearch(q) {
   q = q.trim().toLowerCase();
   if (!q) return [];
   const out = [];
   const hit = (s) => String(s || '').toLowerCase().includes(q);
   const byPid = {}, byName = {};
+  const patientsOnly = state.route === 'patients' || state.route === 'patient';
 
   // المريض الأول — سطر واحد لكل شخص، وباقي حاجته بتتلم عليه
   db.patients.forEach(p => {
@@ -3132,6 +3135,9 @@ function runSearch(q) {
       byName[svcKey(p.name)] = row;
     }
   });
+  if (patientsOnly) {
+    return out.sort((a, b) => a.label.localeCompare(b.label, 'ar')).slice(0, 24);
+  }
   const mergedBooking = {};
   db.bookings.slice().sort((a, b) => String(a.date + (a.time || '')).localeCompare(String(b.date + (b.time || '')))).forEach(b => {
     const byPerson = hit(b.patientName) || hit(b.phone);
