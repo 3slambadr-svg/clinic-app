@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261218CF';
+const APP_VERSION = '1.0.0 · 20261218CG';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -4501,6 +4501,16 @@ function init() {
       if (window.toast) toast('اتحدثت من Drive');
     }
   };
+  // شريط تحديث ظاهر: لو نسخة جديدة نزلت على الجهاز، بنقوله بدل ما يفضل على نسخة قديمة وهو مش حاسس
+  window.showUpdateBar = function () {
+    if (document.getElementById('updateBar')) return;
+    const bar = document.createElement('div');
+    bar.id = 'updateBar';
+    bar.innerHTML = '<span>فيه تحديث جديد للتطبيق</span><button type="button" id="updateNowBtn">اقفل وافتح</button>';
+    document.body.appendChild(bar);
+    const btn = document.getElementById('updateNowBtn');
+    if (btn) btn.onclick = function () { try { location.reload(); } catch (e) {} };
+  };
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
     // التحديث لازم يوصل: نسأل السيرفر عن نسخة جديدة كل ما التطبيق يتفتح، ونعيد التحميل مرة واحدة
     // لما النسخة الجديدة تمسك السيطرة — عشان ميبقاش قاعد على نسخة قديمة ويبلّغ عن حاجات متصلحة.
@@ -4514,6 +4524,15 @@ function init() {
     });
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
       const check = () => { try { reg.update(); } catch (e) {} };
+      reg.addEventListener('updatefound', function () {
+        const nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', function () {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            try { window.showUpdateBar(); } catch (e) {}
+          }
+        });
+      });
       check();
       setTimeout(check, 4000);
       setInterval(check, 30 * 60 * 1000);

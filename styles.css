@@ -707,3 +707,10 @@ body{overscroll-behavior-y:contain}
 .pres-lbl{font-size:.66rem !important; font-weight:700; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .pres-lbl.on{color:var(--ok)}
 .pres-lbl.off{color:var(--muted)}
+
+/* شريط «فيه تحديث جديد» — بيظهر فوق شريط التنقل السفلي */
+#updateBar{position:fixed; inset-inline:10px; bottom:calc(env(safe-area-inset-bottom, 0px) + 74px); z-index:80;
+  display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px;
+  background:var(--surface); border:1px solid var(--primary); border-radius:14px; box-shadow:var(--shadow); font-size:.82rem}
+#updateBar span{font-weight:700}
+#updateBar button{border:0; border-radius:10px; padding:7px 12px; background:var(--primary); color:#fff; font:inherit; font-weight:800; cursor:pointer}
