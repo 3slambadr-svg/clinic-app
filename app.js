@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261218CG';
+const APP_VERSION = '1.0.0 · 20261218CH';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -2780,7 +2780,7 @@ function moneyModal(pid) {
       <span class="mr-date">${dmy(v.date)}</span>
       <input class="mr-amt" type="number" step="1" min="0" inputmode="numeric" value="${Number(v.price) || 0}" aria-label="سعر الزيارة">
       <button class="icon-btn mr-del" type="button" data-act="moneyDel" aria-label="امسح الزيارة">${icon('trash', 15)}</button>
-    </div>`).join('') : '<p class="muted small">مفيش زيارات.</p>'}
+    </div>`).join('') : '<p class="muted small">مفيش زيارات لسه — ضيف «+ زيارة / خدمة» من ملف المريض، وبعدها السعر بيظهر هنا وتقدر تعدله.</p>'}
     <div class="money-sec">الخصومات (${discs.length})</div>
     ${discs.length ? discs.map(x => `<div class="money-row" data-kind="disc" data-id="${x.id}">
       <span class="mr-name">${esc(x.note || 'خصم')}</span>
@@ -2794,7 +2794,7 @@ function moneyModal(pid) {
       <span class="mr-date">${dmy(x.date)}</span>
       <input class="mr-amt" type="number" step="1" min="0" inputmode="numeric" value="${Number(x.amount) || 0}" aria-label="قيمة الدفعة">
       <button class="icon-btn mr-del" type="button" data-act="moneyDel" aria-label="امسح الدفعة">${icon('trash', 15)}</button>
-    </div>`).join('') : '<p class="muted small">مفيش مدفوعات.</p>'}
+    </div>`).join('') : '<p class="muted small">مفيش مدفوعات لسه — «+ دفعة» من ملف المريض.</p>'}
     <p class="hint" id="moneySum" style="margin-top:12px"></p>
     <p class="hint">لو محتاج تغيّر الخدمة نفسها، امسح الزيارة وضيفها من جديد — هنا بيتعدل المبلغ بس. علامة 🗑 بتشيل السطر، والحفظ بيطبّق كل اللي في الشاشة.</p>
     <div class="modal-foot"><button class="btn" type="submit">حفظ التعديلات</button>
