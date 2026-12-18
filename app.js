@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261218CB';
+const APP_VERSION = '1.0.0 · 20261218CC';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -809,6 +809,7 @@ async function enterCloudApp() {
   clearInterval(pendingTimer);
   me.doc = mine;
   await Cloud.startSync(db, () => { if (!$('#app').hidden) render(); });
+  try { if (Cloud.startPresence) Cloud.startPresence({ name: (me.doc && me.doc.name) || (currentUser() && currentUser().name) || '' }); } catch (e) {}
   await showApp();
 }
 
@@ -919,6 +920,7 @@ function render() {
     $('#view').innerHTML = `<div class="card"><h2>حصل خطأ في عرض الصفحة</h2><p class="muted small">${esc(e.message)}</p></div>`;
   }
   updateBell();
+  if (state.route === 'settings') wirePresence();
   if (state.route === 'settings' && cloudEnabled() && can('settings')) loadBackupList();
   if (state.route === 'settings' && cloudEnabled()) loadCloudFix();
 }
@@ -2231,7 +2233,7 @@ function viewSettings() {
       <button class="btn soft sm right" data-act="addUser">+ مساعد</button></div>
     ${db.users.map(x => `<div class="list-item user-row">
       <span class="avatar-lg">${esc(initials(userLabel(x)))}</span>
-      <div class="who"><b title="${esc(userLabel(x))}">${esc(userLabel(x))}</b><small dir="ltr" title="${esc(x.email || '')}">${esc(x.email || '')}</small></div>
+      <div class="who"><b title="${esc(userLabel(x))}">${esc(userLabel(x))}${x.role !== 'admin' ? `<span class="pres-dot" data-pres="${esc(x.id)}" title="بنشوفه…"></span>` : ''}</b><small dir="ltr" title="${esc(x.email || '')}">${esc(x.email || '')}</small>${x.role !== 'admin' ? `<small class="pres-lbl" data-pres-lbl="${esc(x.id)}">—</small>` : ''}</div>
       <div class="user-acts">
         <span class="pill ${x.role === 'admin' ? 'info' : ''}">${x.role === 'admin' ? 'مدير' : 'مساعد'}</span>
         ${x.active === false ? '<span class="pill danger">موقوف</span>' : ''}
@@ -3022,6 +3024,40 @@ function drugModal(id) {
 }
 
 /* ---------- notifications panel ---------- */
+// نقاط الحضور: خضرا لو التطبيق مفتوح دلوقتي، حمرا لو مش مفتوح، وجنبها آخر ظهور
+function presenceText(info) {
+  if (!info || !info.at) return 'مش فاتح — لسه مفتحش التطبيق';
+  const mins = Math.floor((Date.now() - info.at) / 60000);
+  const d = new Date(info.at);
+  const when = dmy(todayISO(d)) + ' · ' + d.toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+  if (info.online && mins <= 2) return 'فاتح دلوقتي';
+  return 'مش فاتح · آخر ظهور ' + when;
+}
+let presenceMap = {};
+function wirePresence() {
+  const dots = Array.from(document.querySelectorAll('.pres-dot'));
+  if (!dots.length) return;
+  const paint = () => {
+    dots.forEach(dot => {
+      const id = dot.dataset.pres;
+      const info = presenceMap[id];
+      const live = !!(info && info.online && (Date.now() - info.at) <= 150000);
+      dot.classList.toggle('on', live);
+      dot.classList.toggle('off', !live);
+      dot.title = presenceText(info);
+      const row = dot.closest('.user-row');
+      const lbl = row && row.querySelector('.pres-lbl');
+      if (lbl) { lbl.textContent = presenceText(info); lbl.className = 'pres-lbl ' + (live ? 'on' : 'off'); }
+    });
+  };
+  paint();
+  if (window.Cloud && Cloud.enabled && Cloud.watchPresence && !wirePresence.bound) {
+    wirePresence.bound = true;
+    Cloud.watchPresence(map => { presenceMap = map; paint(); });
+  }
+  clearInterval(wirePresence.timer);
+  wirePresence.timer = setInterval(paint, 20000);
+}
 function bellModal() {
   const over = overdueList();
   const today = todayISO();

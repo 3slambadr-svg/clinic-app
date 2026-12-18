@@ -699,3 +699,11 @@ body{overscroll-behavior-y:contain}
   .user-row,.list-row{grid-template-columns:auto minmax(0,1fr)}
   .user-row .user-acts,.list-row .row-acts{grid-column:1 / -1; justify-content:flex-start}
 }
+
+/* نقطة الحضور جنب اسم المساعد: خضرا = التطبيق مفتوح دلوقتي، حمرا = مش مفتوح */
+.pres-dot{display:inline-block; width:9px; height:9px; border-radius:999px; margin-inline-start:7px; vertical-align:middle;
+  background:var(--danger); box-shadow:0 0 0 3px color-mix(in srgb, var(--danger) 16%, transparent)}
+.pres-dot.on{background:var(--ok); box-shadow:0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent)}
+.pres-lbl{font-size:.66rem !important; font-weight:700; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.pres-lbl.on{color:var(--ok)}
+.pres-lbl.off{color:var(--muted)}

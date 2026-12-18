@@ -273,6 +273,56 @@
   }
 
 
+  /* ---------------- حضور المساعدين ---------------- */
+  // مستند صغير لكل حساب: {online, at} — بيتكتب مرة في الدقيقة والتطبيق مفتوح بس،
+  // ولما التاب يتقفل أو يخفى بيتكتب offline على طول.
+  let presenceTimer = null, presenceUnsub = null, presenceStarted = false;
+  function presenceDoc(uid) { return clinicDoc().collection('presence').doc(uid); }
+  function presenceBeat(profile, visible) {
+    if (!ENABLED || !authUser) return;
+    try {
+      presenceDoc(authUser.uid).set({
+        uid: authUser.uid,
+        name: (profile && profile.name) || '',
+        email: authUser.email || '',
+        online: !!visible,
+        at: firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true }).catch(function (e) { lastError = e.message; });
+    } catch (e) { lastError = e.message; }
+  }
+  function startPresence(profile) {
+    if (!ENABLED || presenceStarted) return;
+    boot().then(function () {
+      if (!authUser) return;
+      presenceStarted = true;
+      presenceBeat(profile, document.visibilityState === 'visible');
+      clearInterval(presenceTimer);
+      presenceTimer = setInterval(function () {
+        if (document.visibilityState === 'visible') presenceBeat(profile, true);
+      }, 60000);
+      document.addEventListener('visibilitychange', function () {
+        presenceBeat(profile, document.visibilityState === 'visible');
+      });
+      window.addEventListener('pagehide', function () { presenceBeat(profile, false); });
+    }).catch(function (e) { lastError = e.message; });
+  }
+  function watchPresence(cb) {
+    if (!ENABLED) return;
+    boot().then(function () {
+      if (presenceUnsub) { try { presenceUnsub(); } catch (e) {} }
+      presenceUnsub = clinicDoc().collection('presence').onSnapshot(function (snap) {
+        const map = {};
+        snap.docs.forEach(function (d) {
+          const v = d.data() || {};
+          const at = v.at && typeof v.at.toMillis === 'function' ? v.at.toMillis()
+            : (v.at ? new Date(v.at).getTime() : 0);
+          map[d.id] = { uid: d.id, name: v.name || '', email: v.email || '', online: v.online !== false, at: at };
+        });
+        cb(map);
+      }, function (err) { lastError = err.message; });
+    }).catch(function (e) { lastError = e.message; });
+  }
+
   /* ---------------- النسخ الاحتياطي ---------------- */
   const backupFs = {
     async listDocs(coll) {
@@ -393,6 +443,7 @@
     myDoc: myDoc, startSync: startSync,
     write: write, patch: patch, remove: remove, removeAsync: removeAsync, writeClinic: writeClinic,
     setWriteErrorHandler: setWriteErrorHandler,
+    startPresence: startPresence, watchPresence: watchPresence,
     pushAll: pushAll, cloudIsEmpty: cloudIsEmpty,
     refresh: refresh, backupNow: backupNow, listBackups: listBackups, restoreBackup: restoreBackup,
     maybeAutoBackup: maybeAutoBackup, applySnapshot: applySnapshot,
