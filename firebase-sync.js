@@ -154,11 +154,18 @@
 
       COLLS.forEach(function (c) {
         unsubs.push(clinicDoc().collection(c).onSnapshot(function (snap) {
-          db[c] = snap.docs.map(function (d) {
+          const cloud = snap.docs.map(function (d) {
             const v = d.data();
             v.id = d.id;
             return v;
           });
+          // بنحط السحابة، وبعدها بنرجّع أي سجل محلي لسه بيتكتب (مش موجود في الـ snapshot)
+          const byId = {};
+          cloud.forEach(function (d) { byId[d.id] = d; });
+          (db[c] || []).forEach(function (d) {
+            if (d && d.id && pendHas(c, d.id) && !byId[d.id]) byId[d.id] = d;
+          });
+          db[c] = Object.keys(byId).map(function (k) { return byId[k]; });
           done(); render();
         }, function (err) { lastError = err.message; done(); }));
       });
@@ -166,6 +173,39 @@
   }
 
   /* ---------------- writes ---------------- */
+  // كل كتابة محلية لسه ما اتأكدتش من السحابة بنحتفظ بها هنا، عشان أي snapshot جاي
+  // ما يمسحهاش من الذاكرة قبل ما تتسجل. ولو السحابة رفضت، بنبلّغ المستخدم.
+  const pending = {};
+  let onWriteError = null;
+  function pendKey(coll, id) { return coll + ':' + id; }
+  function pendAdd(coll, id) { pending[pendKey(coll, id)] = Date.now(); }
+  function pendDone(coll, id) { delete pending[pendKey(coll, id)]; }
+  function pendHas(coll, id) { return !!pending[pendKey(coll, id)]; }
+  // طابور إعادة محاولة: أي كتابة السحابة رفضتها بتفضل في الطابور وبتتحاول تاني لوحدها
+  const retryQ = [];
+  let retryTimer = null;
+  function scheduleRetry() {
+    if (retryTimer) return;
+    retryTimer = setTimeout(function () {
+      retryTimer = null;
+      if (!online || !retryQ.length) return;
+      const item = retryQ[0];
+      clinicDoc().collection(item.coll).doc(item.id).set(clean(item.data), { merge: true })
+        .then(function () { retryQ.shift(); pendDone(item.coll, item.id); })
+        .catch(function () { /* بيفضل في الطابور */ });
+    }, 15000);
+  }
+  function fail(e, coll, id, data) {
+    lastError = (e && (e.code || e.message)) || String(e);
+    if (coll && id) {
+      retryQ.push({ coll: coll, id: id, data: data });
+      scheduleRetry();
+    }
+    if (typeof onWriteError === 'function') {
+      try { onWriteError(lastError); } catch (err) {}
+    }
+  }
+  function setWriteErrorHandler(fn) { onWriteError = fn; }
   function clean(obj) {
     const o = Object.assign({}, obj);
     delete o.id;
@@ -173,19 +213,24 @@
     return o;
   }
   function write(coll, id, data) {
-    if (!online) return;
-    clinicDoc().collection(coll).doc(id).set(clean(data), { merge: true })
-      .catch(function (e) { lastError = e.message; });
+    if (!online) return Promise.resolve(false);
+    pendAdd(coll, id);
+    return clinicDoc().collection(coll).doc(id).set(clean(data), { merge: true })
+      .then(function () { pendDone(coll, id); return true; })
+      .catch(function (e) { fail(e, coll, id, data); return false; });
   }
   function patch(coll, id, data) {
-    if (!online) return;
-    clinicDoc().collection(coll).doc(id).set(clean(data), { merge: true })
-      .catch(function (e) { lastError = e.message; });
+    if (!online) return Promise.resolve(false);
+    pendAdd(coll, id);
+    return clinicDoc().collection(coll).doc(id).set(clean(data), { merge: true })
+      .then(function () { pendDone(coll, id); return true; })
+      .catch(function (e) { fail(e, coll, id, data); return false; });
   }
   function remove(coll, id) {
-    if (!online) return;
-    clinicDoc().collection(coll).doc(id).delete()
-      .catch(function (e) { lastError = e.message; });
+    if (!online) return Promise.resolve(false);
+    return clinicDoc().collection(coll).doc(id).delete()
+      .then(function () { return true; })
+      .catch(function (e) { fail(e); return false; });
   }
   // نسخة بترجّع نتيجة، عشان نتأكد إن الحذف وصل للسحابة فعلًا
   function removeAsync(coll, id) {
@@ -347,6 +392,7 @@
     createAdminDoc: createAdminDoc, createPendingAssistant: createPendingAssistant,
     myDoc: myDoc, startSync: startSync,
     write: write, patch: patch, remove: remove, removeAsync: removeAsync, writeClinic: writeClinic,
+    setWriteErrorHandler: setWriteErrorHandler,
     pushAll: pushAll, cloudIsEmpty: cloudIsEmpty,
     refresh: refresh, backupNow: backupNow, listBackups: listBackups, restoreBackup: restoreBackup,
     maybeAutoBackup: maybeAutoBackup, applySnapshot: applySnapshot,

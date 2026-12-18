@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261218CA';
+const APP_VERSION = '1.0.0 · 20261218CB';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -274,14 +274,27 @@ function saveDB(immediate) {
 function addRec(coll, obj) {
   obj.id = obj.id || uid(coll.slice(0, 3));
   db[coll].push(obj); saveDB();
-  if (window.Cloud && Cloud.online) Cloud.write(coll, obj.id, obj);
+  if (window.Cloud && Cloud.online) {
+    Promise.resolve(Cloud.write(coll, obj.id, obj)).then(ok => {
+      if (ok === false) toast('محفوظ على الجهاز — بس السحابة رفضت الحفظ. جرّب تاني لما النت يرجع');
+    });
+  }
   return obj;
 }
 function patchRec(coll, id, patchObj) {
   const it = db[coll].find(x => x.id === id);
-  if (it) Object.assign(it, patchObj);
+  if (!it) {
+    // السجل مش موجود في الذاكرة (اتمسح أو لسه ما وصلش) — بنقول للمستخدم بدل ما نعمل حاجة كأنها نجحت
+    toast('مش لاقي السجل ده — حدّث الصفحة وجرّب تاني');
+    return null;
+  }
+  Object.assign(it, patchObj);
   saveDB();
-  if (window.Cloud && Cloud.online) Cloud.patch(coll, id, patchObj);
+  if (window.Cloud && Cloud.online) {
+    Promise.resolve(Cloud.patch(coll, id, patchObj)).then(ok => {
+      if (ok === false) toast('محفوظ على الجهاز — بس السحابة رفضت الحفظ. جرّب تاني لما النت يرجع');
+    });
+  }
   return it;
 }
 function delRec(coll, id) {
