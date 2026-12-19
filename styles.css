@@ -734,3 +734,10 @@ body{overscroll-behavior-y:contain}
 /* الموعد اللي اتحوّل لوحده — يبان إنه اتنقل من تاريخه الأصلي من غير ما يتلغي أو يتسجل غياب */
 .roll-note{display:block; font-size:.72rem; color:var(--muted); line-height:1.45; margin-top:1px}
 .fu-item .who .fu-moved{color:var(--muted); font-weight:600}
+
+/* شريط التعديلات اللي لسه ما وصلتش السحابة */
+#outboxBar{position:fixed; inset-inline:10px; bottom:calc(env(safe-area-inset-bottom, 0px) + 132px); z-index:81;
+  display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px;
+  background:var(--surface); border:1px solid #d97706; border-radius:14px; box-shadow:var(--shadow); font-size:.8rem}
+#outboxBar span{font-weight:700}
+#outboxBar button{border:0; border-radius:10px; padding:7px 12px; background:var(--primary); color:#fff; font:inherit; font-weight:800; cursor:pointer; white-space:nowrap}

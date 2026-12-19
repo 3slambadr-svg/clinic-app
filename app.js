@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220CM';
+const APP_VERSION = '1.0.0 · 20261220CN';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -287,6 +287,88 @@ window.addEventListener('unhandledrejection', function (e) {
   logErr('وعد فشل', (r && (r.code || r.message)) || String(r || ''));
 });
 
+/* ---------------- صندوق الصادر: تعديلات لسه ما وصلتش السحابة ---------------- */
+// كل تعديل بيتحفظ على الجهاز فورًا، وبيتسجل هنا لحد ما السحابة تأكده. لو النت قطع وقت الحفظ،
+// أو التطبيق اتفتح أصلًا من غير نت، التعديل بيفضل في الصندوق وبيتبعت لوحده أول ما الاتصال يرجع.
+const OUTBOX_KEY = 'clinic_outbox_v1';
+function readOutbox() {
+  try { const a = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+function writeOutbox(list) {
+  try { localStorage.setItem(OUTBOX_KEY, JSON.stringify((list || []).slice(-400))); } catch (e) {}
+  refreshOutboxBar();
+}
+function outboxPut(op, coll, id, data) {
+  if (!coll || !id) return 0;
+  const list = readOutbox().filter(x => !(x && x.coll === coll && x.id === id));
+  const tk = Date.now() + Math.random();
+  list.push({ op: op, coll: coll, id: id, data: data || null, ts: tk });
+  writeOutbox(list);
+  return tk;
+}
+function outboxDrop(coll, id, tk) {
+  const list = readOutbox();
+  const next = list.filter(x => !(x && x.coll === coll && x.id === id && (tk === undefined || x.ts === tk)));
+  if (next.length !== list.length) writeOutbox(next);
+}
+function outboxHas(coll, id) { return readOutbox().some(x => x && x.coll === coll && x.id === id); }
+function outboxIsRemove(coll, id) { return readOutbox().some(x => x && x.coll === coll && x.id === id && x.op === 'remove'); }
+function outboxCount() { return readOutbox().length; }
+let outboxBusy = false;
+async function flushOutbox() {
+  if (outboxBusy) return 0;
+  if (!window.Cloud || !Cloud.online) return 0;
+  const list = readOutbox();
+  if (!list.length) return 0;
+  outboxBusy = true;
+  let sent = 0;
+  try {
+    for (const item of list) {
+      let ok = false;
+      try {
+        if (item.op === 'remove') {
+          ok = Cloud.removeAsync ? await Promise.resolve(Cloud.removeAsync(item.coll, item.id)) : await Promise.resolve(Cloud.remove(item.coll, item.id));
+        } else {
+          ok = await Promise.resolve(Cloud.write(item.coll, item.id, item.data || {}));
+        }
+      } catch (e) { ok = false; }
+      if (ok !== true) break; // لسه مفيش نت أو السحابة رفضت — بنحاول تاني بعد شوية
+      outboxDrop(item.coll, item.id, item.ts);
+      sent++;
+    }
+  } finally { outboxBusy = false; }
+  if (sent) { try { render(); } catch (e) {} }
+  refreshOutboxBar();
+  return sent;
+}
+function queueFlushSoon() { setTimeout(function () { flushOutbox(); }, 1500); }
+// شريط صغير بيقوله إن فيه تعديلات لسه ما وصلتش السحابة
+function refreshOutboxBar() {
+  try {
+    const n = outboxCount();
+    let bar = document.getElementById('outboxBar');
+    if (!n) { if (bar) bar.remove(); return; }
+    if (!document.body) return;
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'outboxBar';
+      bar.innerHTML = '<span></span><button type="button" id="outboxRetry">جرّب دلوقتي</button>';
+      document.body.appendChild(bar);
+      const b = document.getElementById('outboxRetry');
+      if (b) b.onclick = function () {
+        flushOutbox().then(function (k) {
+          toast(k ? 'اتبعت ' + k + ' تعديل للسحابة' : 'لسه مفيش نت — هنجرب لوحدنا');
+          refreshOutboxBar();
+        });
+      };
+    }
+    const sp = bar.querySelector('span');
+    if (sp) sp.textContent = n === 1 ? 'تعديل واحد لسه ما وصلش للسحابة — بنحاول نبعته'
+      : n + ' تعديلات لسه ما وصلتش للسحابة — بنحاول نبعتها';
+  } catch (e) {}
+}
+window.ClinicOutbox = { has: outboxHas, isRemove: outboxIsRemove, count: outboxCount, flush: flushOutbox, refresh: refreshOutboxBar };
+
 function saveDB(immediate) {
   db.updatedAt = new Date().toISOString();
   const write = () => {
@@ -304,9 +386,14 @@ function addRec(coll, obj) {
   obj.id = obj.id || uid(coll.slice(0, 3));
   db[coll].push(obj); saveDB();
   if (window.Cloud && Cloud.online) {
+    const tk = outboxPut('write', coll, obj.id, obj);
     Promise.resolve(Cloud.write(coll, obj.id, obj)).then(ok => {
-      if (ok === false) { logErr('رفض السحابة', coll + ' / ' + obj.id); toast('محفوظ على الجهاز — بس السحابة رفضت الحفظ. جرّب تاني لما النت يرجع'); }
-    });
+      if (ok === false) { logErr('رفض السحابة', coll + ' / ' + obj.id); toast('اتحفظ على الجهاز — لسه ما وصلش للسحابة، هيتبعت لوحده'); }
+      else outboxDrop(coll, obj.id, tk);
+    }).catch(function () { logErr('رفض السحابة', coll + ' / ' + obj.id); });
+  } else if (cloudEnabled()) {
+    outboxPut('write', coll, obj.id, obj);
+    toast('اتحفظ على الجهاز — هيتبعت للسحابة أول ما النت يرجع');
   }
   return obj;
 }
@@ -320,16 +407,29 @@ function patchRec(coll, id, patchObj) {
   Object.assign(it, patchObj);
   saveDB();
   if (window.Cloud && Cloud.online) {
+    const tk = outboxPut('write', coll, id, Object.assign({}, it));
     Promise.resolve(Cloud.patch(coll, id, patchObj)).then(ok => {
-      if (ok === false) { logErr('رفض السحابة', coll + ' / ' + id); toast('محفوظ على الجهاز — بس السحابة رفضت الحفظ. جرّب تاني لما النت يرجع'); }
-    });
+      if (ok === false) { logErr('رفض السحابة', coll + ' / ' + id); toast('اتحفظ على الجهاز — لسه ما وصلش للسحابة، هيتبعت لوحده'); }
+      else outboxDrop(coll, id, tk);
+    }).catch(function () { logErr('رفض السحابة', coll + ' / ' + id); });
+  } else if (cloudEnabled()) {
+    outboxPut('write', coll, id, Object.assign({}, it));
+    toast('اتحفظ على الجهاز — هيتبعت للسحابة أول ما النت يرجع');
   }
   return it;
 }
 function delRec(coll, id) {
   db[coll] = db[coll].filter(x => x.id !== id);
   saveDB();
-  if (window.Cloud && Cloud.online) Cloud.remove(coll, id);
+  if (window.Cloud && Cloud.online) {
+    const tk = outboxPut('remove', coll, id, null);
+    Promise.resolve(Cloud.remove(coll, id)).then(function (ok) {
+      if (ok === false) logErr('رفض السحابة', 'حذف ' + coll + ' / ' + id);
+      else outboxDrop(coll, id, tk);
+    }).catch(function () { logErr('رفض السحابة', 'حذف ' + coll + ' / ' + id); });
+  } else if (cloudEnabled()) {
+    outboxPut('remove', coll, id, null);
+  }
 }
 function patchClinic(patchObj) {
   Object.assign(db.clinic, patchObj); saveDB();
@@ -450,6 +550,8 @@ async function startApp() {
   if ($('#avatar').parentElement) $('#avatar').parentElement.title = user.role === 'admin' ? 'حسابي — الأدمن' : 'حسابي';
   rolloverTick({ render: false });
   render();
+  refreshOutboxBar();
+  flushOutbox();
   checkNotifications();
   if (cloudEnabled() && user.role === 'admin') {
     try {
@@ -1217,9 +1319,13 @@ function rolloverDue() {
     };
     Object.assign(rec, patch);
     if (window.Cloud && Cloud.online) {
+      const tk = outboxPut('write', coll, rec.id, Object.assign({}, rec));
       Promise.resolve(Cloud.patch(coll, rec.id, patch)).then(function (ok) {
         if (ok === false) logErr('رفض السحابة', coll + ' / ' + rec.id);
+        else outboxDrop(coll, rec.id, tk);
       }).catch(function () {});
+    } else if (cloudEnabled()) {
+      outboxPut('write', coll, rec.id, Object.assign({}, rec));
     }
     n++;
   };
@@ -2350,6 +2456,12 @@ function viewSettings() {
     </div>`).join('')}
     <p class="hint" style="margin-top:8px">المساعد بيدخل بإيميله وكلمة السر اللي هتحددها. الصلاحيات بتتحكم في اللي بيشوفه ويعمله.</p>
   </div>` : ''}
+
+  ${isAdmin && outboxCount() ? `<div class="card">
+      <div class="row"><h3 style="margin:0">تعديلات لسه ما وصلتش للسحابة (${outboxCount()})</h3>
+        <button class="btn soft sm right" data-act="flushOutbox">جرّب الإرسال دلوقتي</button></div>
+      <p class="hint" style="margin:5px 0 0">محفوظة على الجهاز ده ومش ضايعة. بتتبعت لوحدها أول ما النت يرجع — الزرار ده لو عايز تجرّب على طول.</p>
+    </div>` : ''}
 
   ${isAdmin ? (() => {
     const errs = readErrLog().slice().reverse();
@@ -3530,6 +3642,7 @@ const ACTIONS = {
 
   reloadApp: () => { location.reload(); },
   clearErrLog: () => { try { localStorage.removeItem('clinic_err_log'); } catch (e) {} render(); toast('السجل اتمسح'); },
+  flushOutbox: () => { flushOutbox().then(function (k) { toast(k ? 'اتبعت ' + k + ' تعديل للسحابة' : 'لسه مفيش نت — هيتبعت لوحده أول ما يرجع'); render(); refreshOutboxBar(); }); },
   newPatient: () => patientModal(null),
   editPatient: (el) => patientModal(el.dataset.id),
   openPatient: (el) => { closeModal(); nav('patient', el.dataset.id); },
@@ -4701,7 +4814,11 @@ function init() {
   setTimeout(checkFreshVersion, 2000);
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') checkFreshVersion(); });
   window.addEventListener('focus', checkFreshVersion);
-  window.addEventListener('online', checkFreshVersion);
+  window.addEventListener('online', function () { checkFreshVersion(); flushOutbox(); });
+  // كل ما التطبيق يرجع للمقدمة أو كل نص دقيقة، بنحاول نبعّت اللي في الصندوق
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') flushOutbox(); });
+  setInterval(function () { if (window.Cloud && Cloud.online) flushOutbox(); }, 30 * 1000);
+  refreshOutboxBar();
   window.addEventListener('hashchange', () => {
     if (!currentUser()) return;
     if (applyHash()) render();

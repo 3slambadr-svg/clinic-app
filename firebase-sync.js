@@ -161,9 +161,16 @@
           });
           // بنحط السحابة، وبعدها بنرجّع أي سجل محلي لسه بيتكتب (مش موجود في الـ snapshot)
           const byId = {};
-          cloud.forEach(function (d) { byId[d.id] = d; });
+          // الحذف اللي لسه ما وصلش السحابة: منرجّعش السجل من السحابة كأنه موجود
+          const OB = window.ClinicOutbox;
+          cloud.forEach(function (d) {
+            if (OB && OB.isRemove(c, d.id)) return;
+            byId[d.id] = d;
+          });
+          // وبعدين بنرجّع أي سجل محلي لسه بيتكتب أو لسه في صندوق الصادر
           (db[c] || []).forEach(function (d) {
-            if (d && d.id && pendHas(c, d.id) && !byId[d.id]) byId[d.id] = d;
+            if (!d || !d.id || byId[d.id]) return;
+            if (pendHas(c, d.id) || (OB && OB.has(c, d.id))) byId[d.id] = d;
           });
           db[c] = Object.keys(byId).map(function (k) { return byId[k]; });
           done(); render();
