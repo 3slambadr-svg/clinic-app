@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261218CK';
+const APP_VERSION = '1.0.0 · 20261220CL';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -438,6 +438,7 @@ async function startApp() {
   $('#brandName').textContent = db.clinic.name;
   $('#avatar').textContent = initials(user.name);
   if ($('#avatar').parentElement) $('#avatar').parentElement.title = user.role === 'admin' ? 'حسابي — الأدمن' : 'حسابي';
+  rolloverTick({ render: false });
   render();
   checkNotifications();
   if (cloudEnabled() && user.role === 'admin') {
@@ -827,7 +828,7 @@ async function enterCloudApp() {
   }
   clearInterval(pendingTimer);
   me.doc = mine;
-  await Cloud.startSync(db, () => { if (!$('#app').hidden) render(); });
+  await Cloud.startSync(db, () => { if (!$('#app').hidden) { rolloverTick({ render: false }); render(); } });
   try { if (Cloud.startPresence) Cloud.startPresence({ name: (me.doc && me.doc.name) || (currentUser() && currentUser().name) || '' }); } catch (e) {}
   await showApp();
 }
@@ -1152,6 +1153,7 @@ function fuCard(f, opts) {
           <b>${esc(patientName(pid))}</b>
           <small class="fu-when">${fmtDM(f.date)}</small>
           ${late ? `<small class="fu-late">${lateText(late)}</small>` : ''}
+          ${rolledNote(f) ? `<small class="fu-note fu-moved">${rolledNote(f)}</small>` : ''}
           ${(f.note || miss) ? `<small class="fu-note">${f.note ? esc(f.note) : ''}${f.note && miss ? ' · ' : ''}${miss ? 'غاب ' + miss + ' مرة' : ''}</small>` : ''}
           ${payState ? `<small class="fu-money ${payState.cls}">${payState.txt}</small>` : ''}
         </div>
@@ -1175,6 +1177,64 @@ function fuCard(f, opts) {
 function fuUndoable(f) {
   return !!f && !f.done && !f.cancelled && f.lastAction === 'missed'
     && f.missedOn === todayISO() && f.date > todayISO();
+}
+
+/* ------------------ تحويل المواعيد اللي فات يومها لوحدها ------------------ */
+// قاعدة الدكتور: أي موعد (حجز أو متابعة) عدّى يومه ومحدش علّمه حضر/لم يحضر، بيتحوّل لوحده لليوم الحالي،
+// ولو قعد كذا يوم من غير لمسة بيتحوّل على طول لليوم الحالي (مش يوم بيوم).
+// التحويل تاريخ بس: مفيش غياب، مفيش فلوس، مفيش زيارة أو خدمة بتتسجل. الغياب والفلوس بس لما يدوس «لم يحضر».
+// بنسيب تاريخه الأصلي (origDate) وعدد مرات التحويل (rollCount) عشان يبان إن الموعد اتنقل ومضاعش.
+function rolledNote(rec) {
+  const n = Number(rec && rec.rollCount) || 0;
+  if (!n) return '';
+  const from = rec.origDate ? dmy(rec.origDate) : '';
+  return 'متحوّل من ' + from + (n > 1 ? ' · اتأجل ' + n + ' مرات' : '');
+}
+
+function rolloverDue() {
+  if (!db) return 0;
+  // من غير صلاحية حجوزات منلمسش حاجة — عشان مفيش حفظ يترفض من السحابة على أجهزة المساعدين
+  if (!currentUser() || !can('book')) return 0;
+  const t = todayISO();
+  let n = 0;
+  const move = function (coll, rec) {
+    const patch = {
+      date: t,
+      origDate: rec.origDate || rec.date,
+      rollFrom: rec.date,
+      rollCount: (Number(rec.rollCount) || 0) + 1,
+      rolledAt: new Date().toISOString()
+    };
+    Object.assign(rec, patch);
+    if (window.Cloud && Cloud.online) {
+      Promise.resolve(Cloud.patch(coll, rec.id, patch)).then(function (ok) {
+        if (ok === false) logErr('رفض السحابة', coll + ' / ' + rec.id);
+      }).catch(function () {});
+    }
+    n++;
+  };
+  (db.bookings || []).forEach(function (b) {
+    if (!b || !b.id || b.status !== 'booked' || !b.date || b.date >= t) return;
+    move('bookings', b);
+  });
+  (db.followups || []).forEach(function (f) {
+    if (!f || !f.id || f.done || f.cancelled || !f.date || f.date >= t) return;
+    move('followups', f);
+  });
+  if (n) saveDB();
+  return n;
+}
+
+let rollToastDay = '';
+function rolloverTick(opts) {
+  const n = rolloverDue();
+  if (!n) return 0;
+  if (rollToastDay !== todayISO()) {
+    rollToastDay = todayISO();
+    toast(n === 1 ? 'موعد قديم اتحوّل لليوم — علّمه حضر أو لم يحضر' : n + ' مواعيد قديمة اتحولت لليوم — علّمهم حضر أو لم يحضر');
+  }
+  if (!opts || opts.render !== false) render();
+  return n;
 }
 
 // كم يوم متأخر، بالعربي الصح
@@ -1337,7 +1397,7 @@ function viewBookings() {
         const st = STATUS[b.status] || STATUS.booked;
         return `<tr>
           <td class="money" dir="ltr">${fmtTime(b.time)}</td>
-          <td><div class="row" style="gap:6px;align-items:center;flex-wrap:nowrap"><div style="min-width:0"><b>${esc(b.patientName)}</b>${b.phone ? `<br><small class="muted" dir="ltr">${esc(b.phone)}</small>` : ''}${b.notes ? `<br><small class="muted">${esc(b.notes)}</small>` : ''}</div>${waBtn(b.phone || (patientById(b.patientId) || {}).phone, bookingWaText(b), 'تذكير واتساب بالموعد')}</div></td>
+          <td><div class="row" style="gap:6px;align-items:center;flex-wrap:nowrap"><div style="min-width:0"><b>${esc(b.patientName)}</b>${b.phone ? `<br><small class="muted" dir="ltr">${esc(b.phone)}</small>` : ''}${b.notes ? `<br><small class="muted">${esc(b.notes)}</small>` : ''}${rolledNote(b) ? `<br><small class="roll-note">${rolledNote(b)}</small>` : ''}</div>${waBtn(b.phone || (patientById(b.patientId) || {}).phone, bookingWaText(b), 'تذكير واتساب بالموعد')}</div></td>
           <td class="col-svc">${recItems(b).length ? recItemsHTML(b) : '—'}</td>
           <td class="col-price">${b.price ? money(b.price) : '—'}${recDiscount(b) > 0 ? `<br><small class="muted">الخدمات ${money(recGross(b))}</small>` : ''}</td>
           <td><span class="pill ${st.cls}">${st.label}</span></td>
@@ -3271,6 +3331,7 @@ const ACTIONS = {
         if (fresh) { db = fresh; applyTheme(); }
         toast('اتحدث');
       }
+      rolloverTick({ render: false });
       render();
     } catch (e) {
       toast('التحديث فشل: ' + (e.message || e));
@@ -4604,6 +4665,14 @@ function init() {
     if (!currentUser()) return;
     if (applyHash()) render();
   });
+  // المواعيد اللي فات يومها بتتحوّل لوحدها: بنشيك كل ما التطبيق يرجع للمقدمة وكل شوية وهو مفتوح
+  // (عشان لو اليوم اتغيّر والتطبيق مفتوح على المكتب)
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && db && currentUser()) rolloverTick();
+  });
+  setInterval(function () {
+    if (document.visibilityState === 'visible' && db && currentUser()) rolloverTick();
+  }, 5 * 60 * 1000);
   window.addEventListener('beforeunload', () => { if (db) { try { localStorage.setItem(dbKey(), JSON.stringify(db)); } catch (e) {} } });
 }
 

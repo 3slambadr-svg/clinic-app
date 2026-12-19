@@ -730,3 +730,7 @@ body{overscroll-behavior-y:contain}
 .empty-act{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 12px;
   border:1px dashed var(--line); border-radius:12px; margin-bottom:6px}
 .empty-act p{margin:0}
+
+/* الموعد اللي اتحوّل لوحده — يبان إنه اتنقل من تاريخه الأصلي من غير ما يتلغي أو يتسجل غياب */
+.roll-note{display:block; font-size:.72rem; color:var(--muted); line-height:1.45; margin-top:1px}
+.fu-item .who .fu-moved{color:var(--muted); font-weight:600}
