@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220CL';
+const APP_VERSION = '1.0.0 · 20261220CM';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -272,8 +272,18 @@ function readErrLog() {
   try { return JSON.parse(localStorage.getItem(ERR_KEY) || '[]'); } catch (e) { return []; }
 }
 window.addEventListener('error', function (e) { logErr('خطأ', (e && e.message) || 'خطأ غير معروف'); });
+// فشل تحديث الخلفية (النت قطع وسحب نسخة جديدة) مش خطأ في البيانات — بنسجله بهدوء مرة في اليوم
+// بدل ما يبان في «سجل الأخطاء» كأنه مشكلة، وبنعيد المحاولة لوحدنا.
+let swLogDay = '';
+function logSwUpdate(msg) {
+  if (swLogDay === todayISO()) return;
+  swLogDay = todayISO();
+  logErr('تحديث الخلفية', msg);
+}
 window.addEventListener('unhandledrejection', function (e) {
   const r = e && e.reason;
+  const msg = (r && (r.message || String(r))) || '';
+  if (/ServiceWorker|service worker|sw\.js/i.test(msg)) { logSwUpdate(msg); return; }
   logErr('وعد فشل', (r && (r.code || r.message)) || String(r || ''));
 });
 
@@ -4591,6 +4601,20 @@ function bindEvents() {
 }
 
 /* ---------------------------- INIT ---------------------------- */
+// نسخة السيرفر الحقيقية: لو الجهاز قاعد على نسخة قديمة (تحديث الـServiceWorker فشل مثلًا)
+// بنقوله بشريط «فيه تحديث جديد» بدل ما يفضل ساكت على نسخة قديمة وهو مش حاسس.
+function checkFreshVersion() {
+  try {
+    fetch('version.json?ts=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+      return r.ok ? r.json() : null;
+    }).then(function (j) {
+      if (j && j.v && String(APP_VERSION).indexOf(String(j.v)) === -1) {
+        try { window.showUpdateBar(); } catch (e) {}
+      }
+    }).catch(function () {});
+  } catch (e) {}
+}
+
 function init() {
   db = loadDB();
   if (!db) { db = defaultDB(); saveDB(true); }
@@ -4643,7 +4667,18 @@ function init() {
       setTimeout(() => { try { location.reload(); } catch (e) {} }, 800);
     });
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
-      const check = () => { try { reg.update(); } catch (e) {} };
+      // reg.update() بترجع Promise، والـtry/catch مش بيمسك فشلها. لو السحب فشل (النت قطع)
+      // بنعيد المحاولة بنفسنا بدل ما نسيب الجهاز على نسخة قديمة.
+      let swTries = 0;
+      const check = function () {
+        let pr = null;
+        try { pr = reg.update(); } catch (e) { pr = null; }
+        if (pr && pr.catch) pr.catch(function (err) {
+          logSwUpdate((err && err.message) || 'فشل تحديث الخلفية');
+          swTries++;
+          if (swTries <= 3) setTimeout(check, 15000 * swTries);
+        });
+      };
       reg.addEventListener('updatefound', function () {
         const nw = reg.installing;
         if (!nw) return;
@@ -4659,8 +4694,14 @@ function init() {
       // التطبيق ممكن يفضل مفتوح في الخلفية ساعات، فبنسأل تاني كل ما يرجع للمقدمة
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
       window.addEventListener('focus', check);
+      window.addEventListener('online', check);
     }).catch(() => {});
   }
+  // فحص نسخة السيرفر مستقل عن الـServiceWorker: لو تسجيله فشل أو اتقفل، لسه بنعرف إن فيه تحديث
+  setTimeout(checkFreshVersion, 2000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') checkFreshVersion(); });
+  window.addEventListener('focus', checkFreshVersion);
+  window.addEventListener('online', checkFreshVersion);
   window.addEventListener('hashchange', () => {
     if (!currentUser()) return;
     if (applyHash()) render();

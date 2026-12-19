@@ -1,5 +1,5 @@
 /* Service worker: تشغيل أوفلاين + تحديث سريع */
-const CACHE = 'clinic-app-v110';
+const CACHE = 'clinic-app-v111';
 const CORE = ['./', './index.html', './styles.css', './app.js'];
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './drive.js', './oldbackup.js', './rx-canvas.js', './rx-letterhead.jpg', './backup.js', './firebase-config.js', './firebase-sync.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png', './logo-tile.png'];
 
@@ -50,6 +50,8 @@ self.addEventListener('fetch', (e) => {
   }
   if (url.origin !== location.origin) return; // الخطوط و Google APIs تروح للشبكة
 
+  // ملف النسخة لازم ييجي من الشبكة على طول — لو اتكاش هيكذب علينا ويقول إننا محدثين
+  if (url.pathname.endsWith('version.json')) return;
   const isNav = req.mode === 'navigate';
   const isCode = /\.(html|js|css|json|webmanifest)$/.test(url.pathname);
 
