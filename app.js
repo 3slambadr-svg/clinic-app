@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220CS';
+const APP_VERSION = '1.0.0 · 20261220CT';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -657,15 +657,50 @@ async function autoBackupWhenReady() {
     await new Promise(function (r) { setTimeout(r, 2000); });
   }
   if (dbRecordCount() === 0) return; // لسه مفيش داتا على الجهاز
+  const DS = window.DriveSync;
   try {
-    if (window.DriveSync && window.DriveSync.connected) {
-      const r = await window.DriveSync.maybeAuto(db, true);
-      if (r && r.created) { toast('اتعملت نسخة احتياطية على درايف'); if (state.route === 'settings') render(); }
-    } else if (cloudEnabled() && window.Cloud && Cloud.maybeAutoBackup) {
+    // درايف متظبط ومربوط: بنحاول نسخة. لو فشلت، بنقول السبب بدل ما نسكت.
+    if (DS && DS.configured && (DS.connected || DS.needsReconnect)) {
+      const r = await DS.maybeAuto(db, true);
+      if (r && r.created) {
+        toast('اتعملت نسخة احتياطية على درايف' + ((r.created.file && r.created.file.name) ? ': ' + r.created.file.name : ''));
+        if (state.route === 'settings') render();
+        return;
+      }
+      if (r && r.error) {
+        logErr('نسخة درايف', r.error);
+        driveWarnOnce(/AUTH|ربط|401/i.test(r.error)
+          ? 'النسخ على درايف محتاج إعادة ربط — من الإعدادات'
+          : 'النسخ على درايف وقف: ' + r.error);
+        if (state.route === 'settings') render();
+        return;
+      }
+      if (r && r.skipped === 'drive-not-connected') {
+        driveWarnOnce('النسخ على درايف محتاج تجديد الربط — من الإعدادات');
+        if (state.route === 'settings') render();
+        return;
+      }
+      if (r && r.skipped === 'recent') return;
+    }
+    if (cloudEnabled() && window.Cloud && Cloud.maybeAutoBackup) {
       const r = await Cloud.maybeAutoBackup(db, true);
       if (r && r.created) { toast('اتعملت نسخة احتياطية تلقائية'); if (state.route === 'settings') loadBackupList(); }
     }
-  } catch (e) { /* مش بنزعّق للمستخدم لو النسخة فشلت */ }
+  } catch (e) {
+    const msg = (e && e.message) || String(e);
+    logErr('نسخة درايف', msg);
+    driveWarnOnce('النسخ على درايف فشل: ' + msg);
+    if (state.route === 'settings') render();
+  }
+}
+// تنبيه مرة واحدة في اليوم بدل ما يزعجه كل مرة يفتح
+function driveWarnOnce(msg) {
+  try {
+    const k = 'clinic_drive_warn_' + todayISO();
+    if (localStorage.getItem(k)) return;
+    localStorage.setItem(k, '1');
+    toast(msg);
+  } catch (e) {}
 }
 
 function logout() {
@@ -2606,9 +2641,10 @@ function viewSettings() {
     <h3>Google Drive — نسخ احتياطية</h3>
     <div class="row wrap" style="gap:8px">
       <span class="pill ${drive.connected ? 'ok' : drive.configured ? 'warn' : ''}">${esc(drive.label || 'مش متظبط')}</span>
-      ${drive.lastSyncAt ? `<span class="hint">آخر نسخة: ${esc(fmtStamp(drive.lastSyncAt))}</span>` : ''}
+      ${drive.lastOkAt ? `<span class="hint">آخر نسخة: ${esc(fmtStamp(drive.lastOkAt))}${drive.lastOkName ? ' — ' + esc(drive.lastOkName) : ''}</span>` : (drive.lastSyncAt ? `<span class="hint">آخر نسخة: ${esc(fmtStamp(drive.lastSyncAt))}</span>` : '')}
     </div>
     <p class="small muted" style="margin-top:8px">${esc(drive.message || '')}</p>
+    ${drive.lastErrAt ? `<p class="hint" style="color:var(--danger);margin-top:6px">آخر محاولة فشلت (${esc(fmtStamp(drive.lastErrAt))}): ${esc(drive.lastErrMsg || 'من غير رسالة')}</p>` : ''}
     <form data-form="drive" style="margin-top:8px">
       <label class="field"><span>OAuth Client ID</span>
         <input name="clientId" dir="ltr" value="${esc(db.settings.driveClientId || '')}" placeholder="xxxxx.apps.googleusercontent.com"></label>
@@ -4502,12 +4538,22 @@ const ACTIONS = {
     render();
   },
   driveBackup: async () => {
+    if (!window.DriveSync) return;
+    toast('بيعمل نسخة على درايف…');
     try {
-      toast('بيعمل نسخة على درايف…');
-      const r = await window.DriveSync.backupNow();
-      toast('اتعملت نسخة على درايف' + (r && r.removed ? ' واتمسحت ' + r.removed + ' قديمة' : ''));
+      const r = await window.DriveSync.backupNow({ interactive: true });
+      if (r && r.skipped === 'busy') return toast('فيه نسخة شغالة دلوقتي — استنى ثانية');
+      if (r && r.skipped === 'empty') return toast('مفيش بيانات كفاية عشان تتعمل نسخة');
+      const nm = (r && r.file && r.file.name) || 'نسخة جديدة';
+      const when = fmtStamp((r && r.file && r.file.createdTime) || new Date().toISOString());
+      toast('اتعملت نسخة على درايف: ' + nm + ' — ' + when + (r && r.removed ? ' (واتمسحت ' + r.removed + ' قديمة)' : ''));
       render();
-    } catch (e) { toast('فشلت: ' + (e.message || e)); render(); }
+    } catch (e) {
+      const msg = (e && e.message) || String(e);
+      logErr('نسخة درايف', msg);
+      toast('النسخة فشلت: ' + (msg === 'AUTH_NEEDED' ? 'محتاج إعادة ربط من فوق' : msg));
+      render();
+    }
   },
   driveList: async () => {
     const box = $('#driveListBox');

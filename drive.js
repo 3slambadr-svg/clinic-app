@@ -16,8 +16,28 @@
   const EVERY_MS = 12 * 60 * 60 * 1000;
 
   const LINK_KEY = 'clinic_drive_linked';
+  const LAST_KEY = 'clinic_drive_last';   // آخر نتيجة (نجحت ولا فشلت) — عشان تبان بعد ما يقفل التطبيق
   let token = null, tokenExp = 0, tokenClient = null, tokenClientCid = '', gisLoading = null;
   let busy = false, lastError = '', lastSyncAt = null;
+  let lastOkAt = null, lastOkName = '', lastErrAt = null, lastErrMsg = '', authFailed = false;
+  function loadLast() {
+    try {
+      const j = JSON.parse(localStorage.getItem(LAST_KEY) || '{}') || {};
+      lastOkAt = j.okAt || null; lastOkName = j.okName || '';
+      lastErrAt = j.errAt || null; lastErrMsg = j.errMsg || '';
+      authFailed = !!j.auth;
+    } catch (e) {}
+  }
+  function saveLast() {
+    try { localStorage.setItem(LAST_KEY, JSON.stringify({ okAt: lastOkAt, okName: lastOkName, errAt: lastErrAt, errMsg: lastErrMsg, auth: authFailed })); } catch (e) {}
+  }
+  function noteOk(name) { lastOkAt = new Date().toISOString(); lastOkName = name || ''; lastErrAt = null; lastErrMsg = ''; authFailed = false; saveLast(); }
+  function noteErr(msg, isAuth) {
+    lastErrAt = new Date().toISOString(); lastErrMsg = String(msg || '');
+    if (isAuth) authFailed = true;
+    saveLast();
+  }
+  loadLast();
   let scopeStale = (function () {
     try {
       return localStorage.getItem(LINK_KEY) === '1' && localStorage.getItem(SCOPE_KEY) !== SCOPE_VERSION;
@@ -105,6 +125,7 @@
       catch (e2) {
         needsReconnect = true;
         lastError = 'محتاج إعادة ربط بحساب جوجل';
+        noteErr(lastError, true);
         throw new Error('AUTH_NEEDED');
       }
     }
@@ -187,6 +208,7 @@
     const extra = list.slice(MAX);
     for (const f of extra) { try { await jfetch('https://www.googleapis.com/drive/v3/files/' + f.id, { method: 'DELETE' }); } catch (e) {} }
     lastSyncAt = new Date().toISOString();
+    noteOk(res && res.name);
     return { file: res, removed: extra.length, encoding: enc.encoding, bytes: enc.payload.length };
   }
 
@@ -274,7 +296,7 @@
 
     status() {
       if (!this.configured) {
-        return { configured: false, connected: false, needsReconnect: false, label: 'مش متظبط', message: 'محتاج OAuth Client ID من Google Cloud بتاعك. لحد ما تحطه، النسخ الاحتياطي بيتحفظ في قاعدة البيانات السحابية.' };
+        return { configured: false, connected: false, needsReconnect: false, label: 'مش متظبط', message: 'محتاج OAuth Client ID من Google Cloud بتاعك. لحد ما تحطه، النسخ الاحتياطي بيتحفظ في قاعدة البيانات السحابية.', lastOkAt: lastOkAt, lastOkName: lastOkName, lastErrAt: lastErrAt, lastErrMsg: lastErrMsg };
       }
       if (scopeStale) {
         return { configured: true, connected: false, needsReconnect: false, label: 'محتاج تجديد الربط', message: 'التطبيق بقى يقدر يشوف ملفات النسخ القديمة اللي في درايف، وده محتاج موافقة جديدة مرة واحدة. اضغط «ربط حساب جوجل» ووافق على القراءة من درايف.' };
@@ -285,7 +307,14 @@
       if (!linked) {
         return { configured: true, connected: false, needsReconnect: false, label: 'مش متصل', message: 'الـ Client ID متسجل. اضغط «ربط حساب جوجل» ووافق على الوصول لملفات التطبيق بس — الموافقة مرة واحدة بس.' };
       }
-      return { configured: true, connected: true, needsReconnect: false, label: 'متصل', message: 'متصل بحساب جوجل والربط بيتجدد لوحده. النسخ بتتحفظ في مجلد "' + FOLDER_NAME + '" على درايفك (آخر ' + MAX + ' نسخة).' };
+      if (authFailed) {
+        return { configured: true, connected: false, needsReconnect: true, label: 'محتاج إعادة ربط',
+          message: 'جوجل رفض تجديد الصلاحية آخر مرة، فالنسخ التلقائي واقف. اضغط «إعادة ربط» مرة واحدة ووافق، وبعدها هيرجع يشتغل.',
+          lastOkAt: lastOkAt, lastOkName: lastOkName, lastErrAt: lastErrAt, lastErrMsg: lastErrMsg };
+      }
+      return { configured: true, connected: true, needsReconnect: false, label: 'متصل',
+        message: 'متصل بحساب جوجل والربط بيتجدد لوحده. النسخ بتتحفظ في مجلد "' + FOLDER_NAME + '" على درايفك (آخر ' + MAX + ' نسخة).',
+        lastOkAt: lastOkAt, lastOkName: lastOkName, lastErrAt: lastErrAt, lastErrMsg: lastErrMsg };
     },
 
     async connect() {
@@ -310,16 +339,24 @@
       return { ok: true };
     },
 
-    async backupNow() {
+    async backupNow(opts) {
       const db = api();
       if (!db) throw new Error('التطبيق لسه بيحمّل');
       if (busy) return { skipped: 'busy' };
       busy = true;
       try {
+        // لو الطلب جاي من زرار (لفتة من المستخدم) والتوكن مش موجود، بنجرّب نجيب موافقة بدل ما نفشل
+        if (opts && opts.interactive) {
+          try { await getToken(false); } catch (e) { await getToken(true); }
+        }
         const snap = window.BackupCore.snapshotFromDB(db);
         if (!snap.records) return { skipped: 'empty' };
         const r = await upload(snap, { records: snap.records });
         return r;
+      } catch (e) {
+        lastError = e.message || String(e);
+        noteErr(lastError, /AUTH|ربط|401/i.test(lastError));
+        throw e;
       } finally { busy = false; }
     },
 
@@ -352,20 +389,29 @@
     },
 
     async maybeAuto(db, isAdmin) {
-      if (!isAdmin || !this.connected) return { skipped: 'drive-not-connected' };
+      if (!isAdmin) return { skipped: 'not-admin' };
+      if (!this.connected) return { skipped: 'drive-not-connected', needsReconnect: !!needsReconnect };
       try {
         const list = await listBackups();
         // بنتجاهل أي نسخة فاضية أو عدد سجلاتها مش معروف
         const usable = list.filter(function (b) { const r = recsFromDesc(b.description); return r !== null && r > 0; });
         const newest = usable.length ? Date.parse(usable[0].createdAt) : 0;
-        if (newest && (Date.now() - newest) < EVERY_MS) return { skipped: 'recent' };
+        if (newest && (Date.now() - newest) < EVERY_MS) { lastSyncAt = new Date(newest).toISOString(); return { skipped: 'recent', newest: lastSyncAt }; }
         const r = await this.backupNow();
         return { created: r };
-      } catch (e) { lastError = e.message; return { error: e.message }; }
+      } catch (e) {
+        lastError = e.message || String(e);
+        noteErr(lastError, /AUTH|ربط|401/i.test(lastError));
+        return { error: lastError };
+      }
     },
+    get lastOkAt() { return lastOkAt; },
+    get lastOkName() { return lastOkName; },
+    get lastErrMsg() { return lastErrMsg; },
+    get lastErrAt() { return lastErrAt; },
 
     get lastError() { return lastError; },
-    get lastSyncAt() { return lastSyncAt; }
+    get lastSyncAt() { return lastSyncAt || lastOkAt; }
   };
 
   // تجديد استباقي كل دقيقة لو التوكن قرب يخلص، ولما التطبيق يرجع للمقدمة
