@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220CR';
+const APP_VERSION = '1.0.0 · 20261220CS';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -107,7 +107,9 @@ function followupWaText(f) {
     '. لو حابب تحجز كلمنا. شكراً 🙏';
 }
 // كل أزرار واتساب في التطبيق بتمشي من هنا — عشان السلوك ميبقاش مختلف من شاشة لشاشة.
-// على أندرويد بنطلب «واتساب بيزنس» بالباكدج بتاعه (com.whatsapp.w4b) عن طريق intent.
+// على أندرويد بنفتح واتساب عن طريق intent، من غير ما نحدد باكدج معيّن:
+// لو حددنا واتساب بيزنس (com.whatsapp.w4b) الرسالة بتطلع من حساب العيادة بدل حساب الدكتور الشخصي.
+// من غير package، أندرويد بيفتح الواتساب الافتراضي بتاعه (أو بيسأله يختار).
 // مفيش رجوع تلقائي للواتساب الشخصي: لو بيزنس مش متسطب، كروم بيفتح صفحة #/wa-missing جوه التطبيق
 // اللي بتقول للمستخدم إن مفيش حاجة اتبعتت. رسالة روشتة تطلع من رقمه الشخصي غلطة مش مسموحة.
 // wa.me العادي فاضل بس للنظام اللي مش أندرويد (آيفون/كمبيوتر) لأن الـ intent مش موجود هناك.
@@ -118,7 +120,7 @@ function waLink(phone, text) {
   if (!/Android/i.test(navigator.userAgent || '')) return web;
   const q = '?phone=' + n + (text ? '&text=' + encodeURIComponent(text) : '');
   const back = location.origin + location.pathname + '#/wa-missing';
-  return 'intent://send' + q + '#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url=' + encodeURIComponent(back) + ';end';
+  return 'intent://send' + q + '#Intent;scheme=whatsapp;S.browser_fallback_url=' + encodeURIComponent(back) + ';end';
 }
 function openWa(phone, text) {
   const link = waLink(phone, text);
