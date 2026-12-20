@@ -768,28 +768,32 @@ body{overscroll-behavior-y:contain}
 /* ---------- حركة ناعمة: انتقال بين الأقسام، ضغط الأزرار، فتح الشيتات ---------- */
 /* كل الحركة على transform و opacity بس — مفيش أي حاجة بتوقف اللمس أو تبطّئ الحفظ */
 @media (prefers-reduced-motion: no-preference){
-  #view.view-enter{animation:viewIn .22s cubic-bezier(.2,.8,.2,1) both}
-  @keyframes viewIn{from{opacity:0; transform:translateY(10px)} to{opacity:1; transform:none}}
+  #view.view-enter{animation:viewIn .34s cubic-bezier(.22,1,.36,1) both}
+  @keyframes viewIn{from{opacity:0; transform:translateY(24px) scale(.985)} to{opacity:1; transform:none}}
 
   .btn, .icon-btn, .nav-item, .wa-btn, #bottomNav button{
-    transition:transform .12s cubic-bezier(.2,.8,.2,1), background-color .16s ease, color .16s ease, filter .16s ease, box-shadow .16s ease;
+    transition:transform .14s cubic-bezier(.22,1,.36,1), background-color .16s ease, color .16s ease, filter .16s ease, box-shadow .16s ease;
     -webkit-tap-highlight-color:transparent;
   }
-  .btn:active, .icon-btn:active, .wa-btn:active{transform:scale(.96)}
+  .btn:active, .icon-btn:active, .wa-btn:active{transform:scale(.94)}
   .nav-item:active{transform:scale(.985)}
   #bottomNav button:active{transform:scale(.94)}
-  .nav-item.active .ic{animation:iconPop .24s cubic-bezier(.2,.8,.2,1)}
-  @keyframes iconPop{0%{transform:scale(.88)} 60%{transform:scale(1.1)} 100%{transform:scale(1)}}
+  .nav-item.active .ic{animation:iconPop .34s cubic-bezier(.22,1,.36,1)}
+  @keyframes iconPop{0%{transform:scale(.82)} 55%{transform:scale(1.14)} 100%{transform:scale(1)}}
 
   .card, .list-item, .stat, .sup-row{transition:background-color .16s ease, border-color .16s ease, box-shadow .16s ease}
   .card:active{box-shadow:var(--shadow)}
 
-  .modal-card{animation:sheetIn .24s cubic-bezier(.2,.8,.2,1)}
-  @keyframes sheetIn{from{transform:translateY(24px); opacity:.55} to{transform:none; opacity:1}}
-  .modal-scrim{animation:fadeIn .16s ease-out}
+  .modal-card{animation:sheetIn .34s cubic-bezier(.22,1,.36,1); will-change:transform,opacity}
+  @keyframes sheetIn{from{transform:translateY(46px) scale(.97); opacity:.35} to{transform:none; opacity:1}}
+  .modal-card.modal-out{animation:sheetOut .2s cubic-bezier(.4,0,.7,1) both}
+  @keyframes sheetOut{from{transform:none; opacity:1} to{transform:translateY(34px); opacity:.25}}
+  .modal-scrim{animation:fadeIn .24s ease-out}
+  .modal-scrim.scrim-out{animation:fadeOut .2s ease-in both}
   @keyframes fadeIn{from{opacity:0} to{opacity:1}}
-  .toast{animation:toastIn .22s cubic-bezier(.2,.8,.2,1)}
-  @keyframes toastIn{from{opacity:0; transform:translateY(10px) scale(.98)} to{opacity:1; transform:none}}
+  @keyframes fadeOut{from{opacity:1} to{opacity:0}}
+  .toast{animation:toastIn .3s cubic-bezier(.22,1,.36,1)}
+  @keyframes toastIn{from{opacity:0; transform:translateY(16px) scale(.96)} to{opacity:1; transform:none}}
 }
 @media (prefers-reduced-motion: reduce){
   #view.view-enter, .modal-card, .modal-scrim, .toast{animation:none !important}

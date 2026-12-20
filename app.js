@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220CZ';
+const APP_VERSION = '1.0.0 · 20261220DA';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -2833,6 +2833,7 @@ function openModal(title, bodyHTML, opts) {
   opts = opts || {};
   $('#modalTitle').textContent = title;
   $('#modalBody').innerHTML = bodyHTML;
+  clearTimeout(modalCloseTimer);
   $('#modal').hidden = false;
   try {
     const card = $('#modal .modal-card');
@@ -2842,10 +2843,23 @@ function openModal(title, bodyHTML, opts) {
   const first = $('#modalBody input:not([type=hidden]), #modalBody select, #modalBody textarea');
   if (first && opts.focus !== false) setTimeout(() => first.focus(), 60);
 }
+let modalCloseTimer = null;
 function closeModal() {
-  $('#modal').hidden = true;
-  $('#modalBody').innerHTML = '';
-  document.body.style.overflow = '';
+  const m = $('#modal');
+  if (!m || m.hidden) return;
+  clearTimeout(modalCloseTimer);
+  const card = m.querySelector('.modal-card');
+  const scrim = m.querySelector('.modal-scrim');
+  try {
+    if (card) card.classList.add('modal-out');
+    if (scrim) scrim.classList.add('scrim-out');
+  } catch (e) {}
+  modalCloseTimer = setTimeout(function () {
+    m.hidden = true;
+    try { if (card) card.classList.remove('modal-out'); if (scrim) scrim.classList.remove('scrim-out'); } catch (e) {}
+    $('#modalBody').innerHTML = '';
+    document.body.style.overflow = '';
+  }, 190);
 }
 
 // خانة تاريخ بتتكتب يوم/شهر/سنة، وبتحفظ التاريخ بصيغته الداخلية في حقل مخفي
