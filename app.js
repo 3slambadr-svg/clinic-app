@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DB';
+const APP_VERSION = '1.0.0 · 20261220DC';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -718,6 +718,7 @@ async function scriptBackupNow() {
     try { if (navigator.sendBeacon) beaconed = navigator.sendBeacon(url, new Blob([body], { type: 'text/plain;charset=utf-8' })); } catch (e) {}
     if (!beaconed) {
       logErr('نسخة درايف', 'سكربت: ' + (err || 'مفيش رد'));
+      backupFail(err || 'مفيش رد من السكربت');
       throw new Error(err || 'مفيش رد من السكربت');
     }
     db.settings.lastScriptBackupAt = new Date().toISOString();
@@ -728,12 +729,15 @@ async function scriptBackupNow() {
   }
   if (res.ok !== true) {
     logErr('نسخة درايف', 'سكربت: ' + (res.error || 'رفض'));
-    throw new Error(res.error === 'forbidden' ? 'السر غلط — راجع إعدادات السكربت' : (res.error || 'السكربت رفض النسخة'));
+    const why = res.error === 'forbidden' ? 'السر غلط — راجع إعدادات السكربت' : (res.error || 'السكربت رفض النسخة');
+    backupFail(why);
+    throw new Error(why);
   }
   db.settings.lastScriptBackupAt = new Date().toISOString();
   db.settings.lastScriptBackupName = res.name || name;
   db.settings.lastScriptBackupUnconfirmed = false;
   saveDB(true);
+  backupFine();
   return { ok: true, name: res.name || name, removed: Number(res.removed) || 0 };
 }
 
@@ -769,12 +773,14 @@ async function autoBackupWhenReady() {
     if (DS && DS.configured && DS.linked) {
       const r = await DS.maybeAuto(db, true);
       if (r && r.created) {
+        backupFine();
         toast('اتعملت نسخة احتياطية على درايف' + ((r.created.file && r.created.file.name) ? ': ' + r.created.file.name : ''));
         if (state.route === 'settings') render();
         return;
       }
       if (r && r.error) {
         logErr('نسخة درايف', r.error);
+        backupFail(r.error);
         driveWarnOnce(/AUTH|ربط|401/i.test(r.error)
           ? 'النسخ على درايف محتاج إعادة ربط — من الإعدادات'
           : 'النسخ على درايف وقف: ' + r.error);
@@ -2763,6 +2769,7 @@ function viewSettings() {
       ${drive.lastOkAt ? `<span class="hint">آخر نسخة: ${esc(fmtStamp(drive.lastOkAt))}${drive.lastOkName ? ' — ' + esc(drive.lastOkName) : ''}</span>` : (drive.lastSyncAt ? `<span class="hint">آخر نسخة: ${esc(fmtStamp(drive.lastSyncAt))}</span>` : '')}
     </div>
     <p class="small muted" style="margin-top:8px">${esc(drive.message || '')}</p>
+    ${db.settings.backupFailAt ? `<div class="alert danger" style="margin-top:8px"><b>النسخ مش بيتحفظ</b><br><span class="small">${esc(db.settings.backupFailMsg || 'السبب مش معروف')}</span><br><span class="hint">آخر محاولة فاشلة: ${esc(fmtStamp(db.settings.backupFailAt))}</span></div>` : ''}
     ${drive.lastErrAt ? `<p class="hint" style="color:var(--danger);margin-top:6px">آخر محاولة فشلت (${esc(fmtStamp(drive.lastErrAt))}): ${esc(drive.lastErrMsg || 'من غير رسالة')}</p>` : ''}
     <form data-form="drive" style="margin-top:8px">
       <label class="field"><span>OAuth Client ID</span>
@@ -2798,6 +2805,17 @@ function viewSettings() {
     <p class="small muted">مسح كل البيانات من الجهاز ده (المرضى، الحجوزات، الحسابات). مش هينفع ترجعها.</p>
     <button class="btn danger sm" data-act="resetAll" style="margin-top:8px">مسح كل البيانات</button>
   </div>` : ''}
+
+  <div class="card">
+    <h3>الإشعارات</h3>
+    ${notifOn() ? `<p class="small muted">الإشعارات شغالة. هتوصلك لوحدها: يوم المستلزمات (الأربع والسبت 9 بالليل)، وتذكير الديون (7 / 15 / 30 يوم وبعد كده كل 15)، ولو النسخ على درايف وقف.</p>
+      <p class="hint" style="margin-top:6px">${db.settings.notifDigestAt ? 'آخر مزامنة: ' + esc(fmtStamp(db.settings.notifDigestAt)) : 'لسه ما اتزامنتش'}</p>
+      <div class="row wrap" style="gap:8px;margin-top:8px">
+        <button class="btn ghost sm" type="button" data-act="notifTest">جرّب إشعار</button>
+        <button class="btn ghost sm" type="button" data-act="notifSync">زامن دلوقتي</button>
+      </div>` : `<p class="small muted">دوسة واحدة بس: توافق على الإشعارات، وبعدها كل التنبيهات بتيجي لوحدها على شاشة الموبايل حتى لو التطبيق مقفول.</p>
+      <button class="btn" type="button" data-act="notifEnable" style="margin-top:8px">شغّل الإشعارات</button>`}
+  </div>
 
   <div class="card">
     <h3>تحديث التطبيق</h3>
@@ -4688,6 +4706,15 @@ const ACTIONS = {
     else toast('الربط فشل: ' + ((r && r.error) || 'حاول تاني'));
     render();
   },
+  notifEnable: async () => { await notifEnable(); },
+  notifTest: async () => {
+    const ok = await showLocalNotif({ key: 'test-' + Date.now(), title: 'إشعار تجريبي', body: 'لو شفت ده على شاشة الموبايل يبقى الإشعارات شغالة تمام', route: 'settings' });
+    toast(ok ? 'اتبعت — اقفل التطبيق وشوفه على الشاشة' : 'مقدرتش أبعت الإشعار');
+  },
+  notifSync: async () => {
+    const r = await notifSyncDigest();
+    toast(r && r.ok ? 'اتزامن' : 'مش قادر أوصل للسكربت — اتأكد من رابط النسخ بدون ربط');
+  },
   scriptBackup: async () => {
     toast('بيبعت النسخة…');
     try {
@@ -5261,6 +5288,220 @@ const FORMS = {
   }
 };
 
+/* ---------------------------- الإشعارات ---------------------------- */
+// دوسة واحدة بس: إذن الإشعارات. بعدها كل حاجة (المستلزمات، الديون، فشل النسخ) بتيجي لوحدها.
+const PUSH_PUBLIC_KEY = ''; // مفتاح VAPID العام لما يتظبط في فايربيز
+
+function notifSupported() { return typeof Notification !== 'undefined' && 'serviceWorker' in navigator; }
+function notifOn() { try { return !!db.settings.notifOn && Notification.permission === 'granted'; } catch (e) { return false; } }
+
+// علامات التنبيه للديون: 7 ثم 15 ثم 30 وبعد كده كل 15 يوم
+function debtMark(days) {
+  const d = Number(days) || 0;
+  if (d < 7) return 0;
+  if (d < 15) return 7;
+  if (d < 30) return 15;
+  return 30 + 15 * Math.floor((d - 30) / 15);
+}
+
+// كل الإشعارات اللي وقتها جه من غير ما تتكرر
+function notifItems() {
+  const out = [];
+  const now = new Date();
+  const dow = now.getDay(); // 3 = الأربع، 6 = السبت
+  if (dow === 3 || dow === 6) {
+    const nine = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 21, 0, 0);
+    if (now.getTime() >= nine.getTime()) {
+      const need = (db.supplies || []).filter(s => s.status === 'need');
+      const names = need.slice(0, 4).map(s => s.name).join('، ');
+      out.push({
+        key: 'sup-' + todayISO(),
+        title: 'النهاردة يوم المستلزمات',
+        body: need.length
+          ? (need.length + ' صنف ناقص: ' + names + (need.length > 4 ? ' وكمان ' + (need.length - 4) + ' تاني' : ''))
+          : 'افتح المستلزمات وحدد الناقص عشان يتبعت للاستور',
+        route: 'supplies'
+      });
+    }
+  }
+  overdueList().forEach(o => {
+    const mark = debtMark(o.days);
+    if (!mark) return;
+    out.push({
+      key: 'debt-' + o.patient.id + '-' + mark + '-' + (o.last || ''),
+      title: 'تذكير مديونية · ' + o.patient.name,
+      body: 'عليه ' + plainMoney(o.balance) + ' ج.م · متأخر ' + o.days + ' يوم',
+      route: 'patient',
+      id: o.patient.id
+    });
+  });
+  return out;
+}
+
+async function showLocalNotif(it) {
+  try {
+    const reg = await swReady(3000);
+    if (!reg) {
+      // مفيش service worker جاهز: إشعار مباشر بدل ما نفضل مستنيين للأبد
+      try { new Notification(it.title, { body: it.body || '', tag: it.key || 'clinic', dir: 'rtl', lang: 'ar' }); return true; } catch (e) { return false; }
+    }
+    await reg.showNotification(it.title, {
+      body: it.body || '',
+      tag: it.key || 'clinic',
+      renotify: false,
+      dir: 'rtl',
+      lang: 'ar',
+      icon: './icon-192.png',
+      badge: './icon-192.png',
+      data: { route: it.route || 'dashboard', id: it.id || '' }
+    });
+    return true;
+  } catch (e) { logErr('إشعارات', 'عرض: ' + ((e && e.message) || e)); return false; }
+}
+
+// اللي وقته فات وهو التطبيق مقفول بيطلع أول ما يتفتح — مفيش حاجة بتضيع
+// بنستنى الـ service worker بس مش للأبد
+function swReady(ms) {
+  return new Promise(function (res) {
+    let done = false;
+    const t = setTimeout(function () { if (!done) { done = true; res(null); } }, ms || 3000);
+    try {
+      navigator.serviceWorker.ready.then(function (r) { if (!done) { done = true; clearTimeout(t); res(r); } })
+        .catch(function () { if (!done) { done = true; clearTimeout(t); res(null); } });
+    } catch (e) { if (!done) { done = true; clearTimeout(t); res(null); } }
+  });
+}
+
+async function notifCatchUp() {
+  if (!notifOn()) return 0;
+  let n = 0;
+  if (!db.settings.notifSent) db.settings.notifSent = {};
+  const sent = db.settings.notifSent;
+  for (const it of notifItems()) {
+    if (sent[it.key]) continue;
+    if (await showLocalNotif(it)) { sent[it.key] = new Date().toISOString(); n++; }
+  }
+  const keys = Object.keys(sent);
+  if (keys.length > 200) {
+    keys.sort((a, b) => String(sent[a]).localeCompare(String(sent[b]))).slice(0, keys.length - 200).forEach(k => delete sent[k]);
+  }
+  if (n) saveDB(true);
+  return n;
+}
+
+async function notifPost(payload) {
+  const url = String(db.settings.backupUrl || '').trim();
+  const secret = String(db.settings.backupSecret || '').trim();
+  if (!url || !secret) return null;
+  const body = JSON.stringify(Object.assign({ secret: secret }, payload));
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body, redirect: 'follow' });
+    return await r.json();
+  } catch (e) {
+    try { if (navigator.sendBeacon) navigator.sendBeacon(url, new Blob([body], { type: 'text/plain;charset=utf-8' })); } catch (err) {}
+    return null;
+  }
+}
+
+// اشتراك الدفع (لما مفتاح فايربيز يبقى موجود) — من غير أي شاشة جوجل
+async function notifSubscribe() {
+  try {
+    if (!PUSH_PUBLIC_KEY || !('PushManager' in window)) return null;
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const pad = s => s + '='.repeat((4 - s.length % 4) % 4);
+      const raw = atob(pad(PUSH_PUBLIC_KEY).replace(/-/g, '+').replace(/_/g, '/'));
+      const appKey = Uint8Array.from(raw, c => c.charCodeAt(0));
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey });
+    }
+    await notifPost({ action: 'subscribe', sub: sub.toJSON() });
+    db.settings.notifSubAt = new Date().toISOString();
+    saveDB(true);
+    return sub;
+  } catch (e) {
+    logErr('إشعارات', 'الاشتراك: ' + ((e && e.message) || e));
+    return null;
+  }
+}
+
+// ملخص بيروح للسكربت عشان يبعت في الميعاد بالظبط وكمان تلجرام
+async function notifSyncDigest() {
+  if (!db.settings.notifOn) return null;
+  const supplies = (db.supplies || []).filter(s => s.status === 'need').map(s => ({ name: s.name, qty: Number(s.qty) || 0 }));
+  const debts = overdueList().map(o => ({
+    id: o.patient.id, name: o.patient.name, amount: o.balance,
+    last: o.last || '', days: o.days, mark: debtMark(o.days)
+  })).filter(d => d.mark > 0);
+  const r = await notifPost({ action: 'digest', supplies: supplies, debts: debts, at: new Date().toISOString(), clinic: db.clinic.name });
+  if (r && r.ok) { db.settings.notifDigestAt = new Date().toISOString(); saveDB(true); }
+  return r;
+}
+
+async function notifEnable() {
+  if (!notifSupported()) { toast('الموبايل ده مش بيدعم الإشعارات'); return false; }
+  let perm = 'default';
+  try { perm = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission; } catch (e) { perm = 'denied'; }
+  if (perm !== 'granted') { toast('من غير موافقتك على الإشعارات مش هقدر أبعتلك'); return false; }
+  db.settings.notifOn = true;
+  saveDB(true);
+  await notifSubscribe();
+  await notifSyncDigest();
+  const n = await notifCatchUp();
+  render();
+  toast('تم — الإشعارات شغالة' + (n ? ' (' + n + ' جاهز)' : ''));
+  return true;
+}
+
+function notifNow(title, body, route) {
+  if (!notifOn()) return;
+  showLocalNotif({ key: 'alert-' + Date.now(), title: title, body: body, route: route || 'settings' });
+}
+
+// حالة النسخ الاحتياطي: الفشل لازم يبان، والنجاح بس هو اللي بيشيله
+function backupFail(msg) {
+  db.settings.backupFailAt = new Date().toISOString();
+  db.settings.backupFailMsg = String(msg || '').slice(0, 200);
+  saveDB(true);
+  notifNow('النسخ على درايف مش شغال', db.settings.backupFailMsg + ' — النسخ مش بيتحفظ دلوقتي');
+  if (state.route === 'settings') render();
+}
+function backupFine() {
+  if (!db.settings.backupFailAt && !db.settings.backupFailMsg) return;
+  db.settings.backupFailAt = '';
+  db.settings.backupFailMsg = '';
+  saveDB(true);
+}
+
+// لو الإشعار فتح التطبيق: نروح على الشاشة الصح
+function notifRouteFromUrl() {
+  try {
+    const q = new URLSearchParams(location.search);
+    const go = q.get('go');
+    if (!go) return;
+    const id = q.get('id') || '';
+    if (go === 'supplies') nav('supplies');
+    else if (go === 'debts') nav('accounts');
+    else if (go === 'settings') nav('settings');
+    else if (go === 'patient' && id) {
+      if (typeof openPatient === 'function') openPatient(id);
+      else if (typeof openPatientFile === 'function') openPatientFile(id);
+      else nav('accounts');
+    }
+    try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
+  } catch (e) {}
+}
+
+function notifBoot() {
+  notifRouteFromUrl();
+  if (!notifOn()) return;
+  setTimeout(function () { notifCatchUp(); }, 2500);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') { notifCatchUp(); notifSyncDigest(); }
+  });
+  setInterval(function () { if (document.visibilityState === 'visible') notifCatchUp(); }, 5 * 60 * 1000);
+}
+
 /* ---------------------------- EVENTS ---------------------------- */
 function bindEvents() {
   document.addEventListener('click', (e) => {
@@ -5469,6 +5710,8 @@ function init() {
       if (window.toast) toast('اتحدثت من Drive');
     }
   };
+  // الإشعارات: مسار الفتح + التعويض عن اللي فات
+  try { setTimeout(notifBoot, 0); } catch (e) {}
   // شريط تحديث ظاهر: لو نسخة جديدة نزلت على الجهاز، بنقوله بدل ما يفضل على نسخة قديمة وهو مش حاسس
   window.showUpdateBar = function () {
     if (document.getElementById('updateBar')) return;

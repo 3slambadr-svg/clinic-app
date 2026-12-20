@@ -1,5 +1,5 @@
 /* Service worker: تشغيل أوفلاين + تحديث سريع */
-const CACHE = 'clinic-app-v126';
+const CACHE = 'clinic-app-v127';
 const CORE = ['./', './index.html', './styles.css', './app.js'];
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './drive.js', './oldbackup.js', './rx-canvas.js', './rx-letterhead.jpg', './backup.js', './firebase-config.js', './firebase-sync.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png', './logo-tile.png'];
 
@@ -102,4 +102,31 @@ self.addEventListener('fetch', (e) => {
     if (res && res.ok) caches.open(CACHE).then(c => c.put(req, res.clone()));
     return res;
   })));
+});
+
+/* ---------------- الإشعارات ---------------- */
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'تنبيه', body: (e.data && e.data.text && e.data.text()) || '' }; }
+  const title = d.title || 'تنبيه من العيادة';
+  const opts = {
+    body: d.body || '',
+    tag: d.tag || 'clinic',
+    dir: 'rtl', lang: 'ar',
+    icon: './icon-192.png', badge: './icon-192.png',
+    data: { route: (d.data && d.data.route) || d.route || 'dashboard', id: (d.data && d.data.id) || d.id || '' }
+  };
+  e.waitUntil(self.registration.showNotification(title, opts));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const d = e.notification.data || {};
+  let url = './?go=' + encodeURIComponent(d.route || 'dashboard');
+  if (d.id) url += '&id=' + encodeURIComponent(d.id);
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of all) { try { if ('focus' in c) { await c.focus(); try { c.postMessage({ type: 'clinic-go', route: d.route || 'dashboard', id: d.id || '' }); } catch (err) {} return; } } catch (err) {} }
+    if (self.clients.openWindow) return self.clients.openWindow(url);
+  })());
 });
