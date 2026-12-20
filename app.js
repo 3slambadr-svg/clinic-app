@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DG';
+const APP_VERSION = '1.0.0 · 20261220DH';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -5304,6 +5304,7 @@ const FORMS = {
 
 /* ---------------------------- الإشعارات ---------------------------- */
 // دوسة واحدة بس: إذن الإشعارات. بعدها كل حاجة (المستلزمات، الديون، فشل النسخ) بتيجي لوحدها.
+const DIGEST_PUBLIC = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxdWhv+bldKsumhYXNpDMyDO3bVF3FpDCJneOZhzrqAs0QxHM0/lsGdEG0OP3g7C3HlN2JY+dI1DejpDwGkAcMlBaMP0q0C5MX91mLLvxwg9uk8yndeF+4uC48e8meS+IKFI3N1sgPunhDFvMrhVYvCsrqujHANoZhHFKjWs7InoiIM7uyYmApQbaDgTIxDl15KBBk4EIONskpeakYwUFtPeNhwk5NpXNEJk3Y/XII1dEjDdd1kaYS+OSbCeF4rEM7Vt7AvHrDL2Hc+CzV8D8mQL8wYN9WFXIHDXNGyMTTHDNWAZqXTLRI0bjr0OBrLmh+tkId7dScIO2pkN6t4SB2wIDAQAB'; // المفتاح العام لتشفير الملخص (الخاص مش هنا)
 const PUSH_PUBLIC_KEY = 'BEXMSArn82oKd3gzyipqhxFlhNmALsv4FUtXKC8sOanoGeWClAzsJdsOeEcJaqXGthmCzud41r8nERWUgq14cqQ'; // مفتاح VAPID العام (الخاص مش هنا خالص)
 
 function notifSupported() { return typeof Notification !== 'undefined' && 'serviceWorker' in navigator; }
@@ -5418,6 +5419,45 @@ async function notifPost(payload) {
   }
 }
 
+function b64u(buf) { return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+
+// تشفير الملخص: AES-256-GCM والمفتاح ملفوف بـ RSA-OAEP — اللي يقرا المستند ميشوفش غير شيفرة
+async function encryptDigest(obj) {
+  const pub = Uint8Array.from(atob(DIGEST_PUBLIC), c => c.charCodeAt(0));
+  const rsa = await crypto.subtle.importKey('spki', pub, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
+  const aesRaw = crypto.getRandomValues(new Uint8Array(32));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const aes = await crypto.subtle.importKey('raw', aesRaw, 'AES-GCM', false, ['encrypt']);
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, aes, new TextEncoder().encode(JSON.stringify(obj)));
+  const wrapped = await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, rsa, aesRaw);
+  return { wrapped: b64u(wrapped), iv: b64u(iv), ct: b64u(ct) };
+}
+
+// نشر الملخص المشفّر + الاشتراك في مستند واحد مقروء للعالم
+async function publishDigest() {
+  if (!db.settings.notifOn) return null;
+  if (!window.Cloud || !Cloud.enabled || !Cloud.user || typeof Cloud.setPublicDoc !== 'function') return null;
+  const sub = await notifSubscribe();
+  const body = {
+    at: new Date().toISOString(),
+    clinic: db.clinic.name,
+    supplies: (db.supplies || []).filter(s => s.status === 'need').map(s => ({ name: s.name, qty: Number(s.qty) || 0 })),
+    debts: overdueList().map(o => ({ id: o.patient.id, name: o.patient.name, amount: o.balance, last: o.last || '', days: o.days, mark: debtMark(o.days) })).filter(d => d.mark > 0),
+    sub: sub && sub.toJSON ? sub.toJSON() : null
+  };
+  try {
+    const enc = await encryptDigest(body);
+    enc.at = body.at;
+    await Cloud.setPublicDoc('digest', enc);
+    db.settings.digestAt = body.at;
+    saveDB(true);
+    return true;
+  } catch (e) {
+    logErr('إشعارات', 'نشر الملخص: ' + ((e && e.message) || e));
+    return null;
+  }
+}
+
 // اشتراك الدفع (لما مفتاح فايربيز يبقى موجود) — من غير أي شاشة جوجل
 async function notifSubscribe() {
   try {
@@ -5449,6 +5489,7 @@ async function notifSyncDigest() {
     last: o.last || '', days: o.days, mark: debtMark(o.days)
   })).filter(d => d.mark > 0);
   const r = await notifPost({ action: 'digest', supplies: supplies, debts: debts, at: new Date().toISOString(), clinic: db.clinic.name });
+  try { await publishDigest(); } catch (e) {}
   if (r && r.ok) { db.settings.notifDigestAt = new Date().toISOString(); saveDB(true); }
   return r;
 }
@@ -5461,6 +5502,7 @@ async function notifEnable() {
   db.settings.notifOn = true;
   saveDB(true);
   await notifSubscribe();
+  await publishDigest();
   await notifSyncDigest();
   const n = await notifCatchUp();
   render();
@@ -5511,6 +5553,10 @@ function notifBoot() {
   notifRouteFromUrl();
   if (!notifOn()) return;
   setTimeout(function () { notifCatchUp(); }, 2500);
+  setTimeout(function () {
+    const last = db.settings.digestAt ? Date.parse(db.settings.digestAt) : 0;
+    if (!last || (Date.now() - last) > 20 * 60 * 1000) publishDigest();
+  }, 6000);
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible') { notifCatchUp(); notifSyncDigest(); }
   });

@@ -471,6 +471,12 @@
     return true;
   }
 
+  // مستند عام مشفّر (محتواه مش مقروء): للتنبيهات بس
+  async function setPublicDoc(id, data) {
+    if (!ENABLED || !store) throw new Error('مفيش سحابة');
+    return store.collection('public').doc(id).set(data);
+  }
+
   window.Cloud = {
     enabled: ENABLED,
     get online() { return online; },
@@ -484,6 +490,7 @@
     createAdminDoc: createAdminDoc, createPendingAssistant: createPendingAssistant,
     myDoc: myDoc, startSync: startSync, probe: probe,
     write: write, patch: patch, remove: remove, removeAsync: removeAsync, writeClinic: writeClinic, readDoc: readDoc,
+    setPublicDoc: setPublicDoc,
     setWriteErrorHandler: setWriteErrorHandler,
     startPresence: startPresence, watchPresence: watchPresence,
     pushAll: pushAll, cloudIsEmpty: cloudIsEmpty,
