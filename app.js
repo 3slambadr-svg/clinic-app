@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DP';
+const APP_VERSION = '1.0.0 · 20261220DQ';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -5505,6 +5505,8 @@ async function publishDigest() {
     supplies: (db.supplies || []).filter(s => s.status === 'need').map(s => ({ name: s.name, qty: Number(s.qty) || 0 })),
     debts: overdueList().map(o => ({ id: o.patient.id, name: o.patient.name, amount: o.balance, last: o.last || '', days: o.days, mark: debtMark(o.days) })).filter(d => d.mark > 0),
     stats: digestStats(),
+    upcoming: (db.bookings || []).filter(b => b && b.status !== 'cancelled' && b.date >= todayISO() && b.date <= addDays(todayISO(), 3))
+      .map(b => ({ date: b.date, time: b.time || '', name: b.patientName || patientName(b.patientId) })),
     rolls: (db.bookings || []).filter(b => b && b.status === 'booked' && Number(b.rollCount) > 0 && isToday(b.rolledAt))
       .map(b => ({ kind: 'حجز', name: b.patientName || patientName(b.patientId), from: b.origDate || '', n: Number(b.rollCount) || 0 }))
       .concat((db.followups || []).filter(f => f && !f.done && !f.cancelled && Number(f.rollCount) > 0 && isToday(f.rolledAt))
