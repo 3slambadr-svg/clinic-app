@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DQ';
+const APP_VERSION = '1.0.0 · 20261220DR';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -5068,7 +5068,7 @@ const FORMS = {
     if (id) {
       patchRec('bookings', id, rec);
     } else {
-      addRec('bookings', Object.assign({ id: uid('bk'), status: 'booked', createdAt: new Date().toISOString() }, rec));
+      addRec('bookings', Object.assign({ id: uid('bk'), status: 'booked', createdAt: new Date().toISOString(), by: (currentUser() || {}).name || '' }, rec));
     }
     closeModal(); render(); toast(id ? 'الحجز اتعدل' : 'الحجز اتسجل');
   },
@@ -5505,6 +5505,12 @@ async function publishDigest() {
     supplies: (db.supplies || []).filter(s => s.status === 'need').map(s => ({ name: s.name, qty: Number(s.qty) || 0 })),
     debts: overdueList().map(o => ({ id: o.patient.id, name: o.patient.name, amount: o.balance, last: o.last || '', days: o.days, mark: debtMark(o.days) })).filter(d => d.mark > 0),
     stats: digestStats(),
+    // آخر حجز اتسجل (عشان إشعار «حجز جديد» يوصل لكل الأجهزة)
+    lastBooking: (function () {
+      const list = (db.bookings || []).filter(b => b && b.createdAt).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      const b = list[0];
+      return b ? { id: b.id, at: b.createdAt, date: b.date || '', time: b.time || '', name: b.patientName || patientName(b.patientId), by: b.by || '' } : null;
+    })(),
     upcoming: (db.bookings || []).filter(b => b && b.status !== 'cancelled' && b.date >= todayISO() && b.date <= addDays(todayISO(), 3))
       .map(b => ({ date: b.date, time: b.time || '', name: b.patientName || patientName(b.patientId) })),
     rolls: (db.bookings || []).filter(b => b && b.status === 'booked' && Number(b.rollCount) > 0 && isToday(b.rolledAt))
