@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DJ';
+const APP_VERSION = '1.0.0 · 20261220DK';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -5468,6 +5468,11 @@ async function notifSubscribe() {
     if (!PUSH_PUBLIC_KEY || !('PushManager' in window)) return null;
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
+    // لو فيه اشتراك قديم بنجدده: الاشتراك الميت بيرجع 410 من جوجل ومالوش حل غير واحد جديد
+    if (sub && db.settings.notifRenewAt !== 'skip') {
+      try { await sub.unsubscribe(); } catch (e) {}
+      sub = null;
+    }
     if (!sub) {
       const pad = s => s + '='.repeat((4 - s.length % 4) % 4);
       const raw = atob(pad(PUSH_PUBLIC_KEY).replace(/-/g, '+').replace(/_/g, '/'));
