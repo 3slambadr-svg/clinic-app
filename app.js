@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DA';
+const APP_VERSION = '1.0.0 · 20261220DB';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -692,6 +692,51 @@ function dbRecordCount() {
   return n;
 }
 
+// نسخة على درايف من غير ربط جوجل: التطبيق بيبعت النسخة لسكربت Apps Script بيشتغل بحساب الدكتور،
+// فمفيش توكن ولا شاشة ولا دوسة. السر بيروح في نفس الطلب، والسكربت بيرفض أي طلب غلط.
+async function scriptBackupNow() {
+  const url = String(db.settings.backupUrl || '').trim();
+  const secret = String(db.settings.backupSecret || '').trim();
+  if (!url || !secret) throw new Error('النسخ بدون ربط مش متظبط');
+  if (!window.BackupCore) throw new Error('النسخ مش جاهز');
+  const snap = window.BackupCore.snapshotFromDB(db);
+  if (!snap.records) throw new Error('مفيش بيانات كفاية');
+  const enc = await window.BackupCore.encodePayload(snap);
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 13);
+  const name = 'clinic-backup-' + stamp + '.json';
+  const body = JSON.stringify({ secret: secret, name: name, b64: enc.payload });
+  let res = null, err = '';
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body, redirect: 'follow' });
+    const txt = await r.text();
+    try { res = JSON.parse(txt); } catch (e) { res = null; }
+    if (!r.ok) err = 'HTTP ' + r.status;
+  } catch (e) { err = (e && e.message) || String(e); }
+  if (!res) {
+    // لو الرد اتقفل (CORS) بنبعت تاني بالـ beacon — الطلب بيوصل برضه، بس مش بنشوف الرد
+    let beaconed = false;
+    try { if (navigator.sendBeacon) beaconed = navigator.sendBeacon(url, new Blob([body], { type: 'text/plain;charset=utf-8' })); } catch (e) {}
+    if (!beaconed) {
+      logErr('نسخة درايف', 'سكربت: ' + (err || 'مفيش رد'));
+      throw new Error(err || 'مفيش رد من السكربت');
+    }
+    db.settings.lastScriptBackupAt = new Date().toISOString();
+    db.settings.lastScriptBackupName = name;
+    db.settings.lastScriptBackupUnconfirmed = true; // بنحاول تاني بعد ساعة بدل 12
+    saveDB(true);
+    return { unconfirmed: true, name: name };
+  }
+  if (res.ok !== true) {
+    logErr('نسخة درايف', 'سكربت: ' + (res.error || 'رفض'));
+    throw new Error(res.error === 'forbidden' ? 'السر غلط — راجع إعدادات السكربت' : (res.error || 'السكربت رفض النسخة'));
+  }
+  db.settings.lastScriptBackupAt = new Date().toISOString();
+  db.settings.lastScriptBackupName = res.name || name;
+  db.settings.lastScriptBackupUnconfirmed = false;
+  saveDB(true);
+  return { ok: true, name: res.name || name, removed: Number(res.removed) || 0 };
+}
+
 // النسخة التلقائية: تستنى لحد ما البيانات تتحمّل، وما بتعملش نسخة فاضية
 async function autoBackupWhenReady() {
   const started = Date.now();
@@ -699,6 +744,25 @@ async function autoBackupWhenReady() {
     await new Promise(function (r) { setTimeout(r, 2000); });
   }
   if (dbRecordCount() === 0) return; // لسه مفيش داتا على الجهاز
+  // لو السكربت متظبط: نسخة تلقائية من غير أي ربط ولا دوسة
+  if (String(db.settings.backupUrl || '').trim() && String(db.settings.backupSecret || '').trim()) {
+    const last = db.settings.lastScriptBackupAt ? Date.parse(db.settings.lastScriptBackupAt) : 0;
+    const wait = db.settings.lastScriptBackupUnconfirmed ? 60 * 60 * 1000 : 12 * 60 * 60 * 1000;
+    if (last && (Date.now() - last) < wait) return;
+    try {
+      const r = await scriptBackupNow();
+      toast(r && r.unconfirmed
+        ? 'اتبعتت نسخة لدرايف بس مش متأكد إنها وصلت — راجع السكربت'
+        : ('اتعملت نسخة احتياطية على درايف' + (r && r.name ? ': ' + r.name : '')));
+      if (state.route === 'settings') render();
+    } catch (e) {
+      const msg = (e && e.message) || String(e);
+      logErr('نسخة درايف', msg);
+      driveWarnOnce('النسخ التلقائي على درايف وقف: ' + msg);
+      if (state.route === 'settings') render();
+    }
+    return;
+  }
   const DS = window.DriveSync;
   try {
     // درايف متظبط ومربوط: بنحاول نسخة. لو فشلت، بنقول السبب بدل ما نسكت.
@@ -2713,6 +2777,20 @@ function viewSettings() {
     ${drive.error && !drive.needsReconnect ? `<p class="hint" style="color:var(--danger);margin-top:6px">آخر خطأ: ${esc(drive.error)}</p>` : ''}
     <div id="driveListBox" class="small" style="margin-top:8px"></div>
     <p class="hint" style="margin-top:8px">لما درايف يكون متصل، النسخة التلقائية كل 12 ساعة بتتحفظ على درايفك (آخر 15 نسخة). ولو مش متصل، بتتحفظ في قاعدة البيانات السحابية زي دلوقتي.</p>
+    <div class="divider" style="margin:14px 0"></div>
+    <h3 style="margin:0 0 4px">نسخ بدون ربط (مفيش شاشة جوجل خالص)</h3>
+    <p class="hint" style="margin:0 0 8px">لو ظبطت السكربت اللي في ملف Code.gs على حسابك، النسخة بتتحفظ على درايفك تلقائي كل 12 ساعة من غير أي دوسة ومن غير شاشة جوجل. حط رابط السكربت والسر هنا.</p>
+    <form data-form="backupScript">
+      <label class="field"><span>رابط السكربت (آخره /exec)</span>
+        <input name="url" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(db.settings.backupUrl || '')}"></label>
+      <label class="field"><span>السر</span>
+        <input name="secret" dir="ltr" placeholder="السر اللي كتبته في السكربت" value="${esc(db.settings.backupSecret || '')}"></label>
+      <div class="row wrap" style="gap:8px">
+        <button class="btn" type="submit">حفظ</button>
+        <button class="btn ghost" type="button" data-act="scriptBackup">جرّب نسخة دلوقتي</button>
+      </div>
+    </form>
+    ${db.settings.lastScriptBackupAt ? `<p class="hint" style="margin-top:6px">${db.settings.lastScriptBackupUnconfirmed ? 'آخر محاولة (مش متأكد إنها وصلت): ' : 'آخر نسخة بالسكربت: '}${esc(fmtStamp(db.settings.lastScriptBackupAt))}</p>${db.settings.lastScriptBackupName ? `<p class="hint" dir="ltr" style="margin-top:2px;word-break:break-all;opacity:.8">${esc(db.settings.lastScriptBackupName)}</p>` : ''}` : `<p class="hint" style="margin-top:6px">لسه مفيش نسخة بالسكربت.</p>`}
   </div>` : ''}
 
   ${isAdmin ? `<div class="card" style="border-color:var(--danger)">
@@ -4610,6 +4688,16 @@ const ACTIONS = {
     else toast('الربط فشل: ' + ((r && r.error) || 'حاول تاني'));
     render();
   },
+  scriptBackup: async () => {
+    toast('بيبعت النسخة…');
+    try {
+      const r = await scriptBackupNow();
+      toast(r && r.unconfirmed ? 'اتبعتت (مش قادر أقرا رد السكربت — اتأكد من درايف)' : ('اتعملت نسخة على درايف: ' + ((r && r.name) || '')));
+    } catch (e) {
+      toast('فشلت: ' + ((e && e.message) || e));
+    }
+    render();
+  },
   driveBackup: async () => {
     if (!window.DriveSync) return;
     toast('بيعمل نسخة على درايف…');
@@ -5164,6 +5252,12 @@ const FORMS = {
     const d = formData(form);
     db.settings.driveClientId = d.clientId;
     saveDB(); render(); toast('اتحفظ');
+  },
+  backupScript: (form) => {
+    const d = formData(form);
+    db.settings.backupUrl = String(d.url || '').trim();
+    db.settings.backupSecret = String(d.secret || '').trim();
+    saveDB(); render(); toast('اتحفظ — جرّب «نسخة دلوقتي»');
   }
 };
 
