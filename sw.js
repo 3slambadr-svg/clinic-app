@@ -1,5 +1,5 @@
 /* Service worker: تشغيل أوفلاين + تحديث سريع */
-const CACHE = 'clinic-app-v168';
+const CACHE = 'clinic-app-v169';
 const CORE = ['./', './index.html', './styles.css', './app.js'];
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './drive.js', './oldbackup.js', './rx-canvas.js', './rx-letterhead.jpg', './backup.js', './firebase-config.js', './firebase-sync.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './notif-icon-192.png', './notif-icon-512.png', './badge-96.png', './icon-maskable-512.png', './apple-touch-icon.png', './logo-tile.png'];
 

@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220ET';
+const APP_VERSION = '1.0.0 · 20261220EU';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -3418,17 +3418,18 @@ function svcLineHTML(it) {
     <small class="svc-note" data-svc-note></small>
   </div>`;
 }
-function svcEditorHTML(items, discount) {
+function svcEditorHTML(items, discount, opts) {
   const list = (items && items.length) ? items : [];
+  const noPrice = !!(opts && opts.noPrice);   // من غير أسعار ولا إجمالي — لغير المدير
   return `<div class="svc-editor" data-svc-editor>
     <label class="field" style="margin-bottom:8px"><span>الخدمات</span>
       <select data-act="svcAdd" aria-label="ضيف خدمة">
         <option value="">— ضيف خدمة —</option>
-        ${activeServices().map(s => `<option value="${s.id}" data-price="${Number(s.price) || 0}" data-name="${esc(s.name)}">${esc(s.name)} — ${plainMoney(s.price)} ج.م</option>`).join('')}
+        ${activeServices().map(s => `<option value="${s.id}" data-price="${Number(s.price) || 0}" data-name="${esc(s.name)}">${esc(s.name)}${noPrice ? '' : ' — ' + plainMoney(s.price) + ' ج.م'}</option>`).join('')}
         <option value="__custom" data-price="" data-name="">خدمة بسعر مخصص (اكتب الاسم)</option>
       </select></label>
     <div class="svc-lines" data-svc-lines>${list.map(svcLineHTML).join('')}</div>
-    <div class="svc-tot">
+    <div class="svc-tot"${noPrice ? ' hidden' : ''}>
       <div class="svc-row"><span>الخدمات</span><b data-svc-gross></b></div>
       <label class="field svc-disc-field"><span>خصم (اختياري)</span>
         <input name="discount" type="number" step="1" min="0" inputmode="numeric" placeholder="0" value="${discount ? discount : ''}"></label>
@@ -3772,7 +3773,9 @@ function checkoutModal(bid) {
   const pbal = patientBalance(b.patientId);
   const pchg = patientCharges(b.patientId);
   const settled = pbal <= 0.001 && pchg > 0.001;
-  const pState = pbal > 0.001 ? `<b class="due-text">عليه&nbsp;${money(pbal)}</b>`
+  const canMoney = can('accounts');   // مينفعش حد من غير صلاحية الحسابات يشوف أو يسجّل أي مبلغ هنا
+  const pState = !canMoney ? `<b class="muted">الحساب بيتسجل عند المدير</b>`
+    : pbal > 0.001 ? `<b class="due-text">عليه&nbsp;${money(pbal)}</b>`
     : pbal < -0.001 ? `<b class="ok-text">له&nbsp;${money(Math.abs(pbal))}</b>`
     : pchg > 0.001 ? `<b class="ok-text">مسدد</b>` : `<b class="muted">لسه محصلش عليه حساب</b>`;
   const kindNote = isFollowup
@@ -3784,8 +3787,8 @@ function checkoutModal(bid) {
     <p class="hint" style="margin-top:0">حساب المريض دلوقتي: ${pState}</p>
     <div class="ck-kind"><span class="pill ${isFollowup ? 'warn' : 'info'}">${isFollowup ? 'متابعة' : 'كشف جديد'}</span>
       <small class="muted">${kindNote}</small></div>
-    ${svcEditorHTML(items, disc)}
-    <div class="field-row">
+    ${svcEditorHTML(items, disc, { noPrice: !canMoney })}
+    ${canMoney ? `<div class="field-row">
       <label class="field"><span>دفع الآن</span>
         <input name="paid" type="number" step="1" min="0" value="${settled ? '' : (net || '')}" placeholder="0" data-act="ckPaid"></label>
       <label class="field"><span>طريقة الدفع</span>
@@ -3795,7 +3798,7 @@ function checkoutModal(bid) {
       <button type="button" class="btn ghost sm" data-act="ckPaidAll">دفع السعر كله</button>
       <button type="button" class="btn ghost sm" data-act="ckNoPay">مدفعش حاجة</button>
     </div>
-    ${checkoutSumHTML(net, settled ? 0 : net, settled, pbal, gross, disc)}
+    ${checkoutSumHTML(net, settled ? 0 : net, settled, pbal, gross, disc)}` : `<p class="hint">الزيارة هتتسجل، والدفع والحساب بيتسجلوا من عند المدير.</p>`}
     <div class="modal-foot"><button class="btn" type="submit">${settled && !net ? 'تم — سجّل الزيارة (مسدد)' : 'تم — سجّل الزيارة'}</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);
@@ -4741,6 +4744,7 @@ const ACTIONS = {
   },
   // محضرش: الميعاد ينقل لبكره، وكل مرة يتأخر يوم
   ckPaidAll: (el) => {
+    if (!needAccounts()) return;
     const form = el.closest('form');
     const pr = form && form.querySelector('[name=price]');
     const pa = form && form.querySelector('[name=paid]');
@@ -5499,9 +5503,10 @@ const FORMS = {
       serviceName: sv.items.map(i => i.name).filter(Boolean).join(' + ') || 'خدمة مخصصة',
       price: sv.net, notes: d.notes || '', createdAt: new Date().toISOString()
     });
-    const paid = num(d.paid);
+    // قفل الفلوس: من غير صلاحية الحسابات مفيش أي دفعة ولا خصم — الزيارة بس
+    const paid = can('accounts') ? num(d.paid) : 0;
     if (paid > 0) addRec('payments', { id: uid('pay'), patientId: pid, amount: paid, date: d.date, method: 'كاش', note: 'مع الزيارة', visitId: vRec.id, createdAt: new Date().toISOString() });
-    if (extraDisc > 0) addRec('discounts', { id: uid('dsc'), patientId: pid, amount: extraDisc, date: d.date, note: 'خصم على الحساب مع زيارة ' + dmy(d.date), createdAt: new Date().toISOString() });
+    if (extraDisc > 0 && can('accounts')) addRec('discounts', { id: uid('dsc'), patientId: pid, amount: extraDisc, date: d.date, note: 'خصم على الحساب مع زيارة ' + dmy(d.date), createdAt: new Date().toISOString() });
     closeModal(); render(); toast(extraDisc > 0 ? 'الزيارة اتسجلت — وخصم ' + moneyTxt(extraDisc) + ' على الحساب' : 'الزيارة اتسجلت');
   },
 
@@ -5598,7 +5603,8 @@ const FORMS = {
     const price = sv.net;
     const visitDisc = Math.min(sv.discount, sv.gross);
     const extraDisc = Math.round((sv.discount - visitDisc) * 100) / 100;
-    const paid = num(d.paid);
+    // قفل الفلوس في «خلص» كمان: من غير صلاحية الحسابات المبلغ بيتجاهل تمامًا
+    const paid = can('accounts') ? num(d.paid) : 0;
     const owed = patientBalance(b.patientId);
     // مفيش سعر (متابعة): أي دفعة مسموحة وبتتخصم من حساب المريض.
     // فيه سعر: الدفعة الزايدة مسموحة لو عليه فلوس قديمة، ومرفوضة لو مفيش عليه حاجة (غالبًا غلطة في الرقم).
@@ -5614,6 +5620,8 @@ const FORMS = {
     closeModal(); render();
     const left = Math.round((price - paid) * 100) / 100;
     const after = Math.round(patientBalance(b.patientId) * 100) / 100;
+    // من غير صلاحية الحسابات: رسالة من غير أي مبلغ
+    if (!can('accounts')) return toast('الزيارة اتسجلت — الحساب عند المدير');
     toast(!price
       ? (paid > 0
         ? 'الزيارة اتسجلت متابعة — اتحصل ' + moneyTxt(paid) + (after > 0.001 ? '، الباقي عليه ' + moneyTxt(after) : '، الحساب مسدد')
