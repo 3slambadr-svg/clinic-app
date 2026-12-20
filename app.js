@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220EK';
+const APP_VERSION = '1.0.0 · 20261220EL';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -2839,6 +2839,14 @@ function notifCardHTML() {
 
 // حالة الإشعارات على الجهاز ده بالعربي: الإذن، والاشتراك، وخدمة الخلفية، وآخر إشعار وصل المتصفح فعلًا.
 // الغرض إنه يعرف في ثانية: المشكلة في الموبايل (إذن/قناة) ولا الإشعار أصلًا مابيوصلش.
+async function readPushLog() {
+  try {
+    const c = await caches.open('clinic-push-log');
+    const r = await c.match('/__last_push');
+    return r ? await r.json() : null;
+  } catch (e) { return null; }
+}
+
 async function notifStateData() {
   const out = { perm: 'unknown', sub: null, sw: false, last: null };
   try { out.perm = (typeof Notification !== 'undefined' && Notification.permission) || 'unknown'; } catch (e) {}
@@ -5781,6 +5789,7 @@ async function publishDigest() {
   if (!db.settings.notifOn) return null;
   if (!window.Cloud || !Cloud.enabled || !Cloud.user || typeof Cloud.setPublicDoc !== 'function') return null;
   const sub = await notifSubscribe();
+  const pushLog = await readPushLog();
   const body = {
     at: new Date().toISOString(),
     clinic: db.clinic.name,
@@ -5808,6 +5817,8 @@ async function publishDigest() {
       const errs = readErrLog();
       const last = errs.length ? errs[errs.length - 1] : null;
       return {
+        lastPushAt: (pushLog && pushLog.at) || '',
+        lastPushTitle: (pushLog && pushLog.title) || '',
         errors: errs.length,
         lastErrAt: (last && last.t) || '',
         lastErrKind: (last && last.kind) || '',
