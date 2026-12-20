@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220CN';
+const APP_VERSION = '1.0.0 · 20261220CO';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -185,6 +185,7 @@ const ICON_PATHS = {
   money: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5c0-1 1.1-1.7 2.5-1.7s2.5.7 2.5 1.7-1.1 1.6-2.5 1.6-2.5.7-2.5 1.7 1.1 1.7 2.5 1.7 2.5-.7 2.5-1.7"/>',
   card: '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19"/>',
   phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
+  box: '<path d="M12 3 3 7.6v8.8L12 21l9-4.6V7.6z"/><path d="M3 7.6 12 12.2l9-4.6M12 12.2V21"/>',
   bank: '<path d="M3 9.5 12 4l9 5.5"/><path d="M5 9.5V19M9.5 9.5V19M14.5 9.5V19M19 9.5V19"/><path d="M3 19h18"/>'
 };
 function icon(name, size) {
@@ -232,11 +233,14 @@ function defaultDB() {
       phone: '01500771404',
       hours: 'كل يوم من 3 العصر لـ 12 بالليل'
     },
-    settings: { theme: 'light', driveClientId: '', driveSync: false, lastBackupAt: null, lastSyncAt: null, overdueDays: 7 },
+    settings: { theme: 'light', driveClientId: '', driveSync: false, lastBackupAt: null, lastSyncAt: null, overdueDays: 7, supplyTemplate: '' },
     users: [],
     services: SEED_SERVICES.map((s, i) => ({ id: uid('svc'), name: s.name, price: s.price, active: true, order: i })),
     patients: [], bookings: [], visits: [], payments: [], expenses: [],
-    drugs: [], prescriptions: [], followups: [], discounts: []
+    drugs: [], prescriptions: [], followups: [], discounts: [],
+    // مستلزمات العيادة: الاستورات بتتبدأ بالاتنين اللي الدكتور طلبهم، والنواقص والدفعات فاضية
+    stores: SEED_STORES.map(x => ({ id: uid('str'), name: x.name, phone: x.phone, opening: 0 })),
+    supplies: [], storePays: []
   };
 }
 
@@ -553,6 +557,7 @@ async function startApp() {
   refreshOutboxBar();
   flushOutbox();
   checkNotifications();
+  checkSupplyReminder();
   if (cloudEnabled() && user.role === 'admin') {
     try {
       if (localStorage.getItem('clinic_cloud_ok') !== '1') {
@@ -909,6 +914,7 @@ async function showApp() {
   $('#avatar').textContent = initials(u.name);
   render();
   checkNotifications();
+  checkSupplyReminder();
 }
 
 let pendingTimer = null;
@@ -971,6 +977,7 @@ const ROUTES = [
   { id: 'patients', label: 'المرضى', icon: 'tooth', perm: 'patients' },
   { id: 'accounts', label: 'الحسابات', icon: 'wallet', perm: 'accounts' },
   { id: 'expenses', label: 'المصروفات', icon: 'receipt', perm: 'expenses' },
+  { id: 'supplies', label: 'مستلزمات العيادة', icon: 'box', perm: 'expenses' },
   { id: 'prescriptions', label: 'الروشتات', icon: 'pill', perm: 'prescribe' },
   { id: 'reports', label: 'التقارير', icon: 'chart', perm: 'reports' },
   { id: 'settings', label: 'الإعدادات', icon: 'gear', perm: 'settings' }
@@ -1030,7 +1037,7 @@ function render() {
   $('#nav').innerHTML = navItems.map(r =>
     `<button class="nav-item ${state.route === r.id ? 'active' : ''}" data-act="nav" data-route="${r.id}">
       <span class="ic">${icon(r.icon, 19)}</span><span>${r.label}</span>
-      ${r.id === 'accounts' ? overdueBadgeHTML() : ''}
+      ${r.id === 'accounts' ? overdueBadgeHTML() : ''}${r.id === 'supplies' ? supplyNavBadgeHTML() : ''}
     </button>`).join('');
   $('#bottomNav').innerHTML = BOTTOM.filter(id => navItems.some(r => r.id === id)).map(id => {
     const r = ROUTES.find(x => x.id === id);
@@ -1040,7 +1047,7 @@ function render() {
 
   const views = {
     dashboard: viewDashboard, bookings: viewBookings, patients: viewPatients,
-    patient: viewPatient, accounts: viewAccounts, expenses: viewExpenses,
+    patient: viewPatient, accounts: viewAccounts, expenses: viewExpenses, supplies: viewSupplies,
     prescriptions: viewPrescriptions, prescription: viewPrescription,
     reports: viewReports, settings: viewSettings, 'wa-missing': viewWaMissing
   };
@@ -1402,6 +1409,7 @@ function viewDashboard() {
 
   return `
   ${oldBannerHTML()}
+  ${supplyBannerHTML()}
   <div class="hero">
     <div>
       <h2>${greet} يا ${esc(first)}</h2>
@@ -3435,6 +3443,312 @@ function bindSearch() {
   });
 }
 
+
+/* ---------------------------- مستلزمات العيادة ---------------------------- */
+// قسم النواقص: كل صنف ليه استور وحالة (مطلوب ← اتطلب ← وصل). الأصناف مش بتتشال لوحدها،
+// الدكتور هو اللي بيأكد اللي وصل، واللي موصلش يتحوّل للاستور التاني.
+// كل استور ليه حساب: كان عليا كام + دفعت كام ← يتبقى كام، وأي دفعة بتتحسب مصروف في «المصروفات» لوحدها.
+// تنبيه كل أربع وسبت ٩ بالليل، والطلب بيتجهّز كرسالة واتساب من رقم الدكتور نفسه وهو اللي يدوس إرسال.
+const SEED_STORES = [
+  { name: 'ديب دينت', phone: '01005493199' },
+  { name: 'السواحلي', phone: '01021322716' }
+];
+const SUPPLY_STATUS = {
+  need: { label: 'مطلوب', cls: 'danger' },
+  ordered: { label: 'اتطلب', cls: 'warn' },
+  arrived: { label: 'وصل', cls: 'ok' }
+};
+const SUPPLY_EXPENSE_CAT = 'خامات ومستلزمات';
+const SUPPLY_TEMPLATE_DEFAULT = 'مساء الخير، عايز أطلب:\n{items}\nشكرًا';
+
+function stores() { return db.stores || []; }
+function storeById(id) { return stores().find(s => s.id === id) || null; }
+function supplies() { return db.supplies || []; }
+function supplyById(id) { return supplies().find(s => s.id === id) || null; }
+function supplyState(it) { const k = (it && it.status) || 'need'; return SUPPLY_STATUS[k] || SUPPLY_STATUS.need; }
+function storePays(storeId) {
+  return (db.storePays || []).filter(p => p.storeId === storeId)
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+}
+function storePaid(storeId) { return Math.round(sum(storePays(storeId), p => num(p.amount)) * 100) / 100; }
+function storeOpening(storeId) { const s = storeById(storeId); return Math.round((Number(s && s.opening) || 0) * 100) / 100; }
+function storeLeft(storeId) { return Math.round((storeOpening(storeId) - storePaid(storeId)) * 100) / 100; }
+function supplyItems(storeId) { return supplies().filter(s => s.storeId === storeId); }
+function supplyPending(storeId) { return supplies().filter(s => s.storeId === storeId && ((s.status || 'need') === 'need')); }
+function supplyAllPending() { return supplies().filter(s => ((s.status || 'need') === 'need')); }
+function supplyTemplate() {
+  const t = String((db.settings && db.settings.supplyTemplate) || '').trim();
+  return t || SUPPLY_TEMPLATE_DEFAULT;
+}
+function supplyMessage(storeId) {
+  const items = supplyPending(storeId);
+  const lines = items.map(s => '- ' + s.name + ' × ' + (Number(s.qty) || 1)).join('\n');
+  const t = supplyTemplate();
+  return (t.indexOf('{items}') >= 0 ? t.replace(/\{items\}/g, lines) : (t + '\n' + lines)).trim();
+}
+// التنبيه: كل أربع وسبت الساعة 9 بالليل
+function supplyDueNow() {
+  const d = new Date();
+  const day = d.getDay(); // 3 = الأربع، 6 = السبت
+  return (day === 3 || day === 6) && d.getHours() >= 21;
+}
+function supplyNextText() {
+  const d = new Date();
+  for (let i = 0; i < 8; i++) {
+    const x = new Date(d.getTime() + i * 86400000);
+    const day = x.getDay();
+    if ((day === 3 || day === 6) && (i > 0 || x.getHours() < 21)) {
+      return (day === 3 ? 'الأربع' : 'السبت') + ' ' + dmy(x.toISOString().slice(0, 10)) + ' الساعة 9 بالليل';
+    }
+  }
+  return 'الأربع والسبت الساعة 9 بالليل';
+}
+function supplyDueText() {
+  const parts = stores().map(s => {
+    const n = supplyPending(s.id).length;
+    return n ? s.name + ' ' + n : '';
+  }).filter(Boolean);
+  return parts.length ? 'محتاج تطلب: ' + parts.join(' · ') : 'مفيش أصناف مطلوبة';
+}
+function supplyBannerHTML() {
+  if (!supplyDueNow()) return '';
+  const n = supplyAllPending().length;
+  if (!n) return '';
+  return `<div class="card supply-due" style="margin-bottom:14px">
+    <div class="row"><h3 style="margin:0">${icon('bell', 18)} النهاردة يوم طلب المستلزمات</h3></div>
+    <p class="small" style="margin:6px 0 10px">${esc(supplyDueText())}</p>
+    <button class="btn" data-act="nav" data-route="supplies">افتح النواقص وابعت الطلب</button>
+  </div>`;
+}
+function supplyNavBadgeHTML() {
+  if (!supplyDueNow()) return '';
+  const n = supplyAllPending().length;
+  return n ? `<span class="badge">${n}</span>` : '';
+}
+
+function viewSupplies() {
+  const sts = stores();
+  const due = supplyDueNow();
+  const pend = supplyAllPending().length;
+  const arrived = supplies().filter(s => (s.status || 'need') === 'arrived');
+  return `
+  <div class="page-head"><h1>مستلزمات العيادة</h1><div class="spacer"></div>
+    <button class="btn ghost sm" data-act="supplySettings" title="إعدادات القسم">${icon('gear', 17)}</button>
+    <button class="btn" data-act="newSupply">+ نقص جديد</button></div>
+
+  ${supplyBannerHTML()}
+
+  <div class="card">
+    <div class="sup-stats">
+      <div class="stat"><div class="lbl">مطلوب طلبه</div><div class="val">${pend}</div><div class="hint">${stores().length} استور</div></div>
+      <div class="stat"><div class="lbl">اتطلب</div><div class="val">${supplies().filter(s => (s.status || 'need') === 'ordered').length}</div><div class="hint">مستني يوصل</div></div>
+      <div class="stat"><div class="lbl">وصل</div><div class="val">${arrived.length}</div><div class="hint">${arrived.length ? 'تقدر تشيلهم' : 'لسه'}</div></div>
+    </div>
+    <p class="hint" style="margin-top:8px">${icon('clock', 14)} التنبيه الجاي: ${esc(supplyNextText())}</p>
+    <p class="hint" style="margin-top:4px">الرسالة بتفتح في واتساب على رقمك 01552278689 وانت اللي بتدوس إرسال — رقم العيادة مش مستخدم هنا.</p>
+  </div>
+
+  ${sts.map(s => {
+    const items = supplyItems(s.id).filter(it => (it.status || 'need') !== 'arrived');
+    const notArrived = supplyItems(s.id).filter(it => (it.status || 'need') !== 'arrived');
+    const need = supplyPending(s.id);
+    const paid = storePaid(s.id), left = storeLeft(s.id);
+    const pays = storePays(s.id);
+    return `<div class="card store-card">
+      <div class="row">
+        <h3 style="margin:0">${esc(s.name)}</h3>
+        <span class="right row" style="gap:6px">
+          <button class="icon-btn" data-act="editStore" data-id="${esc(s.id)}" title="تعديل الاستور">${icon('edit', 16)}</button>
+          <button class="icon-btn" data-act="delStore" data-id="${esc(s.id)}" title="مسح الاستور">${icon('trash', 16)}</button>
+        </span>
+      </div>
+      ${s.phone ? `<div class="small muted" dir="ltr" style="margin-top:2px">${esc(s.phone)}</div>` : ''}
+      <div class="store-money">
+        <div><span>كان عليا</span><b>${money(storeOpening(s.id))}</b></div>
+        <div><span>دفعت</span><b>${money(paid)}</b></div>
+        <div><span>يتبقى</span><b class="${left > 0.001 ? 'due' : ''}">${money(left)}</b>${left < -0.001 ? '<small class="muted" style="display:block;font-size:.62rem">دفعت زيادة</small>' : ''}</div>
+      </div>
+      <div class="row wrap" style="gap:8px;margin-top:10px">
+        ${need.length ? `<button class="btn sm" data-act="sendSupplyWa" data-id="${esc(s.id)}">${waIcon(16)} ابعت الطلب (${need.length})</button>
+        <button class="btn soft sm" data-act="supplySent" data-id="${esc(s.id)}">تم الإرسال</button>` : `<span class="muted small">مفيش أصناف مطلوبة</span>`}
+        <button class="btn ghost sm" data-act="newStorePay" data-id="${esc(s.id)}">+ دفعة</button>
+        <button class="btn ghost sm" data-act="storeLog" data-id="${esc(s.id)}">الدفعات (${pays.length})</button>
+        ${notArrived.length ? `<button class="btn ghost sm" data-act="supplyAllArrived" data-id="${esc(s.id)}">الكل وصل</button>` : ''}
+      </div>
+      ${items.length ? `<div class="sup-list">${items.map(it => {
+        const stt = supplyState(it);
+        const isDone = (it.status || 'need') === 'arrived';
+        return `<div class="sup-row">
+          <div class="sup-id">
+            <b>${esc(it.name)}</b>
+            <small>× ${Number(it.qty) || 1}${it.note ? ' · ' + esc(it.note) : ''}${it.orderedAt ? ' · اتبعت ' + dmy(String(it.orderedAt).slice(0, 10)) : ''}</small>
+          </div>
+          <span class="pill ${stt.cls}">${stt.label}</span>
+          <div class="sup-acts">
+            ${!isDone ? `<button class="btn sm" data-act="supplyArrived" data-id="${esc(it.id)}">وصل</button>` : ''}
+            ${(it.status || 'need') === 'need' ? `<button class="btn soft sm" data-act="supplyOrdered" data-id="${esc(it.id)}">اتطلب</button>` : ''}
+            ${!isDone ? `<button class="btn ghost sm" data-act="supplyMove" data-id="${esc(it.id)}">حوّله للتاني</button>` : ''}
+            <button class="icon-btn" data-act="editSupply" data-id="${esc(it.id)}" title="تعديل">${icon('edit', 15)}</button>
+            <button class="icon-btn" data-act="delSupply" data-id="${esc(it.id)}" title="حذف">${icon('trash', 15)}</button>
+          </div>
+        </div>`;
+      }).join('')}</div>` : `<p class="muted small" style="margin-top:10px">مفيش نواقص للاستور ده.</p>`}
+    </div>`;
+  }).join('')}
+
+  ${arrived.length ? `<div class="card">
+    <div class="row"><h3 style="margin:0">وصل خلاص (${arrived.length})</h3>
+      <button class="btn ghost sm right" data-act="clearArrived">شيل اللي وصل</button></div>
+    <div class="sup-list">${arrived.map(it => {
+      const s = storeById(it.storeId);
+      return `<div class="sup-row">
+        <div class="sup-id"><b>${esc(it.name)}</b><small>× ${Number(it.qty) || 1}${s ? ' · ' + esc(s.name) : ''}</small></div>
+        <span class="pill ok">وصل</span>
+        <div class="sup-acts">
+          <button class="btn ghost sm" data-act="supplyBack" data-id="${esc(it.id)}">رجّعه مطلوب</button>
+          <button class="icon-btn" data-act="delSupply" data-id="${esc(it.id)}" title="حذف">${icon('trash', 15)}</button>
+        </div>
+      </div>`;
+    }).join('')}</div>
+  </div>` : ''}
+
+  ${!stores().length ? `<div class="card"><p class="muted small">ضيف استور الأول من ${icon('gear', 14)} فوق عشان تقدر تسجل نواقص.</p></div>` : ''}
+  `;
+}
+
+/* ---------- مودالات القسم ---------- */
+function supplyModal(id) {
+  const it = id ? supplyById(id) : null;
+  if (!stores().length) { toast('ضيف استور الأول'); return storeModal(null); }
+  openModal(it ? 'تعديل الصنف' : 'نقص جديد', `
+  <form data-form="supply">
+    <input type="hidden" name="id" value="${esc(it ? it.id : '')}">
+    <label class="field"><span>اسم الصنف</span><input name="name" required placeholder="مثال: قفازات مقاس M" value="${esc(it ? it.name : '')}"></label>
+    <div class="field-row">
+      <label class="field"><span>الكمية</span><input name="qty" type="number" min="1" step="1" inputmode="numeric" value="${esc(it ? (it.qty || 1) : 1)}"></label>
+      <label class="field"><span>الاستور</span><select name="storeId">${stores().map(s => `<option value="${esc(s.id)}" ${it && it.storeId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
+    </div>
+    <label class="field"><span>ملاحظات</span><input name="note" placeholder="اختياري" value="${esc(it ? (it.note || '') : '')}"></label>
+    <div class="modal-foot"><button class="btn" type="submit">حفظ</button>
+      <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+  </form>`);
+}
+function storeModal(id) {
+  const s = id ? storeById(id) : null;
+  openModal(s ? 'تعديل الاستور' : 'استور جديد', `
+  <form data-form="store">
+    <input type="hidden" name="id" value="${esc(s ? s.id : '')}">
+    <label class="field"><span>اسم الاستور</span><input name="name" required placeholder="مثال: ديب دينت" value="${esc(s ? s.name : '')}"></label>
+    <div class="field-row">
+      <label class="field"><span>رقم الواتساب</span><input name="phone" dir="ltr" inputmode="tel" placeholder="01xxxxxxxxx" value="${esc(s ? (s.phone || '') : '')}"></label>
+      <label class="field"><span>كان عليا كام</span><input name="opening" type="number" step="1" inputmode="numeric" placeholder="0" value="${esc(s ? (Number(s.opening) || 0) : '')}"></label>
+    </div>
+    <p class="hint">«كان عليا» هو رصيدك القديم عند الاستور. أي دفعة بتسجلها من القسم ده بتتحسب في المصروفات لوحدها.</p>
+    <div class="modal-foot"><button class="btn" type="submit">حفظ</button>
+      <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+  </form>`);
+}
+function storePayModal(storeId) {
+  const s = storeById(storeId);
+  if (!s) return;
+  openModal('دفعة لـ ' + s.name, `
+  <form data-form="storePay">
+    <input type="hidden" name="storeId" value="${esc(s.id)}">
+    <div class="field-row">
+      <label class="field"><span>المبلغ</span><input name="amount" type="number" step="1" min="1" required inputmode="numeric"></label>
+      ${dateFieldHTML('date', todayISO(), 'التاريخ')}
+    </div>
+    <label class="field"><span>ملاحظات</span><input name="note" placeholder="اختياري"></label>
+    <p class="hint">هتتسجل مصروف في «المصروفات» تحت «${SUPPLY_EXPENSE_CAT}» — مش محتاج تضيفها بإيدك.</p>
+    <div class="modal-foot"><button class="btn" type="submit">حفظ الدفعة</button>
+      <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+  </form>`);
+}
+function storeLogModal(storeId) {
+  const s = storeById(storeId);
+  if (!s) return;
+  const pays = storePays(storeId);
+  openModal('دفعات ' + s.name, `
+    <div class="store-money" style="margin-bottom:10px">
+      <div><span>كان عليا</span><b>${money(storeOpening(s.id))}</b></div>
+      <div><span>دفعت</span><b>${money(storePaid(s.id))}</b></div>
+      <div><span>يتبقى</span><b class="${storeLeft(s.id) > 0.001 ? 'due' : ''}">${money(storeLeft(s.id))}</b></div>
+    </div>
+    ${pays.length ? `<div class="sup-list">${pays.map(p => `<div class="sup-row">
+      <div class="sup-id"><b>${money(p.amount)}</b><small>${dmy(p.date)}${p.note ? ' · ' + esc(p.note) : ''}</small></div>
+      <div class="sup-acts"><button class="icon-btn" data-act="delStorePay" data-id="${esc(p.id)}" title="حذف الدفعة">${icon('trash', 15)}</button></div>
+    </div>`).join('')}</div>` : `<p class="muted small">مفيش دفعات مسجلة.</p>`}
+    <p class="hint">لو مسحت دفعة، المصروف اللي اتعمل معاها بيتمسح معاها — مش هيتحسب مرتين.</p>
+    <div class="modal-foot"><button class="btn" type="button" data-act="newStorePay" data-id="${esc(s.id)}">+ دفعة جديدة</button>
+      <button class="btn ghost" type="button" data-act="closeModal">قفل</button></div>`);
+}
+function supplySettingsModal() {
+  openModal('إعدادات المستلزمات', `
+    <form data-form="supplySettings">
+      <label class="field"><span>نص رسالة الطلب</span>
+        <textarea name="template" rows="6" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);font:inherit">${esc(supplyTemplate())}</textarea></label>
+      <p class="hint">اكتب {items} في المكان اللي عايز الأصناف تتحط فيه. الأصناف بتتكتب لوحدها سطر لكل واحد: «- الاسم × الكمية».</p>
+      <div class="row wrap" style="gap:8px;margin:10px 0">
+        <button class="btn soft sm" type="button" data-act="askNotif">${icon('bell', 15)} فعّل تنبيهات الموبايل</button>
+        <button class="btn ghost sm" type="button" data-act="newStore">+ استور</button>
+      </div>
+      <div class="modal-foot"><button class="btn" type="submit">حفظ</button>
+        <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+    </form>`);
+}
+// دفعة استور = مصروف مربوط بيها، عشان ميتحسبش مرتين
+function addStorePay(storeId, amount, date, note) {
+  const s = storeById(storeId);
+  const val = Math.round((Number(amount) || 0) * 100) / 100;
+  if (!s || val <= 0) return null;
+  const sp = addRec('storePays', {
+    storeId: storeId, amount: val, date: date || todayISO(), note: note || '',
+    createdAt: new Date().toISOString()
+  });
+  const ex = addRec('expenses', {
+    category: SUPPLY_EXPENSE_CAT, amount: val, date: date || todayISO(),
+    note: 'دفعة لاستور ' + s.name + (note ? ' — ' + note : ''),
+    supplyPayId: sp.id, createdAt: new Date().toISOString()
+  });
+  patchRec('storePays', sp.id, { expenseId: ex.id });
+  return sp;
+}
+function supplySentFor(storeId) {
+  const need = supplyPending(storeId);
+  if (!need.length) return 0;
+  const now = new Date().toISOString();
+  need.forEach(it => patchRec('supplies', it.id, { status: 'ordered', orderedAt: now }));
+  return need.length;
+}
+function supplyMoveToOther(id) {
+  const it = supplyById(id);
+  if (!it) return;
+  const others = stores().filter(s => s.id !== it.storeId);
+  if (!others.length) return toast('مفيش استور تاني — ضيف استور الأول');
+  if (others.length === 1) {
+    patchRec('supplies', id, { storeId: others[0].id, movedFrom: it.storeId, movedAt: new Date().toISOString() });
+    render(); toast('اتحوّل لـ ' + others[0].name);
+    return;
+  }
+  openModal('تحويل الصنف', `<p class="small">تحوّل «${esc(it.name)}» لأنهي استور؟</p>
+    <div class="sup-list" style="margin-top:10px">${others.map(s => `<button class="btn ghost" style="width:100%;margin-top:8px" data-act="supplyMoveTo" data-id="${esc(it.id)}" data-store="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div>
+    <div class="modal-foot"><button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>`);
+}
+function checkSupplyReminder() {
+  try {
+    if (!supplyDueNow()) return;
+    const n = supplyAllPending().length;
+    if (!n) return;
+    const key = 'clinic_supply_notif_' + todayISO();
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, '1');
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    try {
+      new Notification('مستلزمات العيادة — نواقص محتاجة طلب', { body: supplyDueText(), icon: 'icon-192.png' });
+    } catch (e) {}
+  } catch (e) {}
+}
+
 /* ---------------------------- ACTIONS ---------------------------- */
 const ACTIONS = {
   nav: (el) => nav(el.dataset.route, el.dataset.id),
@@ -3769,6 +4083,25 @@ const ACTIONS = {
   },
 
   newExpense: () => expenseModal(),
+  newSupply: () => supplyModal(null),
+  editSupply: (el) => supplyModal(el.dataset.id),
+  delSupply: (el) => { const it = supplyById(el.dataset.id); if (!it) return; if (!confirm('تشيل «' + it.name + '» من النواقص؟')) return; delRec('supplies', it.id); render(); toast('الصنف اتشال'); },
+  supplyOrdered: (el) => { patchRec('supplies', el.dataset.id, { status: 'ordered', orderedAt: new Date().toISOString() }); render(); toast('اتسجل «اتطلب»'); },
+  supplyArrived: (el) => { patchRec('supplies', el.dataset.id, { status: 'arrived', arrivedAt: new Date().toISOString() }); render(); toast('اتسجل إنه وصل'); },
+  supplyBack: (el) => { patchRec('supplies', el.dataset.id, { status: 'need', arrivedAt: '' }); render(); toast('رجّعته مطلوب'); },
+  supplyAllArrived: (el) => { const s2 = storeById(el.dataset.id); if (!s2) return; const list = supplyItems(s2.id).filter(it => (it.status || 'need') !== 'arrived'); if (!list.length) return; if (!confirm('تعلّم ' + list.length + ' صنف عند ' + s2.name + ' إنهم وصلوا؟')) return; const now = new Date().toISOString(); list.forEach(it => patchRec('supplies', it.id, { status: 'arrived', arrivedAt: now })); render(); toast(list.length + ' صنف اتسجلوا واصلين'); },
+  supplyMove: (el) => supplyMoveToOther(el.dataset.id),
+  supplyMoveTo: (el) => { const it = supplyById(el.dataset.id); const s2 = storeById(el.dataset.store); if (!it || !s2) return; patchRec('supplies', it.id, { storeId: s2.id, movedFrom: it.storeId, movedAt: new Date().toISOString() }); closeModal(); render(); toast('اتحوّل لـ ' + s2.name); },
+  clearArrived: () => { const arr = supplies().filter(s2 => (s2.status || 'need') === 'arrived'); if (!arr.length) return; if (!confirm('تشيل ' + arr.length + ' صنف وصلوا من القايمة؟')) return; arr.forEach(s2 => delRec('supplies', s2.id)); render(); toast('اتشالوا'); },
+  sendSupplyWa: (el) => { const s2 = storeById(el.dataset.id); if (!s2) return; if (!supplyPending(s2.id).length) return toast('مفيش أصناف مطلوبة'); if (!openWa(s2.phone, supplyMessage(s2.id))) return toast('مفيش رقم واتساب للاستور ده'); toast('لو الرسالة اتبعتت، دوس «تم الإرسال»'); },
+  supplySent: (el) => { const s2 = storeById(el.dataset.id); if (!s2) return; const n = supplyPending(s2.id).length; if (!n) return; if (!confirm('تحوّل ' + n + ' صنف لـ «اتطلب»؟')) return; const k = supplySentFor(s2.id); render(); toast(k + ' صنف بقوا «اتطلب»'); },
+  newStore: () => storeModal(null),
+  editStore: (el) => storeModal(el.dataset.id),
+  delStore: (el) => { const s2 = storeById(el.dataset.id); if (!s2) return; if (!confirm('تشيل استور «' + s2.name + '»؟ الأصناف والدفعات اللي عليه هتفضل موجودة بس من غير استور.')) return; delRec('stores', s2.id); render(); toast('الاستور اتشال'); },
+  newStorePay: (el) => storePayModal(el.dataset.id),
+  storeLog: (el) => storeLogModal(el.dataset.id),
+  delStorePay: (el) => { const p2 = (db.storePays || []).find(x => x.id === el.dataset.id); if (!p2) return; if (!confirm('تحذف الدفعة دي والمصروف اللي اتعمل معاها؟')) return; if (p2.expenseId) delRec('expenses', p2.expenseId); delRec('storePays', p2.id); render(); toast('الدفعة والمصروف اتمسحوا'); storeLogModal(p2.storeId); },
+  supplySettings: () => supplySettingsModal(),
   delExpense: (el) => { if (!confirm('تحذف المصروف ده؟')) return; delRec('expenses', el.dataset.id); render(); },
 
   newPrescription: () => { state.patientId = ''; nav('prescription', 'new'); },
@@ -4175,6 +4508,42 @@ function formData(form) {
 }
 
 const FORMS = {
+  supply: (form) => {
+    const d = formData(form);
+    if (!String(d.name || '').trim()) return toast('اكتب اسم الصنف');
+    const qty = Math.max(1, Number(d.qty) || 1);
+    const id = d.id || '';
+    if (id) {
+      patchRec('supplies', id, { name: String(d.name).trim(), qty: qty, storeId: d.storeId, note: d.note || '' });
+    } else {
+      addRec('supplies', {
+        name: String(d.name).trim(), qty: qty, storeId: d.storeId, note: d.note || '',
+        status: 'need', createdAt: new Date().toISOString()
+      });
+    }
+    closeModal(); render(); toast(id ? 'الصنف اتعدّل' : 'اتضاف للنواقص');
+  },
+  store: (form) => {
+    const d = formData(form);
+    if (!String(d.name || '').trim()) return toast('اكتب اسم الاستور');
+    const id = d.id || '';
+    const body = { name: String(d.name).trim(), phone: String(d.phone || '').replace(/\s/g, ''), opening: Math.round((Number(d.opening) || 0) * 100) / 100 };
+    if (id) patchRec('stores', id, body); else addRec('stores', Object.assign({ createdAt: new Date().toISOString() }, body));
+    closeModal(); render(); toast(id ? 'الاستور اتعدّل' : 'الاستور اتضاف');
+  },
+  storePay: (form) => {
+    const d = formData(form);
+    const val = Math.round((Number(d.amount) || 0) * 100) / 100;
+    if (val <= 0) return toast('اكتب المبلغ');
+    addStorePay(d.storeId, val, d.date || todayISO(), d.note || '');
+    closeModal(); render(); toast('الدفعة اتسجلت ومصروفها كمان');
+  },
+  supplySettings: (form) => {
+    const d = formData(form);
+    db.settings.supplyTemplate = String(d.template || '').trim();
+    saveDB(true);
+    closeModal(); render(); toast('نص الرسالة اتحفظ');
+  },
   cloudSetup: async (form) => {
     const d = formData(form);
     if (d.pass !== d.pass2) return toast('كلمتين السر مش زي بعض');

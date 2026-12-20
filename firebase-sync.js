@@ -11,7 +11,7 @@
   // شجرة العيادة الجديدة. 'main' كانت شجرة نسخة قديمة فيها بيانات مش بتاعتنا،
   // فسبناها زي ما هي ومنكتبش فيها حاجة — كل شغلنا بقى تحت clinics/main2.
   const CLINIC_ID = 'main2';
-  const COLLS = ['services', 'drugs', 'patients', 'bookings', 'visits', 'payments', 'expenses', 'prescriptions', 'followups', 'discounts', 'users'];
+  const COLLS = ['services', 'drugs', 'patients', 'bookings', 'visits', 'payments', 'expenses', 'prescriptions', 'followups', 'discounts', 'users', 'stores', 'supplies', 'storePays'];
 
   let app = null, auth = null, store = null, booted = false;
   let online = false, unsubs = [], authUser = null, lastError = '';

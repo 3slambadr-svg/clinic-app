@@ -9,7 +9,7 @@
 (function (root) {
   'use strict';
 
-  const BACKUP_COLLS = ['services', 'drugs', 'patients', 'bookings', 'visits', 'payments', 'expenses', 'prescriptions', 'followups', 'discounts'];
+  const BACKUP_COLLS = ['services', 'drugs', 'patients', 'bookings', 'visits', 'payments', 'expenses', 'prescriptions', 'followups', 'discounts', 'stores', 'supplies', 'storePays'];
   const MAX_BACKUPS = 15;
   const CHUNK_CHARS = 600000;     // أقل من حد 1MB للمستند بهامش
   const AUTO_EVERY_MS = 12 * 60 * 60 * 1000;

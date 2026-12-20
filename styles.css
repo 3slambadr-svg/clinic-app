@@ -741,3 +741,22 @@ body{overscroll-behavior-y:contain}
   background:var(--surface); border:1px solid #d97706; border-radius:14px; box-shadow:var(--shadow); font-size:.8rem}
 #outboxBar span{font-weight:700}
 #outboxBar button{border:0; border-radius:10px; padding:7px 12px; background:var(--primary); color:#fff; font:inherit; font-weight:800; cursor:pointer; white-space:nowrap}
+
+/* مستلزمات العيادة */
+.supply-due{border:1px solid var(--primary); background:var(--primary-weak)}
+.store-money{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px}
+.store-money>div{background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:8px 10px; text-align:center}
+.store-money span{display:block; font-size:.7rem; color:var(--muted); margin-bottom:3px}
+.store-money b{font-size:.95rem; font-variant-numeric:tabular-nums}
+.store-money b.due{color:var(--danger)}
+.sup-list{margin-top:10px; display:flex; flex-direction:column; gap:8px}
+.sup-row{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 8px; align-items:center;
+  padding:10px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2)}
+.sup-id{min-width:0}
+.sup-id b{display:block; font-size:.92rem; overflow-wrap:anywhere}
+.sup-id small{display:block; color:var(--muted); font-size:.72rem; margin-top:2px; overflow-wrap:anywhere}
+.sup-acts{grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:6px; align-items:center}
+.sup-acts .btn{padding:7px 10px; font-size:.78rem}
+.sup-stats{display:grid; grid-template-columns:repeat(3,1fr); gap:8px}
+.sup-stats .stat{padding:8px 10px}
+.sup-stats .stat .val{font-size:1.15rem}
