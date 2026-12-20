@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DD';
+const APP_VERSION = '1.0.0 · 20261220DE';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -5304,7 +5304,7 @@ const FORMS = {
 
 /* ---------------------------- الإشعارات ---------------------------- */
 // دوسة واحدة بس: إذن الإشعارات. بعدها كل حاجة (المستلزمات، الديون، فشل النسخ) بتيجي لوحدها.
-const PUSH_PUBLIC_KEY = ''; // مفتاح VAPID العام لما يتظبط في فايربيز
+const PUSH_PUBLIC_KEY = 'BEXMSArn82oKd3gzyipqhxFlhNmALsv4FUtXKC8sOanoGeWClAzsJdsOeEcJaqXGthmCzud41r8nERWUgq14cqQ'; // مفتاح VAPID العام (الخاص مش هنا خالص)
 
 function notifSupported() { return typeof Notification !== 'undefined' && 'serviceWorker' in navigator; }
 function notifOn() { try { return !!db.settings.notifOn && Notification.permission === 'granted'; } catch (e) { return false; } }
