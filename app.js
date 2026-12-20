@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DS';
+const APP_VERSION = '1.0.0 · 20261220DT';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -328,6 +328,7 @@ function outboxReasonShort(info) {
   if (/permission|insufficient|denied|rules/i.test(e)) return 'السحابة رفضت (صلاحيات)';
   if (/unavailable|network|offline|timeout|failed to get|failed to fetch|connection/i.test(e)) return 'مفيش نت';
   if (/unauthenticated|auth/i.test(e)) return 'الجلسة انتهت — سجّل دخول تاني';
+  if (/INTERNAL ASSERTION|Unexpected state|assertion failed/i.test(e)) return 'السحابة اتعطلت لحظة الحفظ — بنعيد المحاولة لوحدنا';
   return e.length > 60 ? e.slice(0, 60) + '…' : e;
 }
 function outboxUpdate(coll, id, tk, patchObj) {
@@ -442,16 +443,46 @@ function refreshOutboxBar() {
       bar.innerHTML = '<span></span><span class="outbox-btns"><button type="button" id="outboxRetry">جرّب دلوقتي</button><button type="button" id="outboxDetails">تفاصيل</button></span>';
       document.body.appendChild(bar);
       const b = document.getElementById('outboxRetry');
-      if (b) b.onclick = function () { flushOutbox().then(outboxToast); };
+      if (b) b.onclick = function () {
+        const err = String((outboxLast && outboxLast.lastErr) || '');
+        if (/INTERNAL ASSERTION|Unexpected state|assertion failed/i.test(err)) { try { location.reload(); } catch (e) {} return; }
+        flushOutbox().then(outboxToast);
+      };
       const d = document.getElementById('outboxDetails');
       if (d) d.onclick = function () { outboxModal(); };
     }
+    // الزرار اليدوي بيظهر بس لو المحاولات التلقائية خلصت — غير كده الشغل كله لوحده
+    try {
+      const list = readOutbox();
+      const worst = list.reduce(function (m, x) { return Math.max(m, Number(x.tries) || 0); }, 0);
+      const rb = document.getElementById('outboxRetry');
+      if (rb) rb.style.display = worst >= 5 ? '' : 'none';
+    } catch (e) {}
     const sp = bar.querySelector('span');
     const why = outboxLast && outboxLast.reason === 'offline' ? 'مفيش نت — هيتبعت لوحده' : outboxReasonShort(outboxLast);
     const base = n === 1 ? 'تعديل واحد لسه ما وصلش للسحابة' : n + ' تعديلات لسه ما وصلتش للسحابة';
     if (sp) sp.textContent = why ? base + ' — ' + why : base + ' — بنحاول نبعته';
   } catch (e) {}
 }
+// بيعيد المحاولة لوحده: الشريط ميفضلش واقف على شاشة الدكتور
+try {
+  window.addEventListener('online', function () { if (outboxCount()) flushOutbox(); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && outboxCount()) flushOutbox();
+  });
+} catch (e) {}
+
+setInterval(function () {
+  try {
+    if (!db || !currentUser()) return;
+    if (!outboxCount()) return;
+    if (document.visibilityState !== 'visible') return;
+    if (outboxBusy) return;
+    if (!navigator.onLine) return;
+    flushOutbox();
+  } catch (e) {}
+}, 25000);
+
 // تفاصيل: إيه اللي مستني، وليه، ومحاولة تانية
 function outboxModal() {
   const list = readOutbox();
@@ -1668,6 +1699,7 @@ function viewDashboard() {
   const queue = tBookings.filter(b => b.status !== 'done'); // اللي خلص خرج من الطابور وبيقى في الحجوزات وسجل المريض
   const collected = sum(db.payments.filter(p => p.date === today), p => p.amount);
   const debts = db.patients.reduce((t, p) => t + Math.max(0, patientBalance(p.id)), 0);
+  const debtorCount = db.patients.filter(p => patientBalance(p.id) > 0.001).length;
   const over = overdueList();
   const followups = db.followups.filter(f => !f.done && !f.cancelled && f.date <= addDays(today, 7)).sort((a, b) => a.date.localeCompare(b.date));
   const fuGroups = fuDayGroups(followups, today);
@@ -1697,7 +1729,7 @@ function viewDashboard() {
     <button class="stat stat-link" data-act="statCard" data-target="bookings"><div class="lbl">حجوزات النهاردة</div><div class="val">${tBookings.length}</div><div class="hint">${doneToday.length} خلصوا</div><span class="chev">‹</span></button>
     <button class="stat stat-link ${arrived.length ? 'warn' : ''}" data-act="statCard" data-target="waiting"><div class="lbl">مستنيين الدكتور</div><div class="val">${arrived.length}</div><div class="hint">${tBookings.filter(b => b.status === 'arrived').length} في الانتظار · ${tBookings.filter(b => b.status === 'inchair').length} في الكرسي</div><span class="chev">‹</span></button>
     <button class="stat stat-link ok" data-act="statCard" data-target="collected"><div class="lbl">محصّل النهاردة</div><div class="val">${money(collected)}</div><div class="hint">${db.payments.filter(p => p.date === today).length} دفعة</div><span class="chev">‹</span></button>
-    <button class="stat stat-link ${debts > 0 ? 'danger' : ''}" data-act="statCard" data-target="debts"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(debts)}</div><div class="hint">${over.length} مريض متأخر ${num(db.settings.overdueDays) || 7} يوم+</div><span class="chev">‹</span></button>
+    <button class="stat stat-link ${debts > 0 ? 'danger' : ''}" data-act="statCard" data-target="debts"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(debts)}</div><div class="hint">${debtorCount} مريض عليهم فلوس · منهم ${over.length} متأخر ${num(db.settings.overdueDays) || 7} يوم+</div><span class="chev">‹</span></button>
   </div>
 
   <div class="card" style="margin-top:14px">
