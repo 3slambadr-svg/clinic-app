@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220EO';
+const APP_VERSION = '1.0.0 · 20261220EP';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -2524,6 +2524,8 @@ function viewReports() {
       : k === 'd7' ? (from === addDays(tISO, -6) && to === tISO)
         : (from === addDays(tISO, -29) && to === tISO);
   const dayCount = Math.max(1, Math.round((new Date(to + 'T00:00:00') - new Date(from + 'T00:00:00')) / 86400000) + 1);
+  const visitsWord = (n) => n === 1 ? 'زيارة واحدة' : n === 2 ? 'زيارتين' : n <= 10 ? n + ' زيارات' : n + ' زيارة';
+  const patientsWord = (n) => n === 1 ? 'مريض واحد' : n === 2 ? 'مريضين مختلفين' : n <= 10 ? n + ' مرضى مختلفين' : n + ' مريض مختلف';
 
   // مخصص: كل حاجة بالتفصيل — كل مريض باسمه، وكل دفعة، وكل مصروف
   const patientRows = periodAct.map(x => {
@@ -2601,25 +2603,24 @@ function viewReports() {
   </div>`;
 
   // عدّاد المرضى: النهارده مفيش كارت (قايمة مرضى النهاردة بتغطيه)، الأسبوع عداد الأسبوع، الشهر عداد الشهر
+  const cntN = state.reportPeriod === 'month' ? monthPatientCount : periodPatients;
+  const cntVisits = state.reportPeriod === 'month' ? monthVisits.length : visits.length;
+  const cntWhere = state.reportPeriod === 'month' ? `في ${esc(monthName)}`
+    : state.reportPeriod === 'week' ? 'في آخر 7 أيام' : 'في الفترة المختارة';
   const counterCard = state.reportPeriod === 'today' ? '' : `<div class="card rep-month">
-    <div class="rep-month-num">${state.reportPeriod === 'month' ? monthPatientCount : periodPatients}</div>
+    <div class="rep-month-num">${cntN}</div>
     <div>
-      <div class="rep-month-lbl">${state.reportPeriod === 'month'
-        ? `مريض دخلوا العيادة في ${esc(monthName)}`
-        : state.reportPeriod === 'week'
-          ? 'مريض دخلوا العيادة في آخر 7 أيام'
-          : 'مرضى دخلوا العيادة في الفترة المختارة'}</div>
-      <div class="hint">${state.reportPeriod === 'month'
-        ? `${monthVisits.length} زيارة من ${dmy(monthStart)} لحد النهاردة · العدد لمرضى مختلفين`
-        : `${visits.length} زيارة · عدد المرضى المختلفين`}</div>
+      <div class="rep-month-lbl">${patientsWord(cntN)} ${cntN === 1 ? 'دخل' : 'دخلوا'} العيادة ${cntWhere}</div>
+      <div class="hint">${visitsWord(cntVisits)}${state.reportPeriod === 'month' ? ` من ${dmy(monthStart)} لحد النهاردة` : ''} · نفس المريض ممكن يتعدّ أكتر من مرة</div>
     </div>
   </div>`;
+
   const showTodayCards = state.reportPeriod === 'today';
 
   // ملخص الفترة: في مخصص بيطلع فوق على طول تحت التواريخ، وفي الباقي مكانه
   const summaryBlock = `<h3 style="margin:22px 0 0">ملخص الفترة</h3>
   <div class="grid stats4" style="margin-top:10px">
-    <div class="stat"><div class="lbl">حالات</div><div class="val">${visits.length}</div><div class="hint">${Object.keys(patientsIn).length} مرضى</div></div>
+    <div class="stat"><div class="lbl">زيارات</div><div class="val">${visits.length}</div><div class="hint">${patientsWord(Object.keys(patientsIn).length)}</div></div>
     <div class="stat"><div class="lbl">قيمة الخدمات</div><div class="val">${money(servicesTotal)}</div><div class="hint">إجمالي الأسعار</div></div>
     <div class="stat ok"><div class="lbl">المحصّل</div><div class="val">${money(collected)}</div><div class="hint">${payments.length} دفعة</div></div>
     <div class="stat"><div class="lbl">المصروفات</div><div class="val">${money(expTotal)}</div><div class="hint">${expenses.length} مصروف</div></div>
@@ -2647,12 +2648,12 @@ function viewReports() {
     <div class="rep-chosen"><span class="rep-range"><span class="unit">من ${dmy(from)}</span><span class="unit">لـ ${dmy(to)}</span></span><span class="pill info">${dayCount === 1 ? 'يوم واحد' : dayCount === 2 ? 'يومين' : dayCount <= 10 ? dayCount + ' أيام' : dayCount + ' يوم'}</span></div>
     <p class="hint" style="margin:8px 0 0">التاريخ بالشكل: يوم/شهر/سنة — أو اختار من فوق على طول</p>
   </div>` : ''}
-  ${state.reportPeriod === 'custom' ? '' : `<p class="muted small" style="margin-bottom:12px">${esc(label)} · ${dmy(from)} → ${dmy(to)}</p>`}
+  ${state.reportPeriod === 'custom' ? '' : `<p class="rep-period"><span class="rep-period-lbl">${esc(label)}</span><span class="unit">من ${dmy(from)}</span><span class="unit">لـ ${dmy(to)}</span></p>`}
 
   ${isCustom ? summaryBlock : ''}
   ${isCustom ? `<div class="rep-pair">
-    <div class="stat"><div class="lbl">مرضى دخلوا العيادة في الفترة المختارة</div><div class="val">${periodPatients}</div>
-      <div class="hint">${visits.length} زيارة · عدد المرضى المختلفين</div></div>
+    <div class="stat"><div class="lbl">${patientsWord(periodPatients)} ${periodPatients === 1 ? 'دخل' : 'دخلوا'} العيادة في الفترة</div><div class="val">${periodPatients}</div>
+      <div class="hint">${visitsWord(visits.length)} · نفس المريض ممكن يتعدّ أكتر من مرة</div></div>
     <div class="stat"><div class="lbl">إجمالي المرضى المسجلين</div><div class="val">${db.patients.length}</div>
       <div class="hint">كل المرضى على النظام — مش مرتبط بالفترة</div></div>
   </div>` : counterCard}

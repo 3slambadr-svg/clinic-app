@@ -843,3 +843,8 @@ body{overscroll-behavior-y:none}
 .rep-chosen .rep-range{display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0}
 .rep-chosen .unit{display:inline-block; direction:rtl; white-space:nowrap; font-variant-numeric:tabular-nums;
   background:var(--surface-2); border-radius:999px; padding:4px 10px; font-size:.82rem}
+/* سطر الفترة في النهاردة/أسبوع/شهر */
+.rep-period{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px}
+.rep-period-lbl{font-size:.85rem; font-weight:700; color:var(--muted)}
+.rep-period .unit{display:inline-block; direction:rtl; white-space:nowrap; font-variant-numeric:tabular-nums;
+  background:var(--surface-2); border-radius:999px; padding:4px 10px; font-size:.8rem; color:var(--muted)}
