@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220CQ';
+const APP_VERSION = '1.0.0 · 20261220CR';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -620,6 +620,7 @@ async function startApp() {
   render();
   refreshOutboxBar();
   flushOutbox();
+  ensureSeedStores();
   checkNotifications();
   checkSupplyReminder();
   if (cloudEnabled() && user.role === 'admin') {
@@ -3551,6 +3552,22 @@ function supplyMessage(storeId) {
   return (t.indexOf('{items}') >= 0 ? t.replace(/\{items\}/g, lines) : (t + '\n' + lines)).trim();
 }
 // التنبيه: كل أربع وسبت الساعة 9 بالليل
+// الاستورات الأساسية بتتزرع مرة واحدة، وبتتكتب للسحابة زي أي سجل عادي
+// (قبل كده كانت بتتحفظ على الجهاز بس، فأول ما نسخة السحابة تنزل كانت تتمسح)
+function ensureSeedStores() {
+  if (!db) return 0;
+  if (db.settings && db.settings.storesCleared) return 0;
+  if (!window.Cloud || !Cloud.online) return 0;
+  let n = 0;
+  SEED_STORES.forEach(x => {
+    const digits = String(x.phone || '').replace(/\D/g, '');
+    const exists = stores().some(s2 => String(s2.phone || '').replace(/\D/g, '') === digits || s2.name === x.name);
+    if (exists) return;
+    addRec('stores', { name: x.name, phone: x.phone, opening: 0, seeded: true, createdAt: new Date().toISOString() });
+    n++;
+  });
+  return n;
+}
 function supplyDueNow() {
   const d = new Date();
   const day = d.getDay(); // 3 = الأربع، 6 = السبت
@@ -3610,6 +3627,9 @@ function viewSupplies() {
     </div>
     <p class="hint" style="margin-top:8px">${icon('clock', 14)} التنبيه الجاي: ${esc(supplyNextText())}</p>
     <p class="hint" style="margin-top:4px">الرسالة بتفتح في واتساب على رقمك 01552278689 وانت اللي بتدوس إرسال — رقم العيادة مش مستخدم هنا.</p>
+    <div class="row wrap" style="gap:8px;margin-top:10px">
+      <button class="btn soft sm" data-act="newStore">${icon('plus', 15)} استور جديد</button>
+    </div>
   </div>
 
   ${sts.map(s => {
@@ -3676,7 +3696,28 @@ function viewSupplies() {
     }).join('')}</div>
   </div>` : ''}
 
-  ${!stores().length ? `<div class="card"><p class="muted small">ضيف استور الأول من ${icon('gear', 14)} فوق عشان تقدر تسجل نواقص.</p></div>` : ''}
+  ${(() => {
+    const orphans = supplies().filter(it => !storeById(it.storeId));
+    if (!orphans.length) return '';
+    return `<div class="card">
+      <div class="row"><h3 style="margin:0">أصناف من غير استور (${orphans.length})</h3></div>
+      <p class="hint" style="margin:4px 0 0">دي أصناف كان استورها اتشال — محفوظة زي ما هي، اختار لها استور عشان تدخل في رسالة الطلب.</p>
+      <div class="sup-list">${orphans.map(it => `<div class="sup-row">
+        <div class="sup-id"><b>${esc(it.name)}</b><small>× ${Number(it.qty) || 1}${it.note ? ' · ' + esc(it.note) : ''}</small></div>
+        <span class="pill ${supplyState(it).cls}">${supplyState(it).label}</span>
+        <div class="sup-acts">
+          <button class="btn sm" data-act="supplyAssign" data-id="${esc(it.id)}">حدد استور</button>
+          <button class="icon-btn" data-act="delSupply" data-id="${esc(it.id)}" title="حذف">${icon('trash', 15)}</button>
+        </div>
+      </div>`).join('')}</div>
+    </div>`;
+  })()}
+
+  <div class="card">
+    <div class="row"><h3 style="margin:0">الاستورات (${stores().length})</h3>
+      <button class="btn soft sm right" data-act="newStore">+ استور جديد</button></div>
+    <p class="hint" style="margin:6px 0 0">كل استور ليه رقم واتساب، وبتحدد لكل صنف هتجيبه منين.</p>
+  </div>
   `;
 }
 
@@ -4163,7 +4204,27 @@ const ACTIONS = {
   supplySent: (el) => { const s2 = storeById(el.dataset.id); if (!s2) return; const n = supplyPending(s2.id).length; if (!n) return; if (!confirm('تحوّل ' + n + ' صنف لـ «اتطلب»؟')) return; const k = supplySentFor(s2.id); render(); toast(k + ' صنف بقوا «اتطلب»'); },
   newStore: () => storeModal(null),
   editStore: (el) => storeModal(el.dataset.id),
-  delStore: (el) => { const s2 = storeById(el.dataset.id); if (!s2) return; if (!confirm('تشيل استور «' + s2.name + '»؟ الأصناف والدفعات اللي عليه هتفضل موجودة بس من غير استور.')) return; delRec('stores', s2.id); render(); toast('الاستور اتشال'); },
+  delStore: (el) => {
+    const s2 = storeById(el.dataset.id);
+    if (!s2) return;
+    const its = supplyItems(s2.id);
+    if (!confirm('تشيل استور «' + s2.name + '»؟' + (its.length ? ' الأصناف اللي عليه (' + its.length + ') هتتنقل للاستور التاني.' : ''))) return;
+    const other = stores().find(x => x.id !== s2.id);
+    its.forEach(it => patchRec('supplies', it.id, { storeId: other ? other.id : '', movedFrom: s2.id, movedAt: new Date().toISOString() }));
+    delRec('stores', s2.id);
+    db.settings.storesCleared = true; saveDB();
+    render();
+    toast(its.length ? (other ? 'الاستور اتشال وأصنافه اتنقلت لـ ' + other.name : 'الاستور اتشال والأصناف بقت من غير استور') : 'الاستور اتشال');
+  },
+  supplyAssign: (el) => {
+    const it = supplyById(el.dataset.id);
+    if (!it) return;
+    if (!stores().length) return toast('ضيف استور الأول');
+    openModal('حدد استور لـ ' + it.name, `
+      <p class="small">الصنف «${esc(it.name)}» × ${Number(it.qty) || 1} هيتحسب على أنهي استور؟</p>
+      <div class="sup-list" style="margin-top:10px">${stores().map(s2 => `<button class="btn ghost" style="width:100%" data-act="supplyMoveTo" data-id="${esc(it.id)}" data-store="${esc(s2.id)}">${esc(s2.name)}</button>`).join('')}</div>
+      <div class="modal-foot"><button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>`);
+  },
   newStorePay: (el) => storePayModal(el.dataset.id),
   storeLog: (el) => storeLogModal(el.dataset.id),
   delStorePay: (el) => { const p2 = (db.storePays || []).find(x => x.id === el.dataset.id); if (!p2) return; if (!confirm('تحذف الدفعة دي والمصروف اللي اتعمل معاها؟')) return; if (p2.expenseId) delRec('expenses', p2.expenseId); delRec('storePays', p2.id); render(); toast('الدفعة والمصروف اتمسحوا'); storeLogModal(p2.storeId); },
