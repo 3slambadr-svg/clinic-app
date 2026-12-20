@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220CW';
+const APP_VERSION = '1.0.0 · 20261220CX';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -92,9 +92,9 @@ function waIcon(size) {
   const s = size || 19;
   return '<svg class="ic-svg" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + WA_PATH + '"/></svg>';
 }
-function waBtn(phone, text, title) {
+function waBtn(phone, text, title, pkg) {
   if (!waNumber(phone)) return '';
-  return `<button type="button" class="wa-btn" title="${esc(title || 'تذكير واتساب')}" aria-label="${esc(title || 'تذكير واتساب')}" data-act="waOpen" data-phone="${esc(phone)}" data-text="${esc(text || '')}">${waIcon(19)}</button>`;
+  return `<button type="button" class="wa-btn" title="${esc(title || 'تذكير واتساب')}" aria-label="${esc(title || 'تذكير واتساب')}" data-act="waOpen" data-phone="${esc(phone)}" data-text="${esc(text || '')}"${pkg ? ` data-pkg="${esc(pkg)}"` : ''}>${waIcon(19)}</button>`;
 }
 function bookingWaText(b) {
   const when = fmtDate(b.date, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -107,23 +107,22 @@ function followupWaText(f) {
     '. لو حابب تحجز كلمنا. شكراً 🙏';
 }
 // كل أزرار واتساب في التطبيق بتمشي من هنا — عشان السلوك ميبقاش مختلف من شاشة لشاشة.
-// على أندرويد بنفتح واتساب عن طريق intent، من غير ما نحدد باكدج معيّن:
-// لو حددنا واتساب بيزنس (com.whatsapp.w4b) الرسالة بتطلع من حساب العيادة بدل حساب الدكتور الشخصي.
-// من غير package، أندرويد بيفتح الواتساب الافتراضي بتاعه (أو بيسأله يختار).
-// مفيش رجوع تلقائي للواتساب الشخصي: لو بيزنس مش متسطب، كروم بيفتح صفحة #/wa-missing جوه التطبيق
-// اللي بتقول للمستخدم إن مفيش حاجة اتبعتت. رسالة روشتة تطلع من رقمه الشخصي غلطة مش مسموحة.
+// القاعدة اللي الدكتور طلبها: كل حاجة تروح على واتساب بزنس (com.whatsapp.w4b) من غير ما يسأله يختار،
+// ما عدا طلب المستلزمات بيروح على الواتساب العادي (com.whatsapp).
+// لو التطبيق المطلوب مش متسطب، أندرويد بيروح لرابط wa.me اللي بيفتح المتاح (أو يسأله يختار) — مش بيفشل بصمت.
 // wa.me العادي فاضل بس للنظام اللي مش أندرويد (آيفون/كمبيوتر) لأن الـ intent مش موجود هناك.
-function waLink(phone, text) {
+const WA_PKG = { business: 'com.whatsapp.w4b', regular: 'com.whatsapp' };
+function waLink(phone, text, pkg) {
   const n = waNumber(phone);
   if (!n) return '';
   const web = 'https://wa.me/' + n + (text ? '?text=' + encodeURIComponent(text) : '');
   if (!/Android/i.test(navigator.userAgent || '')) return web;
   const q = '?phone=' + n + (text ? '&text=' + encodeURIComponent(text) : '');
-  const back = location.origin + location.pathname + '#/wa-missing';
-  return 'intent://send' + q + '#Intent;scheme=whatsapp;S.browser_fallback_url=' + encodeURIComponent(back) + ';end';
+  const pk = 'package=' + (pkg || WA_PKG.business) + ';';
+  return 'intent://send' + q + '#Intent;scheme=whatsapp;' + pk + 'S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
 }
-function openWa(phone, text) {
-  const link = waLink(phone, text);
+function openWa(phone, text, pkg) {
+  const link = waLink(phone, text, pkg);
   if (!link) return false;
   if (/Android/i.test(navigator.userAgent || '')) window.location.href = link;
   else window.open(link, '_blank');
@@ -4282,7 +4281,7 @@ const ACTIONS = {
   supplyMove: (el) => supplyMoveToOther(el.dataset.id),
   supplyMoveTo: (el) => { const it = supplyById(el.dataset.id); const s2 = storeById(el.dataset.store); if (!it || !s2) return; patchRec('supplies', it.id, { storeId: s2.id, movedFrom: it.storeId, movedAt: new Date().toISOString() }); closeModal(); render(); toast('اتحوّل لـ ' + s2.name); },
   clearArrived: () => { const arr = supplies().filter(s2 => (s2.status || 'need') === 'arrived'); if (!arr.length) return; if (!confirm('تشيل ' + arr.length + ' صنف وصلوا من القايمة؟')) return; arr.forEach(s2 => delRec('supplies', s2.id)); render(); toast('اتشالوا'); },
-  sendSupplyWa: (el) => { const s2 = storeById(el.dataset.id); if (!s2) return; if (!supplyPending(s2.id).length) return toast('مفيش أصناف مطلوبة'); if (!openWa(s2.phone, supplyMessage(s2.id))) return toast('مفيش رقم واتساب للاستور ده'); toast('لو الرسالة اتبعتت، دوس «تم الإرسال»'); },
+  sendSupplyWa: (el) => { const s2 = storeById(el.dataset.id); if (!s2) return; if (!supplyPending(s2.id).length) return toast('مفيش أصناف مطلوبة'); if (!openWa(s2.phone, supplyMessage(s2.id), WA_PKG.regular)) return toast('مفيش رقم واتساب للاستور ده'); toast('لو الرسالة اتبعتت، دوس «تم الإرسال»'); },
   supplySent: (el) => { const s2 = storeById(el.dataset.id); if (!s2) return; const n = supplyPending(s2.id).length; if (!n) return; if (!confirm('تحوّل ' + n + ' صنف لـ «اتطلب»؟')) return; const k = supplySentFor(s2.id); render(); toast(k + ' صنف بقوا «اتطلب»'); },
   newStore: () => storeModal(null),
   editStore: (el) => storeModal(el.dataset.id),
@@ -4319,13 +4318,13 @@ const ACTIONS = {
   delPrescription: (el) => { if (!confirm('تحذف الروشتة دي؟')) return; delRec('prescriptions', el.dataset.id); render(); },
   printRx: (el) => printRx(el.dataset.id),
   waOpen: (el) => {
-    if (!openWa(el.dataset.phone || '', el.dataset.text || '')) toast('مفيش رقم واتساب');
+    if (!openWa(el.dataset.phone || '', el.dataset.text || '', el.dataset.pkg || WA_PKG.business)) toast('مفيش رقم واتساب');
   },
   waRx: (el) => {
     const rx = db.prescriptions.find(r => r.id === el.dataset.id); if (!rx) return;
     const p = patientById(rx.patientId);
     if (!p || !p.phone) return toast('مفيش رقم واتساب للمريض');
-    openWa(p.phone, rxText(rx));
+    openWa(p.phone, rxText(rx), WA_PKG.business);
   },
   patPickPick: (el) => {
     const wrap = el.closest('[data-pat-pick]');
@@ -4426,7 +4425,7 @@ const ACTIONS = {
     }
     closeModal();
     toast('الصورة اتحفظت في المعرض — دوس + في واتساب وارفقها');
-    openWa(p.phone, text);
+    openWa(p.phone, text, WA_PKG.business);
   },
   rxPickDrug: (el) => {
     const wrap = el.closest('.drug-combo');
