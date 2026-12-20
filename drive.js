@@ -92,7 +92,7 @@
           if (resp && resp.access_token) {
             token = resp.access_token;
             tokenExp = Date.now() + (Number(resp.expires_in || 3500) * 1000);
-            lastError = ''; needsReconnect = false; scopeStale = false; setLinked(true);
+            lastError = ''; needsReconnect = false; scopeStale = false; authFailed = false; saveLast(); setLinked(true);
             resolve(token);
           } else {
             const err = (resp && (resp.error || resp.error_description)) || 'لم يتم الربط';
@@ -105,7 +105,7 @@
           lastError = (err && err.type) || 'خطأ في الربط';
           reject(new Error(lastError));
         };
-        try { tokenClient.requestAccessToken({ prompt: interactive ? 'consent' : '' }); }
+        try { tokenClient.requestAccessToken({ prompt: interactive ? 'consent' : 'none' }); }
         catch (e) { if (!settled) { settled = true; clearTimeout(timer); reject(e); } }
       }).catch(reject);
     });
@@ -116,19 +116,17 @@
     const clientId = settings().driveClientId;
     if (!clientId) throw new Error('NO_CLIENT_ID');
     if (token && Date.now() < tokenExp - 60000) return token;
-    try {
-      return await requestToken(interactive);
-    } catch (e) {
-      if (interactive) throw e;
-      await new Promise(function (r) { setTimeout(r, 600); });
+    if (interactive) return await requestToken(true);
+    // محاولتين صامتتين قبل ما نطلب منه أي حاجة (الثانية بتفك أي تعليق مؤقت)
+    let lastE = null;
+    for (let i = 0; i < 2; i++) {
       try { return await requestToken(false); }
-      catch (e2) {
-        needsReconnect = true;
-        lastError = 'محتاج إعادة ربط بحساب جوجل';
-        noteErr(lastError, true);
-        throw new Error('AUTH_NEEDED');
-      }
+      catch (e) { lastE = e; await new Promise(function (r) { setTimeout(r, i ? 800 : 400); }); }
     }
+    needsReconnect = true;
+    lastError = 'محتاج إعادة ربط بحساب جوجل';
+    noteErr(lastError, true);
+    throw new Error('AUTH_NEEDED');
   }
 
   async function rawFetch(url, opts) {
@@ -281,6 +279,7 @@
 
   const DriveSync = {
     get configured() { return !!settings().driveClientId; },
+    get linked() { return !!linked; },
     // «متصل» = ربط مرة واحدة، والتوكن بيتجدد لوحده قبل أي عملية
     get connected() { return this.configured && linked && !needsReconnect; },
     get needsReconnect() { return needsReconnect; },
@@ -288,8 +287,9 @@
 
     // تجديد استباقي قبل أي عملية
     async ensureFresh() {
-      if (!this.connected) return false;
+      if (!this.configured || !linked) return false;
       if (token && Date.now() < tokenExp - 5 * 60 * 1000) return true;
+      // محاولة صامتة في كل مرة، عشان لو جوجل رجع يشتغل يتصل لوحده من غير أي لفتة من الدكتور
       try { await getToken(false); return true; }
       catch (e) { return false; }
     },
@@ -390,7 +390,8 @@
 
     async maybeAuto(db, isAdmin) {
       if (!isAdmin) return { skipped: 'not-admin' };
-      if (!this.connected) return { skipped: 'drive-not-connected', needsReconnect: !!needsReconnect };
+      // مربوط قبل كده؟ بنحاول نجدد صامت كل مرة، حتى لو آخر محاولة فشلت — يمكن جوجل رجع يشتغل لوحده
+      if (!linked) return { skipped: 'drive-not-connected', needsReconnect: false };
       try {
         const list = await listBackups();
         // بنتجاهل أي نسخة فاضية أو عدد سجلاتها مش معروف

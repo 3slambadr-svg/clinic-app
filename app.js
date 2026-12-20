@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220CT';
+const APP_VERSION = '1.0.0 · 20261220CU';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -635,9 +635,10 @@ async function startApp() {
     migrateLocalToCloud(false);
   }
   if (user.role === 'admin') {
-    if (window.DriveSync && window.DriveSync.connected) {
+    if (window.DriveSync && window.DriveSync.configured) {
+      // محاولة تجديد صامتة في كل فتحة، عشان الربط يرجع لوحده لو جوجل سمح
       window.DriveSync.ensureFresh();
-      setTimeout(function () { checkOldBackupBanner(); }, 1200);
+      if (window.DriveSync.connected) setTimeout(function () { checkOldBackupBanner(); }, 1200);
     }
     autoBackupWhenReady();
   }
@@ -660,7 +661,7 @@ async function autoBackupWhenReady() {
   const DS = window.DriveSync;
   try {
     // درايف متظبط ومربوط: بنحاول نسخة. لو فشلت، بنقول السبب بدل ما نسكت.
-    if (DS && DS.configured && (DS.connected || DS.needsReconnect)) {
+    if (DS && DS.configured && DS.linked) {
       const r = await DS.maybeAuto(db, true);
       if (r && r.created) {
         toast('اتعملت نسخة احتياطية على درايف' + ((r.created.file && r.created.file.name) ? ': ' + r.created.file.name : ''));
