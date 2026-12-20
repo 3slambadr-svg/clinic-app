@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DL';
+const APP_VERSION = '1.0.0 · 20261220DM';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1534,6 +1534,30 @@ function rolledNote(rec) {
   if (!n) return '';
   const from = rec.origDate ? dmy(rec.origDate) : '';
   return 'متحوّل من ' + from + (n > 1 ? ' · اتأجل ' + n + ' مرات' : '');
+}
+
+// أرقام التقارير اللي بتتبعت في الإشعار (يوم / أسبوع / شهر / سنة)
+function digestStats() {
+  const t = todayISO();
+  const yr = t.slice(0, 4);
+  const monthStart = t.slice(0, 7) + '-01';
+  const weekStart = addDays(t, -6);
+  const paid = (from, to) => (db.payments || []).filter(p => p.date >= from && p.date <= to).reduce((a, p) => a + (Number(p.amount) || 0), 0);
+  const visitsIn = (from, to) => (db.visits || []).filter(v => v.date >= from && v.date <= to).length;
+  const bookingsIn = (from, to) => (db.bookings || []).filter(b => b.date >= from && b.date <= to && b.status !== 'cancelled').length;
+  const block = (from, to) => ({
+    from: from, to: to,
+    collected: Math.round(paid(from, to)),
+    visits: visitsIn(from, to),
+    bookings: bookingsIn(from, to)
+  });
+  return {
+    day: block(t, t),
+    week: block(weekStart, t),
+    month: block(monthStart, t),
+    year: block(yr + '-01-01', t),
+    debts: overdueList().reduce((a, o) => a + o.balance, 0)
+  };
 }
 
 function isToday(iso) {
@@ -5465,6 +5489,7 @@ async function publishDigest() {
     clinic: db.clinic.name,
     supplies: (db.supplies || []).filter(s => s.status === 'need').map(s => ({ name: s.name, qty: Number(s.qty) || 0 })),
     debts: overdueList().map(o => ({ id: o.patient.id, name: o.patient.name, amount: o.balance, last: o.last || '', days: o.days, mark: debtMark(o.days) })).filter(d => d.mark > 0),
+    stats: digestStats(),
     rolls: (db.bookings || []).filter(b => b && b.status === 'booked' && Number(b.rollCount) > 0 && isToday(b.rolledAt))
       .map(b => ({ kind: 'حجز', name: b.patientName || patientName(b.patientId), from: b.origDate || '', n: Number(b.rollCount) || 0 }))
       .concat((db.followups || []).filter(f => f && !f.done && !f.cancelled && Number(f.rollCount) > 0 && isToday(f.rolledAt))
