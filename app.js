@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220EC';
+const APP_VERSION = '1.0.0 · 20261220ED';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -679,8 +679,7 @@ function currentUser() {
   }
   return db.users.find(u => u.id === me.userId && u.active !== false) || null;
 }
-function can(perm) {
-  const u = currentUser();
+function can(perm) {  const u = currentUser();
   if (!u) return false;
   if (u.role === 'admin') return true;
   return !!(u.perms && u.perms[perm]);
@@ -1313,6 +1312,21 @@ const ROUTES = [
   { id: 'notifications', label: 'الإشعارات', icon: 'bell' }
 ];
 const BOTTOM = ['dashboard', 'bookings', 'patients', 'reports'];
+// الصفحة دي محتاجة إيه عشان تتفتح
+const ROUTE_PERM = {
+  bookings: 'book', patients: 'patients', patient: 'patients', accounts: 'accounts',
+  expenses: 'expenses', supplies: 'expenses', prescriptions: 'prescribe', prescription: 'prescribe',
+  reports: 'reports', settings: 'settings'
+};
+function routeBlockedHTML(route) {
+  const r = ROUTES.find(x => x.id === route);
+  const label = (r && r.label) || (route === 'patient' ? 'ملف المريض' : route === 'prescription' ? 'الروشتة' : 'الصفحة دي');
+  return `<div class="card">
+    <h2 style="margin:0 0 6px">${esc(label)} مش متاحة لحسابك</h2>
+    <p class="muted small" style="margin:0">الصفحة دي محتاجة صلاحية من المدير. لو شغلك محتاجها، قوله يفعّلها لك من «الإعدادات ← المستخدمين».</p>
+    <button class="btn sm" data-act="nav" data-route="dashboard" style="margin-top:10px">رجوع للرئيسية</button>
+  </div>`;
+}
 
 const state = {
   route: 'dashboard', param: null,
@@ -1386,8 +1400,12 @@ function render() {
   const fn = views[state.route] || viewDashboard;
   const cu = currentUser();
   const zeroPerms = !!(cu && cu.role !== 'admin' && !Object.keys(cu.perms || {}).some(k => cu.perms[k]));
+  // الصلاحية بتتحقق وقت الرسم مش في القائمة بس: لو الصفحة محتاجة صلاحية مش معاه،
+  // مش بتترسم سواء وصلها من القائمة أو من بلاطة في الرئيسية أو من لينك مباشر.
+  const need = ROUTE_PERM[state.route];
+  const blocked = !!(need && !can(need));
   try {
-    $('#view').innerHTML = zeroPerms ? noPermsHTML() : fn();
+    $('#view').innerHTML = zeroPerms ? noPermsHTML() : blocked ? routeBlockedHTML(state.route) : fn();
   } catch (e) {
     console.error(e);
     $('#view').innerHTML = `<div class="card"><h2>حصل خطأ في عرض الصفحة</h2><p class="muted small">${esc(e.message)}</p></div>`;
@@ -1819,8 +1837,8 @@ function viewDashboard() {
   <div class="grid stats4" style="margin-top:14px">
     <button class="stat stat-link" data-act="statCard" data-target="bookings"><div class="lbl">حجوزات النهاردة</div><div class="val">${tBookings.length}</div><div class="hint">${doneToday.length} خلصوا</div><span class="chev">‹</span></button>
     <button class="stat stat-link ${arrived.length ? 'warn' : ''}" data-act="statCard" data-target="waiting"><div class="lbl">مستنيين الدكتور</div><div class="val">${arrived.length}</div><div class="hint">${tBookings.filter(b => b.status === 'arrived').length} في الانتظار · ${tBookings.filter(b => b.status === 'inchair').length} في الكرسي</div><span class="chev">‹</span></button>
-    <button class="stat stat-link ok" data-act="statCard" data-target="collected"><div class="lbl">محصّل النهاردة</div><div class="val">${money(collected)}</div><div class="hint">${db.payments.filter(p => p.date === today).length} دفعة</div><span class="chev">‹</span></button>
-    <button class="stat stat-link ${debts > 0 ? 'danger' : ''}" data-act="statCard" data-target="debts"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(debts)}</div><div class="hint">${debtorCount} مريض عليهم فلوس · منهم ${over.length} متأخر ${num(db.settings.overdueDays) || 7} يوم+</div><span class="chev">‹</span></button>
+    ${can('accounts') ? `<button class="stat stat-link ok" data-act="statCard" data-target="collected"><div class="lbl">محصّل النهاردة</div><div class="val">${money(collected)}</div><div class="hint">${db.payments.filter(p => p.date === today).length} دفعة</div><span class="chev">‹</span></button>
+    <button class="stat stat-link ${debts > 0 ? 'danger' : ''}" data-act="statCard" data-target="debts"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(debts)}</div><div class="hint">${debtorCount} مريض عليهم فلوس · منهم ${over.length} متأخر ${num(db.settings.overdueDays) || 7} يوم+</div><span class="chev">‹</span></button>` : ''}
   </div>
 
   <div class="card" style="margin-top:14px">
@@ -1828,7 +1846,7 @@ function viewDashboard() {
     <div class="quick">
       <button data-act="newBooking"><span class="ic">${icon('calendar', 20)}</span>حجز جديد</button>
       <button data-act="newPrescription"><span class="ic">${icon('pill', 20)}</span>روشتة</button>
-      <button data-act="newExpense"><span class="ic">${icon('receipt', 20)}</span>مصروف</button>
+      ${can('expenses') ? `<button data-act="newExpense"><span class="ic">${icon('receipt', 20)}</span>مصروف</button>` : ''}
     </div>
     <p class="hint" style="margin:10px 0 0">المريض الجديد بيتضاف من «حجز جديد» (اكتب اسمه ورقمه في الخانات) أو من صفحة المرضى.</p>
   </div>
@@ -1849,7 +1867,7 @@ function viewDashboard() {
       <div class="fu-strip">${g.items.map(fuCard).join('')}</div>`).join('') : `<p class="muted small" style="margin-top:8px">مفيش متابعات مسجلة.</p>`}
   </div>
 
-  ${over.length ? `<div class="card" style="margin-top:14px;border-color:var(--danger)">
+  ${over.length && can('accounts') ? `<div class="card" style="margin-top:14px;border-color:var(--danger)">
     <div class="row wrap"><h3 style="margin:0">${icon('alert', 18)} مديونيات متأخرة (${over.length})</h3>
       <button class="btn ghost sm right" data-act="nav" data-route="accounts">عرض الكل</button></div>
     <div class="wrap" style="margin-top:10px;gap:8px">
@@ -1882,8 +1900,11 @@ function viewBookings() {
   let list = db.bookings.filter(b => b.date === date);
   if (bf === 'waiting') list = list.filter(b => b.status === 'arrived' || b.status === 'inchair');
   list = list.sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-  const counts = { booked: 0, arrived: 0, inchair: 0, done: 0, cancelled: 0 };
-  list.forEach(b => counts[b.status] = (counts[b.status] || 0) + 1);
+  const counts = { booked: 0, arrived: 0, inchair: 0, done: 0, cancelled: 0, noShow: 0 };
+  list.forEach(b => {
+    if (b.status === 'cancelled' && b.cancelKind === 'noshow') counts.noShow++;
+    else counts[b.status] = (counts[b.status] || 0) + 1;
+  });
   return `
   <div class="page-head">
     <h1>الحجوزات</h1>
@@ -1908,6 +1929,7 @@ function viewBookings() {
       <span class="pill info">${counts.booked} محجوز</span>
       <span class="pill warn">${counts.arrived + counts.inchair} في الانتظار</span>
       <span class="pill ok">${counts.done} خلص</span>
+      ${counts.noShow ? `<span class="pill danger">${counts.noShow} لم يحضر</span>` : ''}
       ${counts.cancelled ? `<span class="pill danger">${counts.cancelled} ملغي</span>` : ''}
     </div>
   </div>
@@ -1916,7 +1938,8 @@ function viewBookings() {
     ${list.length ? `<div class="table-wrap"><table class="bookings-table">
       <thead><tr><th>الوقت</th><th>المريض</th><th class="col-svc">الخدمة</th><th class="col-price">السعر</th><th>الحالة</th><th></th></tr></thead>
       <tbody>${list.map(b => {
-        const st = STATUS[b.status] || STATUS.booked;
+        const st = (b.status === 'cancelled' && b.cancelKind === 'noshow')
+          ? { label: 'لم يحضر', cls: 'danger' } : (STATUS[b.status] || STATUS.booked);
         return `<tr>
           <td class="money" dir="ltr">${fmtTime(b.time)}</td>
           <td><div class="row" style="gap:6px;align-items:center;flex-wrap:nowrap"><div style="min-width:0"><b>${esc(b.patientName)}</b>${b.phone ? `<br><small class="muted" dir="ltr">${esc(b.phone)}</small>` : ''}${b.notes ? `<br><small class="muted">${esc(b.notes)}</small>` : ''}${rolledNote(b) ? `<br><small class="roll-note">${rolledNote(b)}</small>` : ''}</div>${waBtn(b.phone || (patientById(b.patientId) || {}).phone, bookingWaText(b), 'تذكير واتساب بالموعد')}</div></td>
@@ -1927,6 +1950,7 @@ function viewBookings() {
             ${b.status === 'booked' ? `<button class="btn sm" data-act="checkin" data-id="${b.id}">وصل</button>` : ''}
             ${b.status === 'arrived' ? `<button class="btn sm" data-act="inchair" data-id="${b.id}">دخل</button>` : ''}
             ${b.status === 'inchair' ? `<button class="btn sm" data-act="checkoutBooking" data-id="${b.id}">خلص وحساب</button>` : ''}
+            ${(b.status === 'booked' || b.status === 'arrived') ? `<button class="btn ghost sm" data-act="cancelBooking" data-id="${b.id}">إلغاء</button>` : ''}
             <button class="icon-btn" title="تعديل" data-act="editBooking" data-id="${b.id}">${icon('edit', 16)}</button>
             ${can('delete') ? `<span class="col-del"><button class="icon-btn" title="حذف" data-act="delBooking" data-id="${b.id}">${icon('trash', 16)}</button></span>` : ''}
           </td></tr>`;
@@ -2941,7 +2965,7 @@ function viewSettings() {
     <p class="hint" style="margin-top:8px">دوس على أي دوا تعدّل اسمه أو جرعته، ومن هناك تقدر تمسحه كمان.</p>` : `<p class="muted small" style="margin-top:8px">ضيف الأدوية والجرعات اللي بتستخدمها كتير عشان تختارها بسرعة في الروشتة.</p>`}
   </div>
 
-  <div class="card">
+  ${isAdmin ? `<div class="card">
     <h3>النسخ الاحتياطي</h3>
     <p class="small muted">البيانات محفوظة على الجهاز ده. نزّل نسخة كل فترة، وارفعها على Google Drive بنفسك لو عايز.</p>
     <div class="row wrap" style="gap:8px;margin-top:8px">
@@ -2950,7 +2974,7 @@ function viewSettings() {
       <input type="file" id="importFile" accept="application/json,.json" hidden data-act="importFile">
     </div>
     <p class="hint" style="margin-top:8px">آخر نسخة: ${db.settings.lastBackupAt ? dmy(db.settings.lastBackupAt.slice(0, 10)) + ' · ' + new Date(db.settings.lastBackupAt).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : 'مفيش'}</p>
-  </div>
+  </div>` : ''}
 
   ${cloudEnabled() && isAdmin ? `<div class="card">
     <div class="row"><h3 style="margin:0">النسخ الاحتياطي التلقائي</h3>
@@ -2959,7 +2983,7 @@ function viewSettings() {
     <div id="backupList" class="small" style="margin-top:10px"><span class="muted">بتحميل النسخ…</span></div>
   </div>` : ''}
 
-  ${cloudEnabled() ? `<div class="card">
+  ${cloudEnabled() && isAdmin ? `<div class="card">
     <h3>المزامنة السحابية</h3>
     <p class="small">${sync.label === 'متزامن' ? 'البيانات بتتحفظ في Firebase وبتظهر على كل الأجهزة لحظيًا.' : 'بيتم الاتصال بالسحابة…'}</p>
     <p class="hint">الحساب: ${esc((Cloud.user && Cloud.user.email) || '')} · المشروع: ${esc((window.FIREBASE_CONFIG && FIREBASE_CONFIG.projectId) || '')}</p>
@@ -3363,6 +3387,19 @@ function svcTouch(box) {
 }
 
 /* ---------- booking ---------- */
+function cancelBookingModal(id) {
+  const b = db.bookings.find(x => x.id === id);
+  if (!b) return;
+  openModal('إلغاء الحجز', `
+    <p class="small" style="margin:0 0 6px"><b>${esc(b.patientName)}</b> — ${dmy(b.date)} · ${fmtTime(b.time)}</p>
+    <p class="hint" style="margin:0 0 12px">الحجز هيفضل في سجل اليوم، بس هيخرج من طابور النهاردة ومن العدّادات.</p>
+    <div class="wrap" style="gap:8px">
+      <button class="btn ghost" type="button" data-act="cancelConfirm" data-id="${b.id}" data-kind="noshow">لم يحضر</button>
+      <button class="btn danger" type="button" data-act="cancelConfirm" data-id="${b.id}" data-kind="cancelled">ملغي</button>
+    </div>
+    <p class="hint" style="margin:10px 0 0">«لم يحضر» = كان متوقع ومجاش. «ملغي» = اتلغى قبل الميعاد.</p>
+    <div class="modal-foot"><button class="btn ghost" type="button" data-act="closeModal">رجوع</button></div>`);
+}
 function bookingModal(id) {
   const b = id ? db.bookings.find(x => x.id === id) : null;
   const date = b ? b.date : state.bookingDate;
@@ -4421,8 +4458,24 @@ const ACTIONS = {
     svcTouch(box);
   },
   editBooking: (el) => bookingModal(el.dataset.id),
+  cancelBooking: (el) => cancelBookingModal(el.dataset.id),
+  cancelConfirm: (el) => {
+    const id = el.dataset.id;
+    const kind = el.dataset.kind === 'noshow' ? 'noshow' : 'cancelled';
+    const b = db.bookings.find(x => x.id === id);
+    if (!b) return closeModal();
+    patchRec('bookings', id, {
+      status: 'cancelled', cancelKind: kind,
+      cancelledAt: new Date().toISOString(), cancelledBy: (currentUser() || {}).name || ''
+    });
+    closeModal(); render();
+    toast(kind === 'noshow' ? 'اتسجل «لم يحضر» — الحجز فضل في السجل' : 'الحجز اتلغى — فضل في السجل');
+  },
   statCard: (el) => {
     const t = el.dataset.target;
+    if (t === 'collected' || t === 'debts') {
+      if (!can('accounts')) return toast('الصفحة دي محتاجة صلاحية من المدير');
+    }
     if (t === 'bookings') { state.bookingFilter = 'today'; state.accFilter = null; state.bookingDate = todayISO(); nav('bookings'); }
     else if (t === 'waiting') { state.bookingFilter = 'waiting'; state.accFilter = null; state.bookingDate = todayISO(); nav('bookings'); }
     else if (t === 'collected') { state.bookingFilter = null; state.accFilter = 'payments'; nav('accounts'); }
