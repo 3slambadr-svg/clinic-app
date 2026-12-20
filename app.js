@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220ED';
+const APP_VERSION = '1.0.0 · 20261220EF';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1410,6 +1410,8 @@ function render() {
     console.error(e);
     $('#view').innerHTML = `<div class="card"><h2>حصل خطأ في عرض الصفحة</h2><p class="muted small">${esc(e.message)}</p></div>`;
   }
+  // كارت الإشعارات: بنملأ حالته الحقيقية بعد كل رسم
+  try { if (document.getElementById('notifState')) fillNotifState(); } catch (e) {}
   // حركة دخول الصفحة: بتحصل لما القسم يتغيّر بس (مش مع كل تحديث صغير) عشان متبقاش مزعجة أو بطيئة
   try {
     const viewEl = $('#view');
@@ -2821,13 +2823,72 @@ function notifCardHTML() {
     <h3 style="margin-top:0">${icon('bell', 18)} الإشعارات</h3>
     ${notifOn() ? `<p class="small muted">الإشعارات شغالة على الجهاز ده. هتوصلك لوحدها: مواعيد اتحولت لوحدها، يوم المستلزمات (الأربع والسبت 9 بالليل)، تذكير الديون (7 / 15 / 30 يوم وبعد كده كل 15)، وتقارير اليوم والأسبوع والشهر والسنة.</p>
       <p class="hint" style="margin-top:6px">${db.settings.notifDigestAt ? 'آخر مزامنة: ' + esc(fmtStamp(db.settings.notifDigestAt)) : 'لسه ما اتزامنتش'}</p>
-      <div class="row wrap" style="gap:8px;margin-top:8px">
-        <button class="btn ghost sm" type="button" data-act="notifTest">جرّب إشعار</button>
-        <button class="btn ghost sm" type="button" data-act="notifSync">زامن دلوقتي</button>
-      </div>` : `<p class="small muted">دوسة واحدة بس على الزرار اللي تحت، وبعدها كل التنبيهات بتيجي لوحدها على شاشة الموبايل حتى لو التطبيق مقفول.</p>
+` : `<p class="small muted">دوسة واحدة بس على الزرار اللي تحت، وبعدها كل التنبيهات بتيجي لوحدها على شاشة الموبايل حتى لو التطبيق مقفول.</p>
       <p class="hint" style="margin:6px 0 10px">كل واحد بيفعّلها على جهازه هو — المدير والمساعدين كلهم.</p>
       <button class="btn" type="button" data-act="notifEnable">اسمح بالإشعارات</button>`}
+    <div class="row wrap" style="gap:8px;margin-top:8px">
+      <button class="btn ghost sm" type="button" data-act="notifTest">جرّب إشعار</button>
+      ${notifOn() ? `<button class="btn ghost sm" type="button" data-act="notifSync">زامن دلوقتي</button>` : ''}
+      <button class="btn ghost sm" type="button" data-act="notifRefresh">حدّث الحالة</button>
+    </div>
+    <div id="notifState" class="notif-state" style="margin-top:12px">
+      <div class="hint">بيفحص حالة الإشعارات على الجهاز…</div>
+    </div>
   </div>`;
+}
+
+// حالة الإشعارات على الجهاز ده بالعربي: الإذن، والاشتراك، وخدمة الخلفية، وآخر إشعار وصل المتصفح فعلًا.
+// الغرض إنه يعرف في ثانية: المشكلة في الموبايل (إذن/قناة) ولا الإشعار أصلًا مابيوصلش.
+async function notifStateData() {
+  const out = { perm: 'unknown', sub: null, sw: false, last: null };
+  try { out.perm = (typeof Notification !== 'undefined' && Notification.permission) || 'unknown'; } catch (e) {}
+  try { out.sw = !!(navigator.serviceWorker && navigator.serviceWorker.controller); } catch (e) {}
+  try {
+    // ready ممكن تفضل معلّقة لو الـservice worker مش مسجل — بنستنى ثانيتين وبعدها بنقول «مش متسجل»
+    const reg = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise(function (r) { setTimeout(function () { r(null); }, 2500); })
+    ]);
+    if (reg && reg.pushManager) out.sub = await reg.pushManager.getSubscription();
+  } catch (e) { out.sub = null; }
+  try {
+    const c = await caches.open('clinic-push-log');
+    const r = await c.match('/__last_push');
+    if (r) out.last = await r.json();
+  } catch (e) {}
+  return out;
+}
+
+function notifStateHTML(st) {
+  const permTxt = st.perm === 'granted' ? '<b class="ok-text">مسموح ✅</b>'
+    : st.perm === 'denied' ? '<b class="due-text">مقفول ⛔</b>'
+      : '<b>لسه ما اتسألتش</b>';
+  const host = st.sub && st.sub.endpoint ? (String(st.sub.endpoint).split('/')[2] || '') : '';
+  const subTxt = st.sub ? `<b class="ok-text">متسجل ✅</b>${host ? ` <span class="muted small">(${esc(host)})</span>` : ''}`
+    : '<b class="due-text">مش متسجل ⛔</b>';
+  const lastTxt = st.last && st.last.at
+    ? `<b>${esc(fmtStamp(st.last.at))}</b>${st.last.title ? ' · ' + esc(String(st.last.title).slice(0, 40)) : ''}`
+    : '<span class="muted">ماوصلش أي إشعار للجهاز لسه</span>';
+  const advice = st.perm === 'denied'
+    ? '<p class="hint" style="margin:6px 0 0">الإذن مقفول من المتصفح. افتح إعدادات كروم ← إعدادات المواقع ← الإشعارات ← الموقع ده ← سماح.</p>'
+    : (!st.sub && st.perm === 'granted'
+      ? '<p class="hint" style="margin:6px 0 0">الإذن مفتوح بس الجهاز مش متسجل. دوس «جرّب إشعار»، ولو مفيش حاجة تظهر يبقى إشعارات كروم نفسها مقفولة من إعدادات الموبايل.</p>'
+      : '');
+  return `<div class="notif-row"><span>الإذن على الجهاز</span><span>${permTxt}</span></div>
+    <div class="notif-row"><span>اشتراك الإشعارات</span><span>${subTxt}</span></div>
+    <div class="notif-row"><span>خدمة الخلفية</span><span>${st.sw ? '<b class="ok-text">شغالة ✅</b>' : '<b class="due-text">مش شغالة ⛔</b>'}</span></div>
+    <div class="notif-row"><span>آخر إشعار وصل المتصفح</span><span>${lastTxt}</span></div>
+    ${advice}
+    <p class="hint" style="margin:8px 0 0">«جرّب إشعار» بيطلع إشعار من التطبيق نفسه من غير إنترنت — لو ظهر يبقى الشاشة والإذن تمام، ولو مش ظهر يبقى المانع من الموبايل.</p>`;
+}
+
+async function fillNotifState() {
+  const box = document.getElementById('notifState');
+  if (!box) return;
+  try {
+    const st = await notifStateData();
+    box.innerHTML = notifStateHTML(st);
+  } catch (e) { box.innerHTML = '<div class="hint">مش قادر أقرا حالة الإشعارات</div>'; }
 }
 
 function viewNotifications() {
@@ -3850,12 +3911,14 @@ function checkNotifications() {
   const key = 'clinic_notif_' + todayISO();
   if (localStorage.getItem(key)) return;
   localStorage.setItem(key, '1');
-  try {
-    new Notification('مديونيات متأخرة — ' + db.clinic.name, {
-      body: over.length + ' مريض عليهم مديونية عدّت ' + (num(db.settings.overdueDays) || 7) + ' يوم. الإجمالي ' + Math.round(over.reduce((t, o) => t + o.balance, 0)) + ' ج.م',
-      icon: 'icon-192.png'
-    });
-  } catch (e) { /* ignore */ }
+  // على كروم أندرويد new Notification بيرمي خطأ («Illegal constructor») ومبيظهرش حاجة،
+  // فبنعرض من الـservice worker نفسه — ده المسار الوحيد اللي بيشتغل على الموبايل.
+  showLocalNotif({
+    key: 'overdue-' + todayISO(),
+    title: 'مديونيات متأخرة — ' + db.clinic.name,
+    body: over.length + ' مريض عليهم مديونية عدّت ' + (num(db.settings.overdueDays) || 7) + ' يوم. الإجمالي ' + Math.round(over.reduce((t, o) => t + o.balance, 0)) + ' ج.م',
+    route: 'accounts'
+  }).catch(function () {});
 }
 function updateBell() {
   const dot = $('#bellDot');
@@ -4987,6 +5050,7 @@ const ACTIONS = {
     applyMotion(); render(); nav(state.route, state.param);
   },
   notifEnable: async () => { await notifEnable(); },
+  notifRefresh: async () => { await fillNotifState(); toast('اتحدثت الحالة'); },
   notifTest: async () => {
     const ok = await showLocalNotif({ key: 'test-' + Date.now(), title: 'إشعار تجريبي', body: 'لو شفت ده على شاشة الموبايل يبقى الإشعارات شغالة تمام', route: 'settings' });
     toast(ok ? 'اتبعت — اقفل التطبيق وشوفه على الشاشة' : 'مقدرتش أبعت الإشعار');
@@ -5753,18 +5817,28 @@ async function notifSubscribe() {
   try {
     if (!PUSH_PUBLIC_KEY || !('PushManager' in window)) return null;
     const reg = await navigator.serviceWorker.ready;
+    const pad = s => s + '='.repeat((4 - s.length % 4) % 4);
+    const raw = atob(pad(PUSH_PUBLIC_KEY).replace(/-/g, '+').replace(/_/g, '/'));
+    const appKey = Uint8Array.from(raw, c => c.charCodeAt(0));
     let sub = await reg.pushManager.getSubscription();
-    // لو فيه اشتراك قديم بنجدده: الاشتراك الميت بيرجع 410 من جوجل ومالوش حل غير واحد جديد
-    if (sub && db.settings.notifRenewAt !== 'skip') {
-      try { await sub.unsubscribe(); } catch (e) {}
-      sub = null;
+    // الاشتراك الموجود بنسيبه زي ما هو. قبل كده كنا بنلغيه ونعمل واحد جديد في كل مزامنة،
+    // وده كان بيبدّل الرابط اللي السيرفر بيبعت عليه كل شوية — فالإشعارات تتبعت لرابط ميت ومتوصلش.
+    // بنجدده بس لو مفيش اشتراك، أو لو المفتاح اللي اتسجل بيه اتغيّر.
+    if (sub) {
+      let same = true;
+      try {
+        const cur = sub.options && sub.options.applicationServerKey;
+        if (cur) {
+          const c = new Uint8Array(cur);
+          same = c.length === appKey.length && c.every((b, i) => b === appKey[i]);
+        }
+      } catch (e) { same = true; }
+      if (!same && db.settings.notifRenewAt !== 'skip') {
+        try { await sub.unsubscribe(); } catch (e) {}
+        sub = null;
+      }
     }
-    if (!sub) {
-      const pad = s => s + '='.repeat((4 - s.length % 4) % 4);
-      const raw = atob(pad(PUSH_PUBLIC_KEY).replace(/-/g, '+').replace(/_/g, '/'));
-      const appKey = Uint8Array.from(raw, c => c.charCodeAt(0));
-      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey });
-    }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey });
     await notifPost({ action: 'subscribe', sub: sub.toJSON() });
     db.settings.notifSubAt = new Date().toISOString();
     saveDB(true);

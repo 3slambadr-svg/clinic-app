@@ -715,6 +715,12 @@ body{overscroll-behavior-y:none}
 #updateBar span{font-weight:700}
 #updateBar button{border:0; border-radius:10px; padding:7px 12px; background:var(--primary); color:#fff; font:inherit; font-weight:800; cursor:pointer}
 
+/* حالة الإشعارات على الجهاز */
+.notif-state{border:1px solid var(--line); border-radius:12px; background:var(--surface-2); padding:10px 12px}
+.notif-row{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 0; font-size:.8rem; border-bottom:1px dashed var(--line)}
+.notif-row:last-of-type{border-bottom:0}
+.notif-row>span:first-child{color:var(--muted)}
+
 /* سجل الأخطاء في الإعدادات */
 .errlog{margin-top:10px; display:flex; flex-direction:column; gap:6px}
 .errlog-row{display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:8px; align-items:start;

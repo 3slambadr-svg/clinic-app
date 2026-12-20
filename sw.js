@@ -1,5 +1,5 @@
 /* Service worker: تشغيل أوفلاين + تحديث سريع */
-const CACHE = 'clinic-app-v153';
+const CACHE = 'clinic-app-v154';
 const CORE = ['./', './index.html', './styles.css', './app.js'];
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './drive.js', './oldbackup.js', './rx-canvas.js', './rx-letterhead.jpg', './backup.js', './firebase-config.js', './firebase-sync.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './notif-icon-192.png', './notif-icon-512.png', './badge-96.png', './icon-maskable-512.png', './apple-touch-icon.png', './logo-tile.png'];
 
@@ -20,7 +20,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== 'clinic-push-log').map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -105,9 +105,22 @@ self.addEventListener('fetch', (e) => {
 });
 
 /* ---------------- الإشعارات ---------------- */
+// بنسجل كل إشعار بيوصل للـservice worker، حتى لو عرضه فشل — عشان التطبيق يقدر يقول
+// «وصل المتصفح الساعة كذا» بدل ما نقعد نخمن المشكلة في الموبايل ولا في الإرسال.
+function notePush(info) {
+  try {
+    return caches.open('clinic-push-log')
+      .then(c => c.put('/__last_push', new Response(JSON.stringify(info), { headers: { 'Content-Type': 'application/json' } })))
+      .catch(() => {});
+  } catch (e) { return Promise.resolve(); }
+}
+
 self.addEventListener('push', (e) => {
   let d = {};
-  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'تنبيه', body: (e.data && e.data.text && e.data.text()) || '' }; }
+  let raw = '';
+  try { raw = e.data ? e.data.text() : ''; } catch (err) { raw = ''; }
+  try { d = raw ? JSON.parse(raw) : {}; } catch (err) { d = { title: 'تنبيه من العيادة', body: raw }; }
+  if (!d || typeof d !== 'object') d = {};
   const title = d.title || 'تنبيه من العيادة';
   const base = self.registration.scope;
   const opts = {
@@ -120,7 +133,20 @@ self.addEventListener('push', (e) => {
     vibrate: [80, 40, 80],
     data: { route: (d.data && d.data.route) || d.route || 'dashboard', id: (d.data && d.data.id) || d.id || '' }
   };
-  e.waitUntil(self.registration.showNotification(title, opts));
+  const at = new Date().toISOString();
+  e.waitUntil((async () => {
+    await notePush({ at: at, title: title });
+    try {
+      await self.registration.showNotification(title, opts);
+    } catch (err) {
+      // عرض فشل (إذن اتسحب مثلًا) — بنحاول تاني بأبسط شكل ممكن
+      try { await self.registration.showNotification('تنبيه من العيادة', { body: opts.body, tag: 'clinic', dir: 'rtl', lang: 'ar' }); } catch (e2) {}
+    }
+    try {
+      const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      all.forEach(c => { try { c.postMessage({ type: 'clinic-push', at: at, title: title }); } catch (e3) {} });
+    } catch (e4) {}
+  })());
 });
 
 self.addEventListener('notificationclick', (e) => {
