@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220EQ';
+const APP_VERSION = '1.0.0 · 20261220ER';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -3084,7 +3084,7 @@ function viewSettings() {
     <h3>Google Drive — نسخ احتياطية</h3>
     <div class="row wrap" style="gap:8px">
       <span class="pill ${drive.connected ? 'ok' : drive.configured ? 'warn' : ''}">${esc(drive.label || 'مش متظبط')}</span>
-      ${drive.lastOkAt ? `<span class="hint">آخر نسخة: ${esc(fmtStamp(drive.lastOkAt))}${drive.lastOkName ? ' — ' + esc(drive.lastOkName) : ''}</span>` : (drive.lastSyncAt ? `<span class="hint">آخر نسخة: ${esc(fmtStamp(drive.lastSyncAt))}</span>` : '')}
+      ${drive.lastOkAt ? `<span class="hint">آخر نسخة من التطبيق: ${esc(fmtStamp(drive.lastOkAt))}${drive.lastOkName ? ' — ' + esc(drive.lastOkName) : ''}</span>` : (drive.lastSyncAt ? `<span class="hint">آخر نسخة من التطبيق: ${esc(fmtStamp(drive.lastSyncAt))}</span>` : '')}
     </div>
     <p class="small muted" style="margin-top:8px">${esc(drive.message || '')}</p>
     ${db.settings.backupFailAt ? `<div class="alert danger" style="margin-top:8px"><b>النسخ مش بيتحفظ</b><br><span class="small">${esc(db.settings.backupFailMsg || 'السبب مش معروف')}</span><br><span class="hint">آخر محاولة فاشلة: ${esc(fmtStamp(db.settings.backupFailAt))}</span></div>` : ''}
@@ -3100,6 +3100,11 @@ function viewSettings() {
       </div>
     </form>
     ${drive.error && !drive.needsReconnect ? `<p class="hint" style="color:var(--danger);margin-top:6px">آخر خطأ: ${esc(drive.error)}</p>` : ''}
+    ${(() => { try { const j = JSON.parse(localStorage.getItem(PRE_RESTORE_KEY) || 'null');
+      return j && j.at ? `<div class="alert warn" style="margin-top:8px"><b>استعادة حصلت ${esc(fmtStamp(j.at))}</b><br>
+        <span class="small">لو النتيجة مش عاجبتك، تقدر ترجع لبياناتك اللي كانت قبلها.</span><br>
+        <button class="btn ghost sm" data-act="driveUndoRestore" style="margin-top:8px">رجوع للوضع قبل الاستعادة</button></div>` : ''; }
+      catch (e) { return ''; } })()}
     <div id="driveListBox" class="small" style="margin-top:8px"></div>
     <p class="hint" style="margin-top:8px">لما درايف يكون متصل، النسخة التلقائية كل 12 ساعة بتتحفظ على درايفك (آخر 15 نسخة). ولو مش متصل، بتتحفظ في قاعدة البيانات السحابية زي دلوقتي.</p>
     <div class="divider" style="margin:14px 0"></div>
@@ -3149,6 +3154,7 @@ let pendingRx = null;
 let oldBanner = null;          // { file, res } لما نلاقي نسخة قديمة جديدة في درايف
 let oldBannerBusy = false;
 const OLD_DISMISS_KEY = 'clinic_old_backup_dismissed';
+const PRE_RESTORE_KEY = 'clinic_pre_restore';
 
 function oldImportStamp() {
   return db && db.settings && db.settings.lastOldImportAt ? Date.parse(db.settings.lastOldImportAt) : 0;
@@ -5134,27 +5140,44 @@ const ACTIONS = {
     const box = $('#driveListBox');
     if (!box) return;
     if (!window.DriveSync || !DriveSync.configured) return toast('حط الـ OAuth Client ID الأول واضغط حفظ');
-    box.innerHTML = '<span class="muted">بيدور على ملفات النسخ في درايف…</span>';
-    let own = [], old = [], oldErr = '';
-    try { own = await DriveSync.listBrief(3); } catch (e) { own = []; }
-    try { old = await DriveSync.listOldBackups(); } catch (e) { oldErr = e.message || String(e); }
-    const when = (iso) => iso ? new Date(iso).toLocaleString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-    const kb = (n) => Math.max(1, Math.round((n || 0) / 1024)) + ' كيلوبايت';
-    let html = '';
-    html += '<div class="small" style="margin:10px 0 4px"><b>نسخ التطبيق القديم</b> <span class="muted">(ملفات ClinicBackup-*.txt)</span></div>';
+    // صلاحية جوجل بتخلص كل ساعة وتجديدها محتاج دوسة منه — بنطلبها هنا الأول قبل أي قراءة
+    box.innerHTML = '<span class="muted">بفتح صلاحية جوجل…</span>';
+    try { await DriveSync.ensureToken(true); }
+    catch (e) {
+      box.innerHTML = '<div class="alert warn" style="margin-top:6px"><b>محتاج موافقة من جوجل</b><br>' +
+        '<span class="small">عشان أشوف النسخ اللي على درايف لازم توافق مرة واحدة. اضغط «ربط حساب جوجل» ووافق على قراءة ملفات التطبيق.</span><br>' +
+        '<button class="btn soft sm" data-act="driveConnect" style="margin-top:8px">ربط حساب جوجل</button></div>';
+      return;
+    }
+    box.innerHTML = '<span class="muted">بجيب النسخ من درايف…</span>';
+    let own = [], ownErr = '', old = [];
+    try { own = await DriveSync.listBrief(3); } catch (e) { ownErr = (e && e.message) || String(e); }
+    try { old = await DriveSync.listOldBackups(); } catch (e) { old = []; }
+
+    let html = '<div class="small" style="margin:6px 0 4px"><b>نسخ التطبيق على درايف</b> <span class="muted">(أحدث 3)</span></div>';
+    if (ownErr) {
+      html += '<p class="hint" style="margin:4px 0;color:var(--danger)">مش قادر أقرا النسخ من درايف: ' +
+        esc(/AUTH/i.test(ownErr) ? 'الصلاحية خلصت' : ownErr) + '</p>' +
+        '<button class="btn ghost sm" data-act="driveConnect" style="margin-top:6px">إعادة ربط</button>';
+    } else if (!own.length) {
+      html += '<p class="hint" style="margin:4px 0">مفيش نسخ على درايف لسه — أول نسخة بتتعمل لما تضغط «نسخة على درايف دلوقتي».</p>';
+    } else {
+      html += own.map(function (b) {
+        const empty = b.records === 0;
+        const recs = (b.records === null || b.records === undefined) ? 'عدد السجلات مش معروف' : b.records + ' سجل';
+        return '<div class="list-item" style="margin-top:6px"><div class="who" style="flex:1"><b>' + esc(fmtStamp(b.createdAt)) + '</b><small>' +
+          b.kb + ' كيلوبايت · ' + esc(recs) + '</small></div>' +
+          (empty ? '<span class="pill danger">فاضية</span>'
+            : '<button class="btn soft sm" data-act="driveRestore" data-id="' + esc(b.id) + '" data-records="' + esc(String(b.records)) + '">استعادة</button>') +
+          '</div>';
+      }).join('');
+    }
     if (old.length) {
+      html += '<div class="small" style="margin:14px 0 4px"><b>نسخ التطبيق القديم</b> <span class="muted">(ملفات ClinicBackup-*.txt)</span></div>';
       html += old.map(function (b) {
-        return '<div class="list-item" style="margin-top:6px"><div class="who" style="flex:1"><b dir="ltr">' + esc(b.name) + '</b><small>' + esc(when(b.modifiedAt)) + ' · ' + kb(b.bytes) + (b.inRoot ? '' : ' · في مجلد') + '</small></div>' +
+        return '<div class="list-item" style="margin-top:6px"><div class="who" style="flex:1"><b dir="ltr">' + esc(b.name) + '</b><small>' + esc(fmtStamp(b.modifiedAt)) + ' · ' + Math.max(1, Math.round((b.bytes || 0) / 1024)) + ' كيلوبايت' + (b.inRoot ? '' : ' · في مجلد') + '</small></div>' +
           '<button class="btn soft sm" data-act="oldImport" data-id="' + esc(b.id) + '" data-name="' + esc(b.name) + '">تحويل واستيراد</button></div>';
       }).join('');
-    } else {
-      html += '<p class="hint" style="margin:4px 0">' + (oldErr ? 'مش قادر أقرا الملفات: ' + esc(oldErr) : 'مفيش ملفات ClinicBackup-*.txt ظاهرة في درايف. لو الملف موجود عندك، اضغط «ربط حساب جوجل» ووافق على القراءة من درايف.') + '</p>';
-    }
-    html += '<div class="small" style="margin:14px 0 4px"><b>نسخ التطبيق الجديدة</b> <span class="muted">(أحدث 3 نسخ)</span></div>';
-    if (own.length) {
-      html += await driveBackupsHTML(3);
-    } else {
-      html += '<p class="hint" style="margin:4px 0">مفيش نسخ جديدة على درايف لسه.</p>';
     }
     box.innerHTML = html;
   },
@@ -5187,29 +5210,56 @@ const ACTIONS = {
     try { await applyIncoming(res.db); oldBanner = null; render(); }
     catch (e) { toast('الاستيراد فشل: ' + (e.message || e)); }
   },
-  driveRestore: (el) => {
+  driveRestore: async (el) => {
     const id = el.dataset.id;
     if (el.dataset.records === '0') return toast('النسخة دي فاضية — مفيش سجلات جواها، مش هينفع تسترجع منها');
+    toast('بقرا محتوى النسخة…');
+    let sum = null;
+    try { await DriveSync.ensureToken(true); } catch (e) {}
+    try { sum = await DriveSync.summaryOf(id); } catch (e) { sum = null; }
+    const c = (sum && sum.counts) || {};
+    const row = (k, l) => c[k] ? `<div class="row" style="margin-top:5px"><span class="small" style="flex:1">${l}</span><span class="small" style="font-weight:700">${c[k]}</span></div>` : '';
+    const rows = row('patients', 'مرضى') + row('visits', 'زيارات') + row('payments', 'دفعات') +
+      row('bookings', 'حجوزات') + row('expenses', 'مصروفات') + row('followups', 'متابعات');
     openModal('استعادة نسخة من درايف', `
-      <p class="small">الاستعادة هترجّع بيانات العيادة زي ما كانت في النسخة دي بالظبط: أي سجل اتضاف بعدها هيتحذف، وأي تعديل أو حذف هيرجع.</p>
-      <p class="small" style="color:var(--danger);font-weight:600">ده تغيير كبير ومش بيترجع بضغطة. متأكد؟</p>
-      <div class="modal-foot"><button class="btn danger" data-act="driveRestoreConfirm" data-id="${esc(id)}">أيوه، استرجع</button>
+      <p class="small">${sum ? 'النسخة دي فيها:' : 'مش قادر أقرا محتوى النسخة دلوقتي.'}</p>
+      ${sum ? `<div class="card" style="margin:8px 0;padding:10px 12px">${rows || '<span class="muted small">مفيش سجلات جواها</span>'}
+        <p class="hint" style="margin:8px 0 0">إجمالي ${sum.records} سجل</p></div>` : ''}
+      <p class="small" style="color:var(--danger);font-weight:600">لو كمّلت، بيانات العيادة الحالية هتتبدّل بالنسخة دي. هعمل نسخة أمان من وضعك الحالي قبلها، وهيفضل في زرار «رجوع للوضع قبل الاستعادة» بعدها.</p>
+      <div class="modal-foot"><button class="btn danger" data-act="driveRestoreConfirm" data-id="${esc(id)}">أيوه، استرجع النسخة دي</button>
         <button class="btn ghost" data-act="closeModal">إلغاء</button></div>`);
   },
   driveRestoreConfirm: async (el) => {
     const id = el.dataset.id;
     closeModal();
     try {
-      toast('بتتأكد من النسخة…');
-      const recs = await window.DriveSync.recordsOf(id);
-      if (!recs) { render(); return toast('النسخة دي فاضية — الاستعادة اتلغت، وبياناتك زي ما هي'); }
-      toast('بيعمل نسخة أمان من الوضع الحالي…');
-      await window.DriveSync.backupNow();
+      toast('بحفظ وضعك الحالي الأول…');
+      // نسخة أمان محلية: دي الطريق للرجوع حتى لو درايف فشل بعد كده
+      try {
+        const snap = window.BackupCore.snapshotFromDB(db);
+        localStorage.setItem(PRE_RESTORE_KEY, JSON.stringify({ at: new Date().toISOString(), snap: snap }));
+      } catch (e) {}
+      try { await window.DriveSync.backupNow(); } catch (e) {}
       toast('بيسترجع…');
       const r = await window.DriveSync.restore(id);
-      toast('اترجعت: ' + r.set + ' سجل، واتمسح ' + r.deleted);
+      toast('اترجعت: ' + r.set + ' سجل، واتمسح ' + r.deleted + ' — وفي زرار «رجوع للوضع قبل الاستعادة» لو مش عاجبك');
       render();
     } catch (e) { toast('الاستعادة فشلت: ' + (e.message || e)); }
+  },
+  driveUndoRestore: async () => {
+    let j = null;
+    try { j = JSON.parse(localStorage.getItem(PRE_RESTORE_KEY) || 'null'); } catch (e) { j = null; }
+    if (!j || !j.snap) return toast('مفيش وضع محفوظ للرجوع');
+    if (!confirm('هرجّع بياناتك زي ما كانت قبل الاستعادة. نكمل؟')) return;
+    try {
+      const snap = j.snap;
+      let r;
+      if (window.Cloud && Cloud.online) r = await Cloud.applySnapshot(snap);
+      else r = window.BackupCore.applyToLocalDB(snap);
+      localStorage.removeItem(PRE_RESTORE_KEY);
+      toast('رجعت زي ما كانت: ' + r.set + ' سجل');
+      render();
+    } catch (e) { toast('الرجوع فشل: ' + (e.message || e)); }
   },
   newExpenseCat: () => {
     const form = document.querySelector('#modalBody form[data-form=expense]');

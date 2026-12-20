@@ -270,6 +270,18 @@
     return m ? Number(m[1]) : null;
   }
 
+  // محتوى النسخة بالتفصيل: عدد كل نوع سجل — عشان يتعرض قبل الاستعادة
+  async function summaryOf(fileId) {
+    const data = await download(fileId);
+    const counts = {};
+    let total = 0;
+    (window.BackupCore.BACKUP_COLLS || []).forEach(function (c) {
+      const n = ((data && data[c]) || []).length;
+      counts[c] = n; total += n;
+    });
+    return { records: total, counts: counts };
+  }
+
   // عدد السجلات اللي جوه نسخة على درايف (بيقرا الملف ويفك ضغطه)
   async function countRecords(fileId) {
     const data = await download(fileId);
@@ -392,6 +404,12 @@
     },
 
     async listBackups() { return await listBackups(); },
+    // الصلاحية بتخلص كل ساعة، وتجديدها لازم دوسة منه — الزرار هو اللي بينده هنا
+    async ensureToken(interactive) {
+      try { await getToken(false); return true; }
+      catch (e) { if (!interactive) throw e; await getToken(true); return true; }
+    },
+    async summaryOf(fileId) { return await summaryOf(fileId); },
     async recordsOf(fileId) { return await countRecords(fileId); },
     // أحدث نسخ بس، وكل واحدة بحجمها وعدد سجلاتها
     async listBrief(max) {
