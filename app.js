@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220EM';
+const APP_VERSION = '1.0.0 · 20261220EN';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -5804,9 +5804,6 @@ async function publishDigest() {
     })(),
     upcoming: (db.bookings || []).filter(b => b && b.status !== 'cancelled' && b.date >= todayISO() && b.date <= addDays(todayISO(), 3))
       .map(b => ({ date: b.date, time: b.time || '', name: b.patientName || patientName(b.patientId) })),
-    // حجوزات النهاردة بحالتها ووقتها: عشان إشعار «مريض متأخر» يعرف مين لسه محجوز وعدّى ميعاده
-    today: (db.bookings || []).filter(b => b && b.date === todayISO() && b.status !== 'cancelled')
-      .map(b => ({ id: b.id, name: b.patientName || patientName(b.patientId), time: b.time || '', status: b.status || 'booked' })),
     // المتابعات اللي عليها الدور (النهاردة واللي فات): عشان إشعار «متابعات النهاردة» يوصل بعد نص الليل
     followups: (db.followups || []).filter(f => f && !f.done && !f.cancelled && f.date && f.date <= todayISO())
       .map(f => ({ date: f.date, name: patientName(f.patientId), pid: f.patientId, every: Number(f.everyDays) || 0 })),
