@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220CX';
+const APP_VERSION = '1.0.0 · 20261220CY';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -717,8 +717,8 @@ async function autoBackupWhenReady() {
         if (state.route === 'settings') render();
         return;
       }
-      if (r && r.skipped === 'drive-not-connected') {
-        driveWarnOnce('النسخ على درايف محتاج تجديد الربط — من الإعدادات');
+      if (r && (r.skipped === 'drive-not-connected' || r.skipped === 'token-needed')) {
+        driveWarnOnce('النسخ على درايف مستني دوسة «إعادة ربط» واحدة من الإعدادات');
         if (state.route === 'settings') render();
         return;
       }
@@ -2694,7 +2694,7 @@ function viewSettings() {
       <div class="row wrap" style="gap:8px">
         <button class="btn" type="submit">حفظ</button>
         <button class="btn ${drive.needsReconnect ? '' : 'ghost'}" type="button" data-act="driveConnect">${drive.needsReconnect ? 'إعادة ربط' : drive.connected ? 'تجديد الربط' : 'ربط حساب جوجل'}</button>
-        <button class="btn ghost" type="button" data-act="driveBackup" ${drive.connected ? '' : 'disabled'}>نسخة على درايف دلوقتي</button>
+        <button class="btn ghost" type="button" data-act="driveBackup" ${drive.configured ? '' : 'disabled'}>نسخة على درايف دلوقتي</button>
         <button class="btn ghost" type="button" data-act="driveFind" ${drive.configured ? '' : 'disabled'}>استعادة من درايف</button>
       </div>
     </form>

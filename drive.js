@@ -111,28 +111,32 @@
     });
   }
 
-  // interactive=false → تجديد صامت (بدون أي نافذة) طول ما هو مسجل في جوجل في المتصفح
+  // توكن واحد بس بيتطلب في نفس الوقت، ومفيش أي محاولة صامتة بتروح لجوجل:
+  // جوجل على موبايله بتفتح شاشة «One moment please» — يعني مش صامتة أصلًا، ومش مسموح تظهر من غير ما يدوس.
+  // فالقاعدة: توكن موجود وساري؟ بنستخدمه. مش موجود؟ بنقول «محتاج إعادة ربط» وبنستنى دوسة منه.
+  let pendingToken = null;
   async function getToken(interactive) {
     const clientId = settings().driveClientId;
     if (!clientId) throw new Error('NO_CLIENT_ID');
     if (token && Date.now() < tokenExp - 60000) return token;
-    if (interactive) return await requestToken(true);
-    // محاولتين صامتتين قبل ما نطلب منه أي حاجة (الثانية بتفك أي تعليق مؤقت)
-    let lastE = null;
-    for (let i = 0; i < 2; i++) {
-      try { return await requestToken(false); }
-      catch (e) { lastE = e; await new Promise(function (r) { setTimeout(r, i ? 800 : 400); }); }
+    if (!interactive) {
+      needsReconnect = true;
+      throw new Error('AUTH_NEEDED');
     }
-    needsReconnect = true;
-    lastError = 'محتاج إعادة ربط بحساب جوجل';
-    noteErr(lastError, true);
-    throw new Error('AUTH_NEEDED');
+    if (pendingToken) return pendingToken;
+    pendingToken = requestToken(true).then(function (t) {
+      pendingToken = null;
+      return t;
+    }).catch(function (e) {
+      pendingToken = null;
+      needsReconnect = true;
+      lastError = (e && e.message) || 'محتاج إعادة ربط بحساب جوجل';
+      noteErr(lastError, true);
+      throw new Error('AUTH_NEEDED');
+    });
+    return pendingToken;
   }
 
-  const wait = (ms) => new Promise(function (r) { setTimeout(r, ms); });
-
-  // كل نداء: بنعيد المحاولة تلقائيًا على الأخطاء المؤقتة (زحمة/سيرفر/شبكة)
-  // عشان «مشكلة كل شوية» متبقاش كل شوية. 401 بس هو اللي بيوقف فورًا (التوكن).
   async function rawFetch(url, opts) {
     opts = opts || {};
     opts.headers = Object.assign({}, opts.headers || {}, { Authorization: 'Bearer ' + token });
@@ -319,12 +323,10 @@
     get hasLiveToken() { return !!token && Date.now() < tokenExp; },
 
     // تجديد استباقي قبل أي عملية
+    // مفيش أي محاولة شبكة هنا: بنقول بس هل فيه توكن ساري دلوقتي
     async ensureFresh() {
       if (!this.configured || !linked) return false;
-      if (token && Date.now() < tokenExp - 5 * 60 * 1000) return true;
-      // محاولة صامتة في كل مرة، عشان لو جوجل رجع يشتغل يتصل لوحده من غير أي لفتة من الدكتور
-      try { await getToken(false); return true; }
-      catch (e) { return false; }
+      return !!(token && Date.now() < tokenExp - 5 * 60 * 1000);
     },
 
     status() {
@@ -335,14 +337,16 @@
         return { configured: true, connected: false, needsReconnect: false, label: 'محتاج تجديد الربط', message: 'التطبيق بقى يقدر يشوف ملفات النسخ القديمة اللي في درايف، وده محتاج موافقة جديدة مرة واحدة. اضغط «ربط حساب جوجل» ووافق على القراءة من درايف.' };
       }
       if (needsReconnect) {
-        return { configured: true, connected: false, needsReconnect: true, label: 'محتاج إعادة ربط', message: 'جوجل وقف الربط (غالبًا لأنك سجّلت خروج من حساب جوجل في المتصفح). اضغط «إعادة ربط» مرة واحدة، وبعدها هيفضل متصل وبيتجدد لوحده.' };
+        return { configured: true, connected: false, needsReconnect: true, label: 'محتاج إعادة ربط',
+          message: 'صلاحية جوجل خلصت (بتخلص كل ساعة). اضغط «إعادة ربط» مرة واحدة وهيعمل نسخة على طول — التطبيق مش بيفتح أي شاشة جوجل لوحده خلاص.',
+          lastOkAt: lastOkAt, lastOkName: lastOkName, lastErrAt: lastErrAt, lastErrMsg: lastErrMsg };
       }
       if (!linked) {
         return { configured: true, connected: false, needsReconnect: false, label: 'مش متصل', message: 'الـ Client ID متسجل. اضغط «ربط حساب جوجل» ووافق على الوصول لملفات التطبيق بس — الموافقة مرة واحدة بس.' };
       }
       if (authFailed) {
         return { configured: true, connected: false, needsReconnect: true, label: 'محتاج إعادة ربط',
-          message: 'جوجل رفض تجديد الصلاحية آخر مرة، فالنسخ التلقائي واقف. اضغط «إعادة ربط» مرة واحدة ووافق، وبعدها هيرجع يشتغل.',
+          message: 'صلاحية جوجل خلصت. اضغط «إعادة ربط» مرة واحدة وهيعمل نسخة على طول.',
           lastOkAt: lastOkAt, lastOkName: lastOkName, lastErrAt: lastErrAt, lastErrMsg: lastErrMsg };
       }
       return { configured: true, connected: true, needsReconnect: false, label: 'متصل',
@@ -352,13 +356,7 @@
 
     async connect() {
       try {
-        // لو مربوط قبل كده: نجدد صامت من غير ما نزعجه. أول مرة بس بنطلب موافقة.
-        if (linked) {
-          try { await getToken(false); }
-          catch (e) { await getToken(true); }
-        } else {
-          await getToken(true);
-        }
+        await getToken(true);   // موافقة واحدة بدوسة منه
         await this.backupNow();
         return { ok: true };
       } catch (e) {
@@ -423,8 +421,12 @@
 
     async maybeAuto(db, isAdmin) {
       if (!isAdmin) return { skipped: 'not-admin' };
-      // مربوط قبل كده؟ بنحاول نجدد صامت كل مرة، حتى لو آخر محاولة فشلت — يمكن جوجل رجع يشتغل لوحده
       if (!linked) return { skipped: 'drive-not-connected', needsReconnect: false };
+      // مفيش توكن ساري؟ مش بنفتح أي شاشة جوجل لوحدنا — بنقول له يربط بدوسة
+      if (!(token && Date.now() < tokenExp - 60000)) {
+        needsReconnect = true;
+        return { skipped: 'token-needed', needsReconnect: true };
+      }
       try {
         let list;
         try { list = await listBackups(); }
@@ -450,16 +452,6 @@
     get lastSyncAt() { return lastSyncAt || lastOkAt; }
   };
 
-  // تجديد استباقي كل دقيقة لو التوكن قرب يخلص، ولما التطبيق يرجع للمقدمة
-  setInterval(function () {
-    if (!linked || needsReconnect) return;
-    if (token && Date.now() > tokenExp - 5 * 60 * 1000) { getToken(false).catch(function () {}); }
-  }, 60000);
-  document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible' && linked && !needsReconnect) {
-      if (!token || Date.now() > tokenExp - 5 * 60 * 1000) getToken(false).catch(function () {});
-    }
-  });
 
   window.DriveSync = DriveSync;
 })();
