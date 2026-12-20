@@ -129,18 +129,34 @@
     throw new Error('AUTH_NEEDED');
   }
 
+  const wait = (ms) => new Promise(function (r) { setTimeout(r, ms); });
+
+  // كل نداء: بنعيد المحاولة تلقائيًا على الأخطاء المؤقتة (زحمة/سيرفر/شبكة)
+  // عشان «مشكلة كل شوية» متبقاش كل شوية. 401 بس هو اللي بيوقف فورًا (التوكن).
   async function rawFetch(url, opts) {
     opts = opts || {};
     opts.headers = Object.assign({}, opts.headers || {}, { Authorization: 'Bearer ' + token });
-    const r = await fetch(url, opts);
-    if (r.status === 401) { const e = new Error('AUTH_401'); e.status = 401; throw e; }
-    if (!r.ok) {
-      let msg = 'Drive ' + r.status;
-      try { const j = await r.json(); if (j.error && j.error.message) msg = j.error.message; } catch (e) {}
-      throw new Error(msg);
+    const isWrite = (opts.method || 'GET') !== 'GET';
+    let attempt = 0;
+    for (;;) {
+      let r = null, netErr = null;
+      try { r = await fetch(url, opts); } catch (e) { netErr = e; }
+      if (netErr) {
+        // الكتابة مش بنعيدها على خطأ شبكة (ممكن تكون وصلت فعلًا) — القراءة بنعيدها
+        if (!isWrite && attempt < 2) { await wait(700 * Math.pow(2, attempt)); attempt++; continue; }
+        throw netErr;
+      }
+      if (r.status === 401) { const e = new Error('AUTH_401'); e.status = 401; throw e; }
+      if (!r.ok) {
+        let msg = 'Drive ' + r.status;
+        try { const j = await r.json(); if (j.error && j.error.message) msg = j.error.message; } catch (e) {}
+        const retryable = r.status === 429 || r.status >= 500 || (r.status === 403 && /rate|quota|limit|try again|backend/i.test(msg));
+        if (retryable && attempt < 2) { await wait(700 * Math.pow(2, attempt)); attempt++; continue; }
+        const e = new Error(msg); e.status = r.status; throw e;
+      }
+      if (opts.method === 'DELETE') return true;
+      return await r.json();
     }
-    if (opts.method === 'DELETE') return true;
-    return await r.json();
   }
 
   // أي عملية: لو التوكن وقع، بيجدده صامت ويعيد المحاولة مرة واحدة
@@ -157,15 +173,22 @@
     }
   }
 
-  async function ensureFolder() {
+  const FOLDER_KEY = 'clinic_drive_folder';
+  function folderCache() { try { return localStorage.getItem(FOLDER_KEY) || ''; } catch (e) { return ''; } }
+  function setFolderCache(id) { try { if (id) localStorage.setItem(FOLDER_KEY, id); else localStorage.removeItem(FOLDER_KEY); } catch (e) {} }
+  // بنحفظ رقم المجلد عندنا عشان نوفر نداء في كل نسخة (وكل نداء أقل = فرصة فشل أقل)
+  async function ensureFolder(force) {
+    const cached = folderCache();
+    if (cached && !force) return cached;
     const q = encodeURIComponent("name='" + FOLDER_NAME + "' and mimeType='application/vnd.google-apps.folder' and trashed=false");
     const res = await jfetch('https://www.googleapis.com/drive/v3/files?spaces=drive&q=' + q + '&fields=files(id,name)');
-    if (res.files && res.files.length) return res.files[0].id;
+    if (res.files && res.files.length) { setFolderCache(res.files[0].id); return res.files[0].id; }
     const created = await jfetch('https://www.googleapis.com/drive/v3/files?fields=id', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder' })
     });
+    setFolderCache(created.id);
     return created.id;
   }
 
@@ -181,7 +204,7 @@
 
   async function upload(snapshot, meta) {
     await getToken(false);
-    const folderId = await ensureFolder();
+    let folderId = await ensureFolder();
     const enc = await window.BackupCore.encodePayload(snapshot);
     const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 13);
     const name = 'clinic-backup-' + stamp + '.json';
@@ -196,18 +219,28 @@
       '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(metadata) + '\r\n' +
       '--' + boundary + '\r\nContent-Type: application/json\r\n\r\n' + enc.payload + '\r\n' +
       '--' + boundary + '--';
-    const res = await jfetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime', {
+    const send = () => jfetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime', {
       method: 'POST',
       headers: { 'Content-Type': 'multipart/related; boundary=' + boundary },
       body: body
     });
-    // الدوران: آخر 15 بس
-    const list = await listBackups();
-    const extra = list.slice(MAX);
-    for (const f of extra) { try { await jfetch('https://www.googleapis.com/drive/v3/files/' + f.id, { method: 'DELETE' }); } catch (e) {} }
+    let res;
+    try { res = await send(); }
+    catch (e) {
+      // المجلد المحفوظ ممكن يكون اتمسح من درايف — بنجيب/نعمل واحد تاني ونحاول مرة كمان
+      if (e && e.status === 404) { setFolderCache(''); folderId = await ensureFolder(true); res = await send(); }
+      else throw e;
+    }
+    // الدوران: آخر 15 بس — لو فشل، النسخة نفسها تفضل ناجحة
+    let removed = 0;
+    try {
+      const list = await listBackups();
+      const extra = list.slice(MAX);
+      for (const f of extra) { try { await jfetch('https://www.googleapis.com/drive/v3/files/' + f.id, { method: 'DELETE' }); removed++; } catch (e) {} }
+    } catch (e) { /* التنظيف مش جزء من نجاح النسخة */ }
     lastSyncAt = new Date().toISOString();
     noteOk(res && res.name);
-    return { file: res, removed: extra.length, encoding: enc.encoding, bytes: enc.payload.length };
+    return { file: res, removed: removed, encoding: enc.encoding, bytes: enc.payload.length };
   }
 
   async function download(fileId) {
@@ -335,7 +368,7 @@
     },
 
     async disconnect() {
-      token = null; tokenExp = 0; needsReconnect = false; setLinked(false);
+      token = null; tokenExp = 0; needsReconnect = false; setLinked(false); setFolderCache('');
       return { ok: true };
     },
 
@@ -393,7 +426,9 @@
       // مربوط قبل كده؟ بنحاول نجدد صامت كل مرة، حتى لو آخر محاولة فشلت — يمكن جوجل رجع يشتغل لوحده
       if (!linked) return { skipped: 'drive-not-connected', needsReconnect: false };
       try {
-        const list = await listBackups();
+        let list;
+        try { list = await listBackups(); }
+        catch (e) { await wait(1200); list = await listBackups(); }
         // بنتجاهل أي نسخة فاضية أو عدد سجلاتها مش معروف
         const usable = list.filter(function (b) { const r = recsFromDesc(b.description); return r !== null && r > 0; });
         const newest = usable.length ? Date.parse(usable[0].createdAt) : 0;
