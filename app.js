@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DM';
+const APP_VERSION = '1.0.0 · 20261220DN';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1679,6 +1679,11 @@ function viewDashboard() {
   return `
   ${oldBannerHTML()}
   ${supplyBannerHTML()}
+  ${!notifOn() ? `<div class="card" style="margin-top:10px;border-color:var(--accent)">
+    <h3 style="margin:0 0 4px">${icon('bell', 18)} فعّل الإشعارات على الجهاز ده</h3>
+    <p class="small muted" style="margin:0 0 8px">دوسة واحدة، وبعدها توصلك لوحدها: مواعيد اتحولت، يوم المستلزمات، تذكير الديون، وتقارير اليوم والأسبوع والشهر والسنة.</p>
+    <button class="btn" type="button" data-act="notifEnable">اسمح بالإشعارات</button>
+  </div>` : ''}
   <div class="hero">
     <div>
       <h2>${greet} يا ${esc(first)}</h2>
