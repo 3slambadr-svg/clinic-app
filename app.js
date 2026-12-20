@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DI';
+const APP_VERSION = '1.0.0 · 20261220DJ';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -5307,7 +5307,7 @@ const FORMS = {
 // سكربت الدكتور (Apps Script) — النسخ بدون ربط ومزامنة الملخص. الرابط والسر جوّه التطبيق
 // عشان هو ما يعملش أي إعداد. السر ده لازم يتحط في السكربت بـ setSecret.
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwfIV09q1dJBERdfQtJbIbPiiqtqVY5Ji8UTLfZsFqDVPaVwMlQHVFgEx5QMn-VJ0ZMfQ/exec';
-const SCRIPT_SECRET = 'rxTbjA9H4POLYToafhWLNvyGf4HihPRz';
+const SCRIPT_SECRET = 'clinic2026K9x4';
 const DIGEST_PUBLIC = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxdWhv+bldKsumhYXNpDMyDO3bVF3FpDCJneOZhzrqAs0QxHM0/lsGdEG0OP3g7C3HlN2JY+dI1DejpDwGkAcMlBaMP0q0C5MX91mLLvxwg9uk8yndeF+4uC48e8meS+IKFI3N1sgPunhDFvMrhVYvCsrqujHANoZhHFKjWs7InoiIM7uyYmApQbaDgTIxDl15KBBk4EIONskpeakYwUFtPeNhwk5NpXNEJk3Y/XII1dEjDdd1kaYS+OSbCeF4rEM7Vt7AvHrDL2Hc+CzV8D8mQL8wYN9WFXIHDXNGyMTTHDNWAZqXTLRI0bjr0OBrLmh+tkId7dScIO2pkN6t4SB2wIDAQAB'; // المفتاح العام لتشفير الملخص (الخاص مش هنا)
 const PUSH_PUBLIC_KEY = 'BEXMSArn82oKd3gzyipqhxFlhNmALsv4FUtXKC8sOanoGeWClAzsJdsOeEcJaqXGthmCzud41r8nERWUgq14cqQ'; // مفتاح VAPID العام (الخاص مش هنا خالص)
 
