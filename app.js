@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DZ';
+const APP_VERSION = '1.0.0 · 20261220EA';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -726,6 +726,7 @@ function dbRecordCount() {
 // نسخة على درايف من غير ربط جوجل: التطبيق بيبعت النسخة لسكربت Apps Script بيشتغل بحساب الدكتور،
 // فمفيش توكن ولا شاشة ولا دوسة. السر بيروح في نفس الطلب، والسكربت بيرفض أي طلب غلط.
 async function scriptBackupNow() {
+  if (!scriptAllowed()) { logErr('نسخة درايف', 'مش الموقع الحقيقي — مفيش إرسال'); throw new Error('النسخ شغال من الموقع بس'); }
   const url = String(db.settings.backupUrl || SCRIPT_URL || '').trim();
   const secret = String(db.settings.backupSecret || SCRIPT_SECRET || '').trim();
   if (!url || !secret) throw new Error('النسخ بدون ربط مش متظبط');
@@ -5429,6 +5430,12 @@ const FORMS = {
 // دوسة واحدة بس: إذن الإشعارات. بعدها كل حاجة (المستلزمات، الديون، فشل النسخ) بتيجي لوحدها.
 // سكربت الدكتور (Apps Script) — النسخ بدون ربط ومزامنة الملخص. الرابط والسر جوّه التطبيق
 // عشان هو ما يعملش أي إعداد. السر ده لازم يتحط في السكربت بـ setSecret.
+// السكربت بتاع الدكتور بيتكلم بس من الموقع الحقيقي. أي بيئة تانية (لوكال، ملف، أوريجن غريب)
+// مايحاولش يبعت خالص — عشان مفيش تست يقدر يكتب نسخة في درايفه.
+const SCRIPT_ORIGIN = 'https://3slambadr-svg.github.io';
+function scriptAllowed() {
+  try { return location.origin === SCRIPT_ORIGIN; } catch (e) { return false; }
+}
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwfIV09q1dJBERdfQtJbIbPiiqtqVY5Ji8UTLfZsFqDVPaVwMlQHVFgEx5QMn-VJ0ZMfQ/exec';
 const SCRIPT_SECRET = 'clinic2026K9x4';
 const DIGEST_PUBLIC = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxdWhv+bldKsumhYXNpDMyDO3bVF3FpDCJneOZhzrqAs0QxHM0/lsGdEG0OP3g7C3HlN2JY+dI1DejpDwGkAcMlBaMP0q0C5MX91mLLvxwg9uk8yndeF+4uC48e8meS+IKFI3N1sgPunhDFvMrhVYvCsrqujHANoZhHFKjWs7InoiIM7uyYmApQbaDgTIxDl15KBBk4EIONskpeakYwUFtPeNhwk5NpXNEJk3Y/XII1dEjDdd1kaYS+OSbCeF4rEM7Vt7AvHrDL2Hc+CzV8D8mQL8wYN9WFXIHDXNGyMTTHDNWAZqXTLRI0bjr0OBrLmh+tkId7dScIO2pkN6t4SB2wIDAQAB'; // المفتاح العام لتشفير الملخص (الخاص مش هنا)
@@ -5533,6 +5540,7 @@ async function notifCatchUp() {
 }
 
 async function notifPost(payload) {
+  if (!scriptAllowed()) return null;
   const url = String(db.settings.backupUrl || SCRIPT_URL || '').trim();
   const secret = String(db.settings.backupSecret || SCRIPT_SECRET || '').trim();
   if (!url || !secret) return null;
