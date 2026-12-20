@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DK';
+const APP_VERSION = '1.0.0 · 20261220DL';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1536,6 +1536,16 @@ function rolledNote(rec) {
   return 'متحوّل من ' + from + (n > 1 ? ' · اتأجل ' + n + ' مرات' : '');
 }
 
+function isToday(iso) {
+  try { const d = new Date(iso); return !isNaN(d) && dmy(d.toISOString().slice(0, 10)) === dmy(todayISO()); } catch (e) { return false; }
+}
+function rollNotifText(n, rb, rf) {
+  const parts = [];
+  if (rb) parts.push(rb + ' حجز');
+  if (rf) parts.push(rf + ' متابعة');
+  return n + ' موعد فات يومه واتحوّل لليوم' + (parts.length ? ' (' + parts.join(' و') + ')' : '') + ' — علّمهم حضور أو لم يحضر';
+}
+
 function rolloverDue() {
   if (!db) return 0;
   // من غير صلاحية حجوزات منلمسش حاجة — عشان مفيش حفظ يترفض من السحابة على أجهزة المساعدين
@@ -1571,7 +1581,15 @@ function rolloverDue() {
     if (!f || !f.id || f.done || f.cancelled || !f.date || f.date >= t) return;
     move('followups', f);
   });
-  if (n) saveDB();
+  if (n) {
+    saveDB();
+    // إشعار بيفضل في الشريط: عشان لو فتح التطبيق ومش باصص ميفوتوش إن مواعيده اتحولت
+    try {
+      const rb = (db.bookings || []).filter(function (b) { return b && Number(b.rollCount) > 0 && isToday(b.rolledAt); }).length;
+      const rf = (db.followups || []).filter(function (f) { return f && Number(f.rollCount) > 0 && isToday(f.rolledAt); }).length;
+      notifNow('مواعيد اتحولت لوحدها', rollNotifText(n, rb, rf), 'bookings');
+    } catch (e) {}
+  }
   return n;
 }
 
@@ -5447,6 +5465,10 @@ async function publishDigest() {
     clinic: db.clinic.name,
     supplies: (db.supplies || []).filter(s => s.status === 'need').map(s => ({ name: s.name, qty: Number(s.qty) || 0 })),
     debts: overdueList().map(o => ({ id: o.patient.id, name: o.patient.name, amount: o.balance, last: o.last || '', days: o.days, mark: debtMark(o.days) })).filter(d => d.mark > 0),
+    rolls: (db.bookings || []).filter(b => b && b.status === 'booked' && Number(b.rollCount) > 0 && isToday(b.rolledAt))
+      .map(b => ({ kind: 'حجز', name: b.patientName || patientName(b.patientId), from: b.origDate || '', n: Number(b.rollCount) || 0 }))
+      .concat((db.followups || []).filter(f => f && !f.done && !f.cancelled && Number(f.rollCount) > 0 && isToday(f.rolledAt))
+        .map(f => ({ kind: 'متابعة', name: patientName(f.patientId), from: f.origDate || '', n: Number(f.rollCount) || 0 }))),
     sub: sub && sub.toJSON ? sub.toJSON() : null
   };
   try {
