@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220CY';
+const APP_VERSION = '1.0.0 · 20261220CZ';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1169,6 +1169,7 @@ function nav(route, param) {
   window.scrollTo(0, 0);
 }
 
+let lastViewKey = '';
 function render() {
   const u = currentUser();
   if (!u) return showLock();
@@ -1204,6 +1205,17 @@ function render() {
     console.error(e);
     $('#view').innerHTML = `<div class="card"><h2>حصل خطأ في عرض الصفحة</h2><p class="muted small">${esc(e.message)}</p></div>`;
   }
+  // حركة دخول الصفحة: بتحصل لما القسم يتغيّر بس (مش مع كل تحديث صغير) عشان متبقاش مزعجة أو بطيئة
+  try {
+    const viewEl = $('#view');
+    const key = state.route + '|' + (state.param || '');
+    if (viewEl && key !== lastViewKey) {
+      lastViewKey = key;
+      viewEl.classList.remove('view-enter');
+      void viewEl.offsetWidth;
+      viewEl.classList.add('view-enter');
+    }
+  } catch (e) {}
   updateBell();
   if (state.route === 'settings') wirePresence();
   if (state.route === 'settings' && cloudEnabled() && can('settings')) loadBackupList();
@@ -2822,6 +2834,10 @@ function openModal(title, bodyHTML, opts) {
   $('#modalTitle').textContent = title;
   $('#modalBody').innerHTML = bodyHTML;
   $('#modal').hidden = false;
+  try {
+    const card = $('#modal .modal-card');
+    if (card) { card.style.animation = 'none'; void card.offsetWidth; card.style.animation = ''; }
+  } catch (e) {}
   document.body.style.overflow = 'hidden';
   const first = $('#modalBody input:not([type=hidden]), #modalBody select, #modalBody textarea');
   if (first && opts.focus !== false) setTimeout(() => first.focus(), 60);
