@@ -760,3 +760,4 @@ body{overscroll-behavior-y:contain}
 .sup-stats{display:grid; grid-template-columns:repeat(3,1fr); gap:8px}
 .sup-stats .stat{padding:8px 10px}
 .sup-stats .stat .val{font-size:1.15rem}
+.store-money b small{font-size:.62rem; font-weight:600; color:var(--muted)}

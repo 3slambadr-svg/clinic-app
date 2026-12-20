@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220CO';
+const APP_VERSION = '1.0.0 · 20261220CP';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -3564,9 +3564,9 @@ function viewSupplies() {
       </div>
       ${s.phone ? `<div class="small muted" dir="ltr" style="margin-top:2px">${esc(s.phone)}</div>` : ''}
       <div class="store-money">
-        <div><span>كان عليا</span><b>${money(storeOpening(s.id))}</b></div>
-        <div><span>دفعت</span><b>${money(paid)}</b></div>
-        <div><span>يتبقى</span><b class="${left > 0.001 ? 'due' : ''}">${money(left)}</b>${left < -0.001 ? '<small class="muted" style="display:block;font-size:.62rem">دفعت زيادة</small>' : ''}</div>
+        <div><span>كان عليا</span><b>${plainMoney(storeOpening(s.id))} <small>ج.م</small></b></div>
+        <div><span>دفعت</span><b>${plainMoney(paid)} <small>ج.م</small></b></div>
+        <div><span>يتبقى</span><b class="${left > 0.001 ? 'due' : ''}">${plainMoney(left)} <small>ج.م</small></b>${left < -0.001 ? '<small class="muted" style="display:block;font-size:.62rem">دفعت زيادة</small>' : ''}</div>
       </div>
       <div class="row wrap" style="gap:8px;margin-top:10px">
         ${need.length ? `<button class="btn sm" data-act="sendSupplyWa" data-id="${esc(s.id)}">${waIcon(16)} ابعت الطلب (${need.length})</button>
@@ -3670,9 +3670,9 @@ function storeLogModal(storeId) {
   const pays = storePays(storeId);
   openModal('دفعات ' + s.name, `
     <div class="store-money" style="margin-bottom:10px">
-      <div><span>كان عليا</span><b>${money(storeOpening(s.id))}</b></div>
-      <div><span>دفعت</span><b>${money(storePaid(s.id))}</b></div>
-      <div><span>يتبقى</span><b class="${storeLeft(s.id) > 0.001 ? 'due' : ''}">${money(storeLeft(s.id))}</b></div>
+      <div><span>كان عليا</span><b>${plainMoney(storeOpening(s.id))} <small>ج.م</small></b></div>
+      <div><span>دفعت</span><b>${plainMoney(storePaid(s.id))} <small>ج.م</small></b></div>
+      <div><span>يتبقى</span><b class="${storeLeft(s.id) > 0.001 ? 'due' : ''}">${plainMoney(storeLeft(s.id))} <small>ج.م</small></b></div>
     </div>
     ${pays.length ? `<div class="sup-list">${pays.map(p => `<div class="sup-row">
       <div class="sup-id"><b>${money(p.amount)}</b><small>${dmy(p.date)}${p.note ? ' · ' + esc(p.note) : ''}</small></div>
