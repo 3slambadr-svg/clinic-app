@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220ER';
+const APP_VERSION = '1.0.0 · 20261220ES';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -5910,6 +5910,17 @@ async function publishDigest() {
   try {
     const enc = await encryptDigest(body);
     enc.at = body.at;
+    // نسخة كاملة مشفّرة في نفس المستند: عشان النسخة الاحتياطية تتعمل من برّه
+    // (السيرفر) حتى لو التطبيق مقفول، من غير ما بيانات المرضى تبقى مقروءة لأي حد.
+    try {
+      if (window.BackupCore && BackupCore.snapshotFromDB && BackupCore.encodePayload) {
+        const snap = BackupCore.snapshotFromDB(db);
+        if (snap && snap.records) {
+          const pay = await BackupCore.encodePayload(snap);
+          enc.bak = await encryptDigest({ at: snap.takenAt, records: snap.records, encoding: pay.encoding, b64: pay.payload });
+        }
+      }
+    } catch (e) { logErr('نسخ احتياطي', 'تجهيز النسخة للسيرفر: ' + ((e && e.message) || e)); }
     await Cloud.setPublicDoc('digest', enc);
     db.settings.digestAt = body.at;
     saveDB(true);
