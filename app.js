@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DN';
+const APP_VERSION = '1.0.0 · 20261220DP';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1194,7 +1194,8 @@ const ROUTES = [
   { id: 'supplies', label: 'مستلزمات العيادة', icon: 'box', perm: 'expenses' },
   { id: 'prescriptions', label: 'الروشتات', icon: 'pill', perm: 'prescribe' },
   { id: 'reports', label: 'التقارير', icon: 'chart', perm: 'reports' },
-  { id: 'settings', label: 'الإعدادات', icon: 'gear', perm: 'settings' }
+  { id: 'settings', label: 'الإعدادات', icon: 'gear', perm: 'settings' },
+  { id: 'notifications', label: 'الإشعارات', icon: 'bell' }
 ];
 const BOTTOM = ['dashboard', 'bookings', 'patients', 'reports'];
 
@@ -1264,7 +1265,7 @@ function render() {
     dashboard: viewDashboard, bookings: viewBookings, patients: viewPatients,
     patient: viewPatient, accounts: viewAccounts, expenses: viewExpenses, supplies: viewSupplies,
     prescriptions: viewPrescriptions, prescription: viewPrescription,
-    reports: viewReports, settings: viewSettings, 'wa-missing': viewWaMissing
+    reports: viewReports, settings: viewSettings, notifications: viewNotifications, 'wa-missing': viewWaMissing
   };
   const fn = views[state.route] || viewDashboard;
   const cu = currentUser();
@@ -2657,6 +2658,24 @@ function barChart(days, rev, exp) {
 }
 
 /* ---------------------------- SETTINGS ---------------------------- */
+function notifCardHTML() {
+  return `<div class="card" style="border-color:var(--accent)">
+    <h3 style="margin-top:0">${icon('bell', 18)} الإشعارات</h3>
+    ${notifOn() ? `<p class="small muted">الإشعارات شغالة على الجهاز ده. هتوصلك لوحدها: مواعيد اتحولت لوحدها، يوم المستلزمات (الأربع والسبت 9 بالليل)، تذكير الديون (7 / 15 / 30 يوم وبعد كده كل 15)، وتقارير اليوم والأسبوع والشهر والسنة.</p>
+      <p class="hint" style="margin-top:6px">${db.settings.notifDigestAt ? 'آخر مزامنة: ' + esc(fmtStamp(db.settings.notifDigestAt)) : 'لسه ما اتزامنتش'}</p>
+      <div class="row wrap" style="gap:8px;margin-top:8px">
+        <button class="btn ghost sm" type="button" data-act="notifTest">جرّب إشعار</button>
+        <button class="btn ghost sm" type="button" data-act="notifSync">زامن دلوقتي</button>
+      </div>` : `<p class="small muted">دوسة واحدة بس على الزرار اللي تحت، وبعدها كل التنبيهات بتيجي لوحدها على شاشة الموبايل حتى لو التطبيق مقفول.</p>
+      <p class="hint" style="margin:6px 0 10px">كل واحد بيفعّلها على جهازه هو — المدير والمساعدين كلهم.</p>
+      <button class="btn" type="button" data-act="notifEnable">اسمح بالإشعارات</button>`}
+  </div>`;
+}
+
+function viewNotifications() {
+  return notifCardHTML();
+}
+
 function viewSettings() {
   const u = currentUser();
   const isAdmin = u.role === 'admin';
@@ -2861,16 +2880,7 @@ function viewSettings() {
     </div>
   </div>
 
-  <div class="card">
-    <h3>الإشعارات</h3>
-    ${notifOn() ? `<p class="small muted">الإشعارات شغالة. هتوصلك لوحدها: يوم المستلزمات (الأربع والسبت 9 بالليل)، وتذكير الديون (7 / 15 / 30 يوم وبعد كده كل 15)، ولو النسخ على درايف وقف.</p>
-      <p class="hint" style="margin-top:6px">${db.settings.notifDigestAt ? 'آخر مزامنة: ' + esc(fmtStamp(db.settings.notifDigestAt)) : 'لسه ما اتزامنتش'}</p>
-      <div class="row wrap" style="gap:8px;margin-top:8px">
-        <button class="btn ghost sm" type="button" data-act="notifTest">جرّب إشعار</button>
-        <button class="btn ghost sm" type="button" data-act="notifSync">زامن دلوقتي</button>
-      </div>` : `<p class="small muted">دوسة واحدة بس: توافق على الإشعارات، وبعدها كل التنبيهات بتيجي لوحدها على شاشة الموبايل حتى لو التطبيق مقفول.</p>
-      <button class="btn" type="button" data-act="notifEnable" style="margin-top:8px">شغّل الإشعارات</button>`}
-  </div>
+  ${notifCardHTML()}
 
   <div class="card">
     <h3>تحديث التطبيق</h3>
