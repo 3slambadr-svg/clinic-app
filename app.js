@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220EG';
+const APP_VERSION = '1.0.0 · 20261220EH';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -5706,8 +5706,8 @@ async function showLocalNotif(it) {
       renotify: false,
       dir: 'rtl',
       lang: 'ar',
-      icon: new URL('./notif-icon-512.png', self.registration ? self.registration.scope : location.href).href,
-      badge: new URL('./badge-192.png', location.href).href,
+      icon: new URL('./notif-icon-192.png', self.registration ? self.registration.scope : location.href).href,
+      badge: new URL('./badge-96.png', location.href).href,
       vibrate: [80, 40, 80],
       data: { route: it.route || 'dashboard', id: it.id || '' }
     });

@@ -1,7 +1,7 @@
 /* Service worker: تشغيل أوفلاين + تحديث سريع */
-const CACHE = 'clinic-app-v155';
+const CACHE = 'clinic-app-v156';
 const CORE = ['./', './index.html', './styles.css', './app.js'];
-const ASSETS = ['./', './index.html', './styles.css', './app.js', './drive.js', './oldbackup.js', './rx-canvas.js', './rx-letterhead.jpg', './backup.js', './firebase-config.js', './firebase-sync.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './notif-icon-192.png', './notif-icon-512.png', './badge-96.png', './badge-192.png', './icon-maskable-512.png', './apple-touch-icon.png', './logo-tile.png'];
+const ASSETS = ['./', './index.html', './styles.css', './app.js', './drive.js', './oldbackup.js', './rx-canvas.js', './rx-letterhead.jpg', './backup.js', './firebase-config.js', './firebase-sync.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './notif-icon-192.png', './notif-icon-512.png', './badge-96.png', './icon-maskable-512.png', './apple-touch-icon.png', './logo-tile.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
@@ -127,8 +127,8 @@ self.addEventListener('push', (e) => {
     body: d.body || '',
     tag: d.tag || 'clinic',
     dir: 'rtl', lang: 'ar',
-    icon: base + 'notif-icon-512.png',
-    badge: base + 'badge-192.png',
+    icon: base + 'notif-icon-192.png',
+    badge: base + 'badge-96.png',
     image: d.image || undefined,
     vibrate: [80, 40, 80],
     data: { route: (d.data && d.data.route) || d.route || 'dashboard', id: (d.data && d.data.id) || d.id || '' }
