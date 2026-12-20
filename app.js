@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220EA';
+const APP_VERSION = '1.0.0 · 20261220EB';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -5922,6 +5922,29 @@ function init() {
     document.addEventListener(ev, function (e) { e.preventDefault(); }, { passive: false });
   });
   document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+
+  // منع سحب المتصفح للتحديث: التطبيق مش صفحة ويب. لو إحنا في أول الصفحة والسحب لتحت، بنمسك الحركة.
+  // مش بنلمس السحب العادي ولا شيتات ولا القائمة الجانبية.
+  (function () {
+    let startY = 0, armed = false;
+    const inOverlay = function () {
+      const m = document.querySelector('#modal');
+      const sb = document.querySelector('#sidebar');
+      return (m && !m.hidden) || (sb && sb.classList.contains('open'));
+    };
+    document.addEventListener('touchstart', function (e) {
+      if (!e.touches || e.touches.length !== 1) { armed = false; return; }
+      armed = (window.scrollY <= 0) && !inOverlay();
+      startY = e.touches[0].clientY;
+    }, { passive: true });
+    document.addEventListener('touchmove', function (e) {
+      if (!armed || !e.touches || e.touches.length !== 1) return;
+      if (inOverlay()) { armed = false; return; }
+      const dy = e.touches[0].clientY - startY;
+      if (dy > 0 && window.scrollY <= 0) e.preventDefault();
+    }, { passive: false });
+    document.addEventListener('touchend', function () { armed = false; }, { passive: true });
+  })();
 
   window.ClinicApp = {
     getDB: () => db,
