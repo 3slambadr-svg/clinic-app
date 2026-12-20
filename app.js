@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220EP';
+const APP_VERSION = '1.0.0 · 20261220EQ';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -2620,7 +2620,7 @@ function viewReports() {
   // ملخص الفترة: في مخصص بيطلع فوق على طول تحت التواريخ، وفي الباقي مكانه
   const summaryBlock = `<h3 style="margin:22px 0 0">ملخص الفترة</h3>
   <div class="grid stats4" style="margin-top:10px">
-    <div class="stat"><div class="lbl">زيارات</div><div class="val">${visits.length}</div><div class="hint">${patientsWord(Object.keys(patientsIn).length)}</div></div>
+    <div class="stat"><div class="lbl">مريض مختلف</div><div class="val">${Object.keys(patientsIn).length}</div><div class="hint">${visitsWord(visits.length)}</div></div>
     <div class="stat"><div class="lbl">قيمة الخدمات</div><div class="val">${money(servicesTotal)}</div><div class="hint">إجمالي الأسعار</div></div>
     <div class="stat ok"><div class="lbl">المحصّل</div><div class="val">${money(collected)}</div><div class="hint">${payments.length} دفعة</div></div>
     <div class="stat"><div class="lbl">المصروفات</div><div class="val">${money(expTotal)}</div><div class="hint">${expenses.length} مصروف</div></div>
