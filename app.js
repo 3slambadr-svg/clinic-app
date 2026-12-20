@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DW';
+const APP_VERSION = '1.0.0 · 20261220DZ';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1272,6 +1272,7 @@ function nav(route, param) {
 }
 
 let lastViewKey = '';
+let viewAnimTimer = null;
 function render() {
   const u = currentUser();
   if (!u) return showLock();
@@ -1316,6 +1317,12 @@ function render() {
       viewEl.classList.remove('view-enter');
       void viewEl.offsetWidth;
       viewEl.classList.add('view-enter');
+      // الحركة للانتقال بين الشاشات بس: الكلاس بيتشال بعدها، فمفيش إعادة حركة ولا تفريغ
+      // للصفحة لما البيانات تتحدث وهي مفتوحة (ده اللي كان بيعمل التكرار والوميض في ملف المريض)
+      clearTimeout(viewAnimTimer);
+      viewAnimTimer = setTimeout(function () {
+        try { viewEl.classList.remove('view-enter'); } catch (e) {}
+      }, 520);
     }
   } catch (e) {}
   updateBell();
