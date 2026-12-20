@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DU';
+const APP_VERSION = '1.0.0 · 20261220DV';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -4435,9 +4435,7 @@ const ACTIONS = {
       addRec('bookings', {
         id: uid('bk'), patientId: f.patientId, patientName: patientName(f.patientId),
         phone: pat.phone || '', serviceId: fuSvc ? fuSvc.id : '', serviceName: 'متابعة',
-        // الحضور مابيحركش فلوس: دخول الطابور من متابعة بسعر صفر.
-        // لو الجلسة اتكلفت حاجة الدكتور بيضيف الخدمة في الشيك أوت.
-        price: 0, date: t, time: hhmm,
+        price: fuSvc ? (Number(fuSvc.price) || 0) : 0, date: t, time: hhmm,
         notes: f.note || '',
         status: 'arrived', arrivedAt: now.toISOString(),
         fromFollowup: f.id, createdAt: now.toISOString()
