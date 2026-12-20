@@ -3407,13 +3407,15 @@ function recItemsHTML(x, opts) {
 }
 
 /* ---------- محرّر الخدمات (بيستخدم في الحجز والزيارة وخلص الحساب) ---------- */
-function svcLineHTML(it) {
+function svcLineHTML(it, opts) {
   it = it || {};
   const cat = it.serviceId ? serviceById(it.serviceId) : null;
   const v = (it.price === '' || it.price == null) ? '' : it.price;
+  const noPrice = !!(opts && opts.noPrice);   // السعر مخفي عن غير المدير (القيمة بتفضل موجودة للحساب)
   return `<div class="svc-line" data-svc-line data-sid="${esc(it.serviceId || '')}" data-cat="${cat ? (Number(cat.price) || 0) : ''}">
     <input class="svc-name" name="svcName" value="${esc(it.name || '')}" placeholder="اسم الخدمة" autocomplete="off">
-    <input class="svc-price" name="svcPrice" type="number" step="1" min="0" inputmode="numeric" value="${v}" placeholder="0" aria-label="السعر">
+    ${noPrice ? `<input class="svc-price" name="svcPrice" type="hidden" value="${v}">`
+      : `<input class="svc-price" name="svcPrice" type="number" step="1" min="0" inputmode="numeric" value="${v}" placeholder="0" aria-label="السعر">`}
     <button class="icon-btn svc-del" type="button" data-act="svcDel" title="شيل الخدمة" aria-label="شيل الخدمة">×</button>
     <small class="svc-note" data-svc-note></small>
   </div>`;
@@ -3428,7 +3430,7 @@ function svcEditorHTML(items, discount, opts) {
         ${activeServices().map(s => `<option value="${s.id}" data-price="${Number(s.price) || 0}" data-name="${esc(s.name)}">${esc(s.name)}${noPrice ? '' : ' — ' + plainMoney(s.price) + ' ج.م'}</option>`).join('')}
         <option value="__custom" data-price="" data-name="">خدمة بسعر مخصص (اكتب الاسم)</option>
       </select></label>
-    <div class="svc-lines" data-svc-lines>${list.map(svcLineHTML).join('')}</div>
+    <div class="svc-lines" data-svc-lines>${list.map(x => svcLineHTML(x, opts)).join('')}</div>
     <div class="svc-tot"${noPrice ? ' hidden' : ''}>
       <div class="svc-row"><span>الخدمات</span><b data-svc-gross></b></div>
       <label class="field svc-disc-field"><span>خصم (اختياري)</span>
@@ -3443,7 +3445,9 @@ function svcAddLine(box, it) {
   if (!box) return;
   const lines = box.querySelector('[data-svc-lines]');
   if (!lines) return;
-  lines.insertAdjacentHTML('beforeend', svcLineHTML(it));
+  // السعر مخفي لغير المدير كمان في السطور اللي بتتضاف بعد فتح الشاشة
+  const hidePrice = !!(box.closest('.svc-editor') && box.closest('.svc-editor').querySelector('.svc-tot[hidden]'));
+  lines.insertAdjacentHTML('beforeend', svcLineHTML(it, { noPrice: hidePrice }));
   const all = lines.querySelectorAll('[data-svc-line]');
   const row = all[all.length - 1];
   if (row) {
