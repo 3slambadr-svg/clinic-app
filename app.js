@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220EN';
+const APP_VERSION = '1.0.0 · 20261220EO';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -2517,6 +2517,13 @@ function viewReports() {
   const periodAct = periodActivity(from, to);
   const periodPatients = periodAct.length;
   const isCustom = state.reportPeriod === 'custom';
+  // اختصارات الفترة: تختار اليوم أو الفترة بضغطة بدل ما تكتب التاريخ
+  const tISO = todayISO();
+  const quickOn = (k) => k === 'today' ? (from === tISO && to === tISO)
+    : k === 'yesterday' ? (from === addDays(tISO, -1) && to === addDays(tISO, -1))
+      : k === 'd7' ? (from === addDays(tISO, -6) && to === tISO)
+        : (from === addDays(tISO, -29) && to === tISO);
+  const dayCount = Math.max(1, Math.round((new Date(to + 'T00:00:00') - new Date(from + 'T00:00:00')) / 86400000) + 1);
 
   // مخصص: كل حاجة بالتفصيل — كل مريض باسمه، وكل دفعة، وكل مصروف
   const patientRows = periodAct.map(x => {
@@ -2609,6 +2616,18 @@ function viewReports() {
   </div>`;
   const showTodayCards = state.reportPeriod === 'today';
 
+  // ملخص الفترة: في مخصص بيطلع فوق على طول تحت التواريخ، وفي الباقي مكانه
+  const summaryBlock = `<h3 style="margin:22px 0 0">ملخص الفترة</h3>
+  <div class="grid stats4" style="margin-top:10px">
+    <div class="stat"><div class="lbl">حالات</div><div class="val">${visits.length}</div><div class="hint">${Object.keys(patientsIn).length} مرضى</div></div>
+    <div class="stat"><div class="lbl">قيمة الخدمات</div><div class="val">${money(servicesTotal)}</div><div class="hint">إجمالي الأسعار</div></div>
+    <div class="stat ok"><div class="lbl">المحصّل</div><div class="val">${money(collected)}</div><div class="hint">${payments.length} دفعة</div></div>
+    <div class="stat"><div class="lbl">المصروفات</div><div class="val">${money(expTotal)}</div><div class="hint">${expenses.length} مصروف</div></div>
+  </div>
+  <div class="grid k2" style="margin-top:14px">
+    <div class="stat ${netCash >= 0 ? 'ok' : 'danger'}"><div class="lbl">صافي الكاش</div><div class="val">${money(netCash)}</div><div class="hint">المحصّل − المصروفات</div></div>
+  </div>`;
+
   return `
   <div class="page-head"><h1>التقارير</h1><div class="spacer"></div>
     <div class="seg">
@@ -2616,13 +2635,21 @@ function viewReports() {
         `<button class="${state.reportPeriod === k ? 'on' : ''}" data-act="reportPeriod" data-p="${k}">${l}</button>`).join('')}
     </div>
   </div>
-  ${state.reportPeriod === 'custom' ? `<div class="card" style="margin-bottom:14px"><div class="row wrap" style="gap:8px">
-    <label class="field" style="margin:0"><span>من</span><input type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="16/12/2026" value="${dmy(state.reportFrom)}" data-act="reportFromTxt"></label>
-    <label class="field" style="margin:0"><span>لـ</span><input type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="16/12/2026" value="${dmy(state.reportTo)}" data-act="reportToTxt"></label>
-  </div>
-  <p class="hint" style="margin:8px 0 0">التاريخ بالشكل: يوم/شهر/سنة</p></div>` : ''}
-  <p class="muted small" style="margin-bottom:12px">${esc(label)} · ${dmy(from)} → ${dmy(to)}</p>
+  ${state.reportPeriod === 'custom' ? `<div class="card rep-custom" style="margin-bottom:12px">
+    <div class="rep-presets">
+      ${[['today', 'النهاردة'], ['yesterday', 'إمبارح'], ['d7', 'آخر 7 أيام'], ['d30', 'آخر 30 يوم']].map(([k, l]) =>
+        `<button class="rep-preset ${quickOn(k) ? 'on' : ''}" data-act="repQuick" data-p="${k}">${l}</button>`).join('')}
+    </div>
+    <div class="rep-dates">
+      <label class="field" style="margin:0"><span>من</span><input type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="16/12/2026" value="${dmy(state.reportFrom)}" data-act="reportFromTxt"></label>
+      <label class="field" style="margin:0"><span>لـ</span><input type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="16/12/2026" value="${dmy(state.reportTo)}" data-act="reportToTxt"></label>
+    </div>
+    <div class="rep-chosen"><span class="rep-range"><span class="unit">من ${dmy(from)}</span><span class="unit">لـ ${dmy(to)}</span></span><span class="pill info">${dayCount === 1 ? 'يوم واحد' : dayCount === 2 ? 'يومين' : dayCount <= 10 ? dayCount + ' أيام' : dayCount + ' يوم'}</span></div>
+    <p class="hint" style="margin:8px 0 0">التاريخ بالشكل: يوم/شهر/سنة — أو اختار من فوق على طول</p>
+  </div>` : ''}
+  ${state.reportPeriod === 'custom' ? '' : `<p class="muted small" style="margin-bottom:12px">${esc(label)} · ${dmy(from)} → ${dmy(to)}</p>`}
 
+  ${isCustom ? summaryBlock : ''}
   ${isCustom ? `<div class="rep-pair">
     <div class="stat"><div class="lbl">مرضى دخلوا العيادة في الفترة المختارة</div><div class="val">${periodPatients}</div>
       <div class="hint">${visits.length} زيارة · عدد المرضى المختلفين</div></div>
@@ -2655,16 +2682,7 @@ function viewReports() {
     </div>` : `<p class="muted small" style="margin-top:8px">مفيش مدفوعات النهاردة.</p>`}
   </div>` : ''}
 
-  <h3 style="margin:22px 0 0">ملخص الفترة</h3>
-  <div class="grid stats4" style="margin-top:10px">
-    <div class="stat"><div class="lbl">حالات</div><div class="val">${visits.length}</div><div class="hint">${Object.keys(patientsIn).length} مرضى</div></div>
-    <div class="stat"><div class="lbl">قيمة الخدمات</div><div class="val">${money(servicesTotal)}</div><div class="hint">إجمالي الأسعار</div></div>
-    <div class="stat ok"><div class="lbl">المحصّل</div><div class="val">${money(collected)}</div><div class="hint">${payments.length} دفعة</div></div>
-    <div class="stat"><div class="lbl">المصروفات</div><div class="val">${money(expTotal)}</div><div class="hint">${expenses.length} مصروف</div></div>
-  </div>
-  <div class="grid k2" style="margin-top:14px">
-    <div class="stat ${netCash >= 0 ? 'ok' : 'danger'}"><div class="lbl">صافي الكاش</div><div class="val">${money(netCash)}</div><div class="hint">المحصّل − المصروفات</div></div>
-  </div>
+  ${isCustom ? '' : summaryBlock}
 
   ${methodsCard}
 
@@ -4950,6 +4968,15 @@ const ACTIONS = {
     state.reportPeriod = el.dataset.p; state.repPayAll = false;
     // أول مرة يفتح مخصص يبدأ من أول الشهر لحد النهاردة، وهو يعدّل من بعد كده
     if (el.dataset.p === 'custom' && state.reportFrom === state.reportTo) state.reportFrom = todayISO().slice(0, 8) + '01';
+    render();
+  },
+  repQuick: (el) => {
+    const t = todayISO(); const k = el.dataset.p;
+    if (k === 'today') { state.reportFrom = t; state.reportTo = t; }
+    else if (k === 'yesterday') { const y = addDays(t, -1); state.reportFrom = y; state.reportTo = y; }
+    else if (k === 'd7') { state.reportFrom = addDays(t, -6); state.reportTo = t; }
+    else { state.reportFrom = addDays(t, -29); state.reportTo = t; }
+    state.repPayAll = false;
     render();
   },
   repPayAll: () => { state.repPayAll = !state.repPayAll; render(); },

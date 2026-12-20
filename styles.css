@@ -829,3 +829,17 @@ body{overscroll-behavior-y:none}
 @media (prefers-reduced-motion: reduce){
   #view.view-enter, #view.view-enter > *, .modal-card, .modal-scrim, .toast{animation:none !important}
 }
+
+/* مخصص: اختصارات الفترة والتواريخ جنب بعض عشان التفاصيل تطلع فوق على طول */
+.rep-presets{display:flex; gap:8px; overflow-x:auto; padding-bottom:2px; margin-bottom:12px; scrollbar-width:none}
+.rep-presets::-webkit-scrollbar{display:none}
+.rep-preset{flex:0 0 auto; border:1px solid var(--line); background:var(--surface-2); color:var(--text);
+  border-radius:999px; padding:8px 14px; font-size:.84rem; font-weight:700; cursor:pointer; font-family:inherit}
+.rep-preset.on{background:var(--primary); border-color:var(--primary); color:#fff}
+.rep-dates{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+.rep-dates .field input{font-size:1rem; padding:12px 10px; text-align:center; letter-spacing:.5px}
+.rep-chosen{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:12px;
+  padding-top:10px; border-top:1px solid var(--line); font-size:.86rem; font-weight:700}
+.rep-chosen .rep-range{display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0}
+.rep-chosen .unit{display:inline-block; direction:rtl; white-space:nowrap; font-variant-numeric:tabular-nums;
+  background:var(--surface-2); border-radius:999px; padding:4px 10px; font-size:.82rem}
