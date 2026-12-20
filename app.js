@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DR';
+const APP_VERSION = '1.0.0 · 20261220DS';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -3235,7 +3235,7 @@ function bookingModal(id) {
       ${patientPickerHTML(b ? b.patientId : '')}</label>
     <div class="field-row">
       <label class="field"><span>أو اسم مريض جديد</span><input name="newName" placeholder="اسم المريض"></label>
-      <label class="field"><span>رقم الواتساب</span><input name="newPhone" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx"></label>
+      <label class="field"><span>رقم الواتساب</span><input name="newPhone" inputmode="tel" dir="ltr" value="${esc((pat && pat.phone) || '')}" placeholder="01xxxxxxxxx"></label>
     </div>
     <label class="field"><span>العنوان (اختياري)</span><input name="address" value="${esc((pat && pat.address) || '')}" placeholder="عنوان المريض"></label>
     ${svcEditorHTML(items, disc)}
@@ -4528,6 +4528,15 @@ const ACTIONS = {
     if (inp) inp.value = el.dataset.name || '';
     if (clear) clear.hidden = false;
     if (list) { list.hidden = true; list.innerHTML = ''; }
+    // بيانات المريض المحفوظة تظهر في الفورم بدل ما تتكتب تاني
+    const form = wrap.closest('form');
+    const pat = patientById(el.dataset.id);
+    if (form && pat) {
+      const ph = form.querySelector('input[name=newPhone]');
+      const ad = form.querySelector('input[name=address]');
+      if (ph) { ph.value = pat.phone || ''; ph.dataset.fromPatient = '1'; }
+      if (ad) { ad.value = pat.address || ''; ad.dataset.fromPatient = '1'; }
+    }
     if (inp) { try { inp.blur(); } catch (e) {} }
   },
   patPickClear: (el) => {
@@ -4537,6 +4546,13 @@ const ACTIONS = {
     const inp = wrap.querySelector('.pat-pick-input');
     const list = wrap.querySelector('.pat-pick-list');
     if (hid) hid.value = '';
+    const form2 = wrap.closest('form');
+    if (form2) {
+      ['newPhone', 'address'].forEach(function (nm) {
+        const f = form2.querySelector('input[name=' + nm + ']');
+        if (f && f.dataset.fromPatient) { f.value = ''; delete f.dataset.fromPatient; }
+      });
+    }
     if (inp) { inp.value = ''; try { inp.focus(); } catch (e) {} }
     if (el) el.hidden = true;
     if (list) { list.hidden = true; list.innerHTML = ''; }
