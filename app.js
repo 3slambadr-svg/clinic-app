@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220EJ';
+const APP_VERSION = '1.0.0 · 20261220EK';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -5344,6 +5344,8 @@ const FORMS = {
       addRec('bookings', Object.assign({ id: uid('bk'), status: 'booked', createdAt: new Date().toISOString(), by: (currentUser() || {}).name || '' }, rec));
     }
     closeModal(); render(); toast(id ? 'الحجز اتعدل' : 'الحجز اتسجل');
+    // الحجز الجديد لازم يطلع للسحابة على طول عشان إشعار «حجز جديد» يوصله في أسرع وقت
+    if (!id && notifOn()) { try { publishDigest().catch(function () {}); } catch (e) {} }
   },
 
   patient: (form) => {
