@@ -720,7 +720,8 @@ body{overscroll-behavior-y:none}
 .errlog-row{display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:8px; align-items:start;
   padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--surface-2); font-size:.74rem}
 .errlog-kind{font-weight:800; color:var(--danger); white-space:nowrap}
-.errlog-msg{min-width:0; overflow-wrap:anywhere; color:var(--text)}
+.errlog-msg{min-width:0; overflow-wrap:anywhere; color:var(--text); line-height:1.5}
+.errlog-raw{display:block; margin-top:3px; color:var(--muted); font-size:.64rem; line-height:1.35; word-break:break-word; opacity:.8}
 .errlog-t{color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums}
 @media(max-width:400px){ .errlog-row{grid-template-columns:minmax(0,1fr) auto} .errlog-kind{grid-column:1 / -1} }
 

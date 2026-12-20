@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220EB';
+const APP_VERSION = '1.0.0 · 20261220EC';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -265,10 +265,54 @@ function dbKey() { return cloudEnabled() ? DB_KEY_CLOUD_CACHE : DB_KEY; }
 let saveTimer = null;
 // سجل أخطاء صغير: آخر 20 حاجة فشلت أو اتقفلت، عشان لو حصلت مشكلة على جهاز حد نقدر نشوفها
 const ERR_KEY = 'clinic_err_log';
+// السطر اللي بيتقرأ في السجل بالعربي: بيقول حصل إيه ومعناه إيه، والتفاصيل التقنية بتتحفظ تحته بخط صغير.
+// أي سطر أقدم من تاريخ النسخة دي بيتشال أول ما النسخة تفتح (الأخطاء القديمة اللي اتصلحت مش ليها لازمة).
+const ERR_BUILD_AT = '2026-12-20T21:50:00+02:00';
+const ERR_PRUNE_KEY = 'clinic_err_log_prune';
+const ERR_PRUNED_KEY = 'clinic_err_log_pruned';
+function errArabic(kind, msg) {
+  const k = String(kind || '');
+  const m = String(msg || '');
+  if (/ServiceWorker|service worker|sw\.js/i.test(m)) {
+    return { ar: 'التطبيق ماعرفش يحدّث نفسه من النت. البيانات والشغل زي ما هما — جرّب تقفل التطبيق وتفتحه تاني بعد شوية نت.', raw: m };
+  }
+  if (!m || /^Script error\.?$/i.test(m)) return null; // مفيش تفاصيل — مش بنسجل سطر مالوش معنى
+  switch (k) {
+    case 'ملف ماحمّلش':
+      return { ar: 'ملف من التطبيق ماحمّلش من النت (' + (m.split('/').pop() || 'ملف') + '). لو التطبيق شغال عادي، مفيش حاجة تتعمل.', raw: m };
+    case 'تحديث الخلفية':
+      return { ar: 'التطبيق ماعرفش يحدّث نفسه من النت — هيحاول لوحده تاني.', raw: m };
+    case 'خطأ':
+      return { ar: 'حصل خطأ في التطبيق والشغل محفوظ. لو اتكرر، اقفل التطبيق وافتحه.', raw: m };
+    case 'وعد فشل':
+      return { ar: 'حاجة في التطبيق فشلت في نص الطلب والشغل محفوظ. لو اتكررت، اقفل التطبيق وافتحه.', raw: m };
+    case 'السحابة رفضت':
+      return { ar: 'السحابة رفضت تعديل واحد — التعديل محفوظ على الجهاز وهيتعاد لوحده.', raw: m };
+    case 'رفض السحابة':
+      return { ar: 'التعديل ماتزامنش مع السحابة — محفوظ على الجهاز وهيتعاد لوحده أول ما النت يرجع.', raw: m };
+    case 'نسخة درايف':
+      return { ar: 'النسخة الاحتياطية على درايف ماحصلتش. البيانات على الجهاز سليمة.', raw: m };
+    case 'مريض مرفوض':
+      return { ar: 'مريض ماتسجلش — مفيش اسم.', raw: m };
+    case 'زيارة مرفوضة': {
+      let why = 'البيانات ناقصة';
+      if (/مفيش مريض/.test(m)) why = 'المريض مش موجود';
+      else if (/مفيش خدمة/.test(m)) why = 'مفيش خدمة مختارة';
+      else if (/مفيش تاريخ/.test(m)) why = 'التاريخ ناقص';
+      return { ar: 'زيارة ماتسجلتش — ' + why + '.', raw: m };
+    }
+    case 'إشعارات':
+      return { ar: 'الإشعارات على الجهاز ده ماشتغلتش.', raw: m };
+    default:
+      return { ar: 'حصلت مشكلة: ' + (k || 'حاجة') + '.', raw: m };
+  }
+}
 function logErr(kind, msg) {
   try {
+    const a = errArabic(kind, msg);
+    if (!a) return;
     const arr = JSON.parse(localStorage.getItem(ERR_KEY) || '[]');
-    arr.push({ t: new Date().toISOString(), kind: String(kind || ''), msg: String(msg || '').slice(0, 300) });
+    arr.push({ t: new Date().toISOString(), kind: String(kind || ''), ar: String(a.ar).slice(0, 300), msg: String(a.raw || '').slice(0, 300) });
     while (arr.length > 20) arr.shift();
     localStorage.setItem(ERR_KEY, JSON.stringify(arr));
   } catch (e) {}
@@ -276,13 +320,51 @@ function logErr(kind, msg) {
 function readErrLog() {
   try { return JSON.parse(localStorage.getItem(ERR_KEY) || '[]'); } catch (e) { return []; }
 }
-window.addEventListener('error', function (e) { logErr('خطأ', (e && e.message) || 'خطأ غير معروف'); });
-// فشل تحديث الخلفية (النت قطع وسحب نسخة جديدة) مش خطأ في البيانات — بنسجله بهدوء مرة في اليوم
-// بدل ما يبان في «سجل الأخطاء» كأنه مشكلة، وبنعيد المحاولة لوحدنا.
-let swLogDay = '';
+function errLogPruned() {
+  try { return Number(localStorage.getItem(ERR_PRUNED_KEY)) || 0; } catch (e) { return 0; }
+}
+function pruneErrLog() {
+  try {
+    if (localStorage.getItem(ERR_PRUNE_KEY) === ERR_BUILD_AT) return;
+    const arr = readErrLog();
+    const cut = Date.parse(ERR_BUILD_AT) || 0;
+    const keep = arr.filter(function (e) { return (Date.parse(String((e && e.t) || '')) || 0) >= cut; });
+    const gone = arr.length - keep.length;
+    localStorage.setItem(ERR_KEY, JSON.stringify(keep));
+    localStorage.setItem(ERR_PRUNE_KEY, ERR_BUILD_AT);
+    if (gone) localStorage.setItem(ERR_PRUNED_KEY, String(gone));
+  } catch (e) {}
+}
+// ملف من التطبيق ماحمّلش (سكربت/ستايل/صورة): المتصفح مابيقولش اسمه في الحدث العادي،
+// فبنمسكه في مرحلة الالتقاط ونكتب اسم الملف — بدل سطر فاضي.
+let lastResFail = null;
+window.addEventListener('error', function (e) {
+  const tgt = e && e.target;
+  if (tgt && tgt !== window && tgt.tagName) {
+    const url = tgt.src || tgt.href || '';
+    if (url) {
+      lastResFail = { url: url, t: Date.now() };
+      if (tgt.tagName === 'SCRIPT') logErr('ملف ماحمّلش', url);
+      return;
+    }
+  }
+  const m = (e && e.message) || '';
+  // «Script error.» معناها خطأ جوه ملف من موقع تاني (مكتبة Firebase) والمتصفح بيخفي تفاصيله.
+  // بنحاول نلزقه بالملف اللي فشل تحميله قريب، وإلا منسجلش سطر مفيهوش معلومة.
+  if (!m || /^Script error\.?$/i.test(m)) {
+    if (lastResFail && (Date.now() - lastResFail.t) < 120000) logErr('ملف ماحمّلش', lastResFail.url);
+    return;
+  }
+  const where = (e && e.filename) ? ' — ' + String(e.filename).split('/').pop() + ':' + (e.lineno || 0) : '';
+  logErr('خطأ', m + where);
+}, true);
+// فشل تحديث الخلفية (النت قطع وسحب نسخة جديدة) مش خطأ في البيانات — بنسجله مرة واحدة في اليوم بس،
+// والتاريخ محفوظ عشان ميتكررش مع كل فتح للتطبيق.
+let swLogDay = (function () { try { return localStorage.getItem('clinic_sw_log_day') || ''; } catch (e) { return ''; } })();
 function logSwUpdate(msg) {
   if (swLogDay === todayISO()) return;
   swLogDay = todayISO();
+  try { localStorage.setItem('clinic_sw_log_day', swLogDay); } catch (e) {}
   logErr('تحديث الخلفية', msg);
 }
 window.addEventListener('unhandledrejection', function (e) {
@@ -291,6 +373,7 @@ window.addEventListener('unhandledrejection', function (e) {
   if (/ServiceWorker|service worker|sw\.js/i.test(msg)) { logSwUpdate(msg); return; }
   logErr('وعد فشل', (r && (r.code || r.message)) || String(r || ''));
 });
+pruneErrLog();
 
 /* ---------------- صندوق الصادر: تعديلات لسه ما وصلتش السحابة ---------------- */
 // كل تعديل بيتحفظ على الجهاز فورًا، وبيتسجل هنا لحد ما السحابة تأكده. لو النت قطع وقت الحفظ،
@@ -2817,15 +2900,21 @@ function viewSettings() {
 
   ${isAdmin ? (() => {
     const errs = readErrLog().slice().reverse();
+    const pruned = errLogPruned();
     return `<div class="card">
       <div class="row"><h3 style="margin:0">سجل الأخطاء (${errs.length})</h3>
         ${errs.length ? `<button class="btn ghost sm right" data-act="clearErrLog">مسح السجل</button>` : ''}</div>
       <p class="hint" style="margin:5px 0 0">آخر ٢٠ حاجة فشلت أو اتقفلت على الجهاز ده — لو حصلت مشكلة، صوّر الشاشة دي.</p>
-      ${errs.length ? `<div class="errlog">${errs.map(e => `<div class="errlog-row">
+      ${errs.length ? `<div class="errlog">${errs.map(e => {
+        const ar = e.ar || ((errArabic(e.kind, e.msg) || {}).ar) || e.msg || '';
+        const raw = String(e.msg || '');
+        return `<div class="errlog-row">
           <span class="errlog-kind">${esc(e.kind || '')}</span>
-          <span class="errlog-msg">${esc(e.msg || '')}</span>
+          <span class="errlog-msg">${esc(ar)}${raw && raw !== ar ? `<span class="errlog-raw" dir="ltr">${esc(raw)}</span>` : ''}</span>
           <span class="errlog-t" dir="ltr">${esc(dmy(String(e.t || '').slice(0,10)))} ${esc(String(e.t || '').slice(11,16))}</span>
-        </div>`).join('')}</div>` : `<p class="muted small" style="margin-top:8px">مفيش أخطاء مسجلة — تمام.</p>`}
+        </div>`;
+      }).join('')}</div>` : `<p class="muted small" style="margin-top:8px">مفيش أخطاء مسجلة — تمام.</p>`}
+      ${pruned ? `<p class="hint" style="margin:8px 0 0">${pruned} أخطاء قديمة من نسخ قبل كده اتشالت — مش ليها لازمة دلوقتي.</p>` : ''}
     </div>`;
   })() : ''}
 
@@ -4383,7 +4472,7 @@ const ACTIONS = {
   bookToday: () => { state.bookingDate = todayISO(); render(); },
 
   reloadApp: () => { location.reload(); },
-  clearErrLog: () => { try { localStorage.removeItem('clinic_err_log'); } catch (e) {} render(); toast('السجل اتمسح'); },
+  clearErrLog: () => { try { localStorage.removeItem('clinic_err_log'); localStorage.removeItem('clinic_err_log_pruned'); } catch (e) {} render(); toast('السجل اتمسح'); },
   flushOutbox: () => { flushOutbox().then(function (r) { outboxToast(r); render(); refreshOutboxBar(); }); },
   outboxRetryNow: () => { flushOutbox().then(function (r) { outboxToast(r); closeModal(); render(); refreshOutboxBar(); }); },
   outboxDetails: () => outboxModal(),
@@ -5986,14 +6075,35 @@ function init() {
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
       // reg.update() بترجع Promise، والـtry/catch مش بيمسك فشلها. لو السحب فشل (النت قطع)
       // بنعيد المحاولة بنفسنا بدل ما نسيب الجهاز على نسخة قديمة.
-      let swTries = 0;
+      let swTries = 0, recovering = false;
+      // لو النسخة الجديدة فضلت تفشل في التحميل (السيرفر كان بيحدّث الملفات وقت ما الجهاز بيحمّل،
+      // أو ملف الخلفية نفسه باظ)، بنشيل التسجيل ونرجّعه من الأول. من غير كده التطبيق كان بيفضل
+      // على نسخة قديمة لحد ما حد يمسح التطبيق وينزّله تاني.
+      const recoverWorker = function (err) {
+        if (recovering || reg.installing || reg.waiting) return;
+        recovering = true;
+        fetch('sw.js?cb=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+          if (!r || !r.ok) throw new Error('السيرفر مش بيرد');
+          return r.text();
+        }).then(function (txt) {
+          if (!txt || txt.indexOf('CACHE') < 0) throw new Error('ملف الخلفية مش سليم');
+          return reg.unregister();
+        }).then(function () {
+          return navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+        }).then(function () {
+          swTries = 0; recovering = false; // رجع تمام — مفيش حاجة تتسجل
+        }).catch(function () {
+          recovering = false;
+          logSwUpdate((err && err.message) || 'فشل تحديث الخلفية');
+        });
+      };
       const check = function () {
         let pr = null;
         try { pr = reg.update(); } catch (e) { pr = null; }
         if (pr && pr.catch) pr.catch(function (err) {
-          logSwUpdate((err && err.message) || 'فشل تحديث الخلفية');
           swTries++;
-          if (swTries <= 3) setTimeout(check, 15000 * swTries);
+          if (swTries <= 3) { setTimeout(check, 15000 * swTries); return; }
+          recoverWorker(err);
         });
       };
       reg.addEventListener('updatefound', function () {
@@ -6003,6 +6113,8 @@ function init() {
           if (nw.state === 'installed' && navigator.serviceWorker.controller) {
             try { window.showUpdateBar(); } catch (e) {}
           }
+          // نسخة جديدة باظت وهي بتتحمل: بنحاول تاني بعد شوية بدل ما نستنى الفتحة الجاية
+          if (nw.state === 'redundant') { swTries++; setTimeout(check, 20000); }
         });
       });
       check();
