@@ -771,6 +771,30 @@ body{overscroll-behavior-y:contain}
   #view.view-enter{animation:viewIn .34s cubic-bezier(.22,1,.36,1) both}
   @keyframes viewIn{from{opacity:0; transform:translateY(24px) scale(.985)} to{opacity:1; transform:none}}
 
+  /* (أ) انزلاق من الجانب: القسم الجديد يدخل مزحلق والتاني يطلع */
+  html[data-motion="a"] #view.view-enter{animation:viewSlide .32s cubic-bezier(.22,1,.36,1) both}
+  @keyframes viewSlide{from{opacity:.35; transform:translateX(30px)} to{opacity:1; transform:none}}
+  html[data-motion="a"] #view.view-enter > *{animation:viewSlideSoft .34s cubic-bezier(.22,1,.36,1) both}
+  @keyframes viewSlideSoft{from{opacity:.5; transform:translateX(16px)} to{opacity:1; transform:none}}
+
+  /* (ب) عمق: المحتوى يطلع لقدام من 0.96 */
+  html[data-motion="b"] #view.view-enter{animation:viewDepth .3s cubic-bezier(.22,1,.36,1) both}
+  @keyframes viewDepth{from{opacity:0; transform:scale(.96)} to{opacity:1; transform:none}}
+
+  /* (ج) تتابع: الكروت تطلع واحدة ورا التانية */
+  html[data-motion="c"] #view.view-enter{animation:viewFade .14s ease-out both}
+  html[data-motion="c"] #view.view-enter > *{animation:riseIn .26s cubic-bezier(.22,1,.36,1) both}
+  html[data-motion="c"] #view.view-enter > *:nth-child(1){animation-delay:.02s}
+  html[data-motion="c"] #view.view-enter > *:nth-child(2){animation-delay:.06s}
+  html[data-motion="c"] #view.view-enter > *:nth-child(3){animation-delay:.10s}
+  html[data-motion="c"] #view.view-enter > *:nth-child(4){animation-delay:.14s}
+  html[data-motion="c"] #view.view-enter > *:nth-child(5){animation-delay:.18s}
+  html[data-motion="c"] #view.view-enter > *:nth-child(6){animation-delay:.22s}
+  html[data-motion="c"] #view.view-enter > *:nth-child(7){animation-delay:.25s}
+  html[data-motion="c"] #view.view-enter > *:nth-child(n+8){animation-delay:.28s}
+  @keyframes viewFade{from{opacity:0} to{opacity:1}}
+  @keyframes riseIn{from{opacity:0; transform:translateY(18px)} to{opacity:1; transform:none}}
+
   .btn, .icon-btn, .nav-item, .wa-btn, #bottomNav button{
     transition:transform .14s cubic-bezier(.22,1,.36,1), background-color .16s ease, color .16s ease, filter .16s ease, box-shadow .16s ease;
     -webkit-tap-highlight-color:transparent;
@@ -796,5 +820,5 @@ body{overscroll-behavior-y:contain}
   @keyframes toastIn{from{opacity:0; transform:translateY(16px) scale(.96)} to{opacity:1; transform:none}}
 }
 @media (prefers-reduced-motion: reduce){
-  #view.view-enter, .modal-card, .modal-scrim, .toast{animation:none !important}
+  #view.view-enter, #view.view-enter > *, .modal-card, .modal-scrim, .toast{animation:none !important}
 }

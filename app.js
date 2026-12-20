@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DC';
+const APP_VERSION = '1.0.0 · 20261220DD';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -2807,6 +2807,14 @@ function viewSettings() {
   </div>` : ''}
 
   <div class="card">
+    <h3>شكل الحركة</h3>
+    <p class="small muted">جرّب التلاتة واختار اللي يعجبك.</p>
+    <div class="row wrap" style="gap:8px;margin-top:8px">
+      ${[['a', 'انزلاق من الجانب'], ['b', 'عمق ونعومة'], ['c', 'تتابع الكروت']].map(x => `<button class="btn ${(document.documentElement.getAttribute('data-motion') || 'c') === x[0] ? '' : 'ghost'} sm" type="button" data-act="setMotion" data-m="${x[0]}">${x[1]}</button>`).join('')}
+    </div>
+  </div>
+
+  <div class="card">
     <h3>الإشعارات</h3>
     ${notifOn() ? `<p class="small muted">الإشعارات شغالة. هتوصلك لوحدها: يوم المستلزمات (الأربع والسبت 9 بالليل)، وتذكير الديون (7 / 15 / 30 يوم وبعد كده كل 15)، ولو النسخ على درايف وقف.</p>
       <p class="hint" style="margin-top:6px">${db.settings.notifDigestAt ? 'آخر مزامنة: ' + esc(fmtStamp(db.settings.notifDigestAt)) : 'لسه ما اتزامنتش'}</p>
@@ -4706,6 +4714,12 @@ const ACTIONS = {
     else toast('الربط فشل: ' + ((r && r.error) || 'حاول تاني'));
     render();
   },
+  setMotion: (el) => {
+    const m = el && el.getAttribute('data-m');
+    if (!m) return;
+    db.settings.motion = m; saveDB(true);
+    applyMotion(); render(); nav(state.route, state.param);
+  },
   notifEnable: async () => { await notifEnable(); },
   notifTest: async () => {
     const ok = await showLocalNotif({ key: 'test-' + Date.now(), title: 'إشعار تجريبي', body: 'لو شفت ده على شاشة الموبايل يبقى الإشعارات شغالة تمام', route: 'settings' });
@@ -5680,10 +5694,23 @@ function checkFreshVersion() {
   } catch (e) {}
 }
 
+// شكل الحركة: أ / ب / ج — بيتغير من الإعدادات أو من ?m=
+function applyMotion() {
+  try {
+    let m = String(db.settings.motion || 'c');
+    const q = new URLSearchParams(location.search).get('m');
+    if (q && 'abc'.indexOf(q) >= 0) m = q;
+    if ('abc'.indexOf(m) < 0) m = 'c';
+    document.documentElement.setAttribute('data-motion', m);
+    return m;
+  } catch (e) { return 'c'; }
+}
+
 function init() {
   db = loadDB();
   if (!db) { db = defaultDB(); saveDB(true); }
   applyTheme();
+  try { applyMotion(); } catch (e) {}
   me = sessionGet();
   bindEvents();
   bindSearch();
