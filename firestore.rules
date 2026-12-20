@@ -145,6 +145,20 @@ service cloud.firestore {
         allow create, update: if can(cid, 'accounts') || can(cid, 'patients');
         allow delete: if can(cid, 'accounts') && can(cid, 'delete');
       }
+
+      // مستلزمات العيادة: الاستورات والنواقص والدفعات — نفس صلاحية المصروفات
+      match /stores/{doc} {
+        allow read: if isMember(cid);
+        allow write: if can(cid, 'expenses');
+      }
+      match /supplies/{doc} {
+        allow read: if isMember(cid);
+        allow write: if can(cid, 'expenses');
+      }
+      match /storePays/{doc} {
+        allow read: if isMember(cid);
+        allow write: if can(cid, 'expenses');
+      }
     }
   }
 }

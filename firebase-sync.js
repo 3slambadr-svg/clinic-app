@@ -129,6 +129,21 @@
   }
 
   /* ---------------- realtime sync ---------------- */
+  // فحص حقيقي للاتصال بالسحابة: بنقرا مستند صغير من السيرفر.
+  // لو رجع permission-denied يبقى الاتصال شغال بس القواعد رافضة — مش «مفيش نت».
+  async function probe() {
+    if (!booted) { try { await boot(); } catch (e) { lastError = (e && e.message) || String(e); return false; } }
+    try {
+      try { await store.enableNetwork(); } catch (e) {}
+      await clinicDoc().get({ source: 'server' });
+      online = true;
+      return true;
+    } catch (e) {
+      lastError = (e && (e.code || e.message)) || String(e);
+      return false;
+    }
+  }
+
   function startSync(db, render) {
     return new Promise(function (resolve) {
       unsubs.forEach(function (f) { try { f(); } catch (e) {} });
@@ -136,6 +151,14 @@
       let first = 0;
       const total = COLLS.length + 1;
       const done = function () { first++; if (first >= total) { online = true; resolve(true); } };
+
+      // لو واحد من الاشتراكات ما ردّش خالص، منقعدش نقول «مفيش نت» للأبد:
+      // بعد ١٠ ثواني بنفتح الكتابة ونخلي المحاولة هي اللي تحكم.
+      setTimeout(function () {
+        if (online) return;
+        online = true;
+        try { resolve(true); } catch (e) {}
+      }, 10000);
 
       unsubs.push(clinicDoc().onSnapshot(function (snap) {
         if (snap.exists) {
@@ -447,7 +470,7 @@
     clinicExists: clinicExists, createClinic: createClinic,
     clinicClaimed: clinicClaimed, markClinicClaimed: markClinicClaimed,
     createAdminDoc: createAdminDoc, createPendingAssistant: createPendingAssistant,
-    myDoc: myDoc, startSync: startSync,
+    myDoc: myDoc, startSync: startSync, probe: probe,
     write: write, patch: patch, remove: remove, removeAsync: removeAsync, writeClinic: writeClinic,
     setWriteErrorHandler: setWriteErrorHandler,
     startPresence: startPresence, watchPresence: watchPresence,

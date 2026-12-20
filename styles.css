@@ -761,3 +761,6 @@ body{overscroll-behavior-y:contain}
 .sup-stats .stat{padding:8px 10px}
 .sup-stats .stat .val{font-size:1.15rem}
 .store-money b small{font-size:.62rem; font-weight:600; color:var(--muted)}
+#outboxBar .outbox-btns{display:flex; gap:6px; flex:0 0 auto}
+#outboxBar .outbox-btns button{padding:6px 10px; font-size:.76rem}
+#outboxBar .outbox-btns #outboxDetails{background:var(--surface-2); color:var(--text); border:1px solid var(--line)}

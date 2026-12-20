@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220CP';
+const APP_VERSION = '1.0.0 · 20261220CQ';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -319,34 +319,77 @@ function outboxHas(coll, id) { return readOutbox().some(x => x && x.coll === col
 function outboxIsRemove(coll, id) { return readOutbox().some(x => x && x.coll === coll && x.id === id && x.op === 'remove'); }
 function outboxCount() { return readOutbox().length; }
 let outboxBusy = false;
-async function flushOutbox() {
-  if (outboxBusy) return 0;
-  if (!window.Cloud || !Cloud.online) return 0;
+let outboxLast = { sent: 0, failed: 0, reason: '', lastErr: '' };
+// سبب قصير يبان في الشريط بدل ما نقول «مفيش نت» وهو عنده نت
+function outboxReasonShort(info) {
+  const e = String((info && info.lastErr) || '');
+  if (!e) return '';
+  if (/permission|insufficient|denied|rules/i.test(e)) return 'السحابة رفضت (صلاحيات)';
+  if (/unavailable|network|offline|timeout|failed to get|failed to fetch|connection/i.test(e)) return 'مفيش نت';
+  if (/unauthenticated|auth/i.test(e)) return 'الجلسة انتهت — سجّل دخول تاني';
+  return e.length > 60 ? e.slice(0, 60) + '…' : e;
+}
+function outboxUpdate(coll, id, tk, patchObj) {
   const list = readOutbox();
-  if (!list.length) return 0;
+  let hit = false;
+  list.forEach(x => {
+    if (x && x.coll === coll && x.id === id && (tk === undefined || x.ts === tk)) { Object.assign(x, patchObj); hit = true; }
+  });
+  if (hit) writeOutbox(list);
+  return hit;
+}
+// بتحاول تبعّت كل اللي في الصندوق. بترجّع {sent, failed, reason, lastErr}
+// reason: offline (مفيش نت فعلاً) / refused (فيه نت بس السحابة رفضت أو فشلت)
+async function flushOutbox() {
+  const res = { sent: 0, failed: 0, reason: '', lastErr: '' };
+  if (!window.Cloud) { res.reason = 'offline'; outboxLast = res; refreshOutboxBar(); return res; }
+  if (outboxBusy) return outboxLast;
+  // لو التطبيق فاكر إنه أوفلاين، بنتأكد الأول: يمكن النت شغال والاشتراك ما ردّش
+  if (!Cloud.online) {
+    let ok = false;
+    if (Cloud.probe) { try { ok = await Cloud.probe(); } catch (e) { ok = false; } }
+    if (!ok) {
+      res.reason = 'offline';
+      res.lastErr = (window.Cloud && Cloud.error) || '';
+      outboxLast = res; refreshOutboxBar(); return res;
+    }
+  }
+  const list = readOutbox();
+  if (!list.length) { outboxLast = res; refreshOutboxBar(); return res; }
   outboxBusy = true;
-  let sent = 0;
   try {
     for (const item of list) {
-      let ok = false;
+      let ok = false, err = '';
       try {
         if (item.op === 'remove') {
           ok = Cloud.removeAsync ? await Promise.resolve(Cloud.removeAsync(item.coll, item.id)) : await Promise.resolve(Cloud.remove(item.coll, item.id));
         } else {
           ok = await Promise.resolve(Cloud.write(item.coll, item.id, item.data || {}));
         }
-      } catch (e) { ok = false; }
-      if (ok !== true) break; // لسه مفيش نت أو السحابة رفضت — بنحاول تاني بعد شوية
-      outboxDrop(item.coll, item.id, item.ts);
-      sent++;
+      } catch (e) { ok = false; err = (e && (e.message || e.code)) || String(e); }
+      if (ok === true) { outboxDrop(item.coll, item.id, item.ts); res.sent++; continue; }
+      if (!err) err = (window.Cloud && Cloud.error) || 'السحابة رفضت من غير رسالة';
+      res.failed++;
+      res.lastErr = err || res.lastErr;
+      outboxUpdate(item.coll, item.id, item.ts, { tries: (Number(item.tries) || 0) + 1, lastErr: err, lastTry: Date.now() });
+      // سجل الأخطاء: أول محاولة، أو لما الرسالة تتغير
+      if (!Number(item.tries) || item.lastErr !== err) logErr('السحابة رفضت', item.coll + ' / ' + item.id + ' — ' + err);
     }
   } finally { outboxBusy = false; }
-  if (sent) { try { render(); } catch (e) {} }
+  res.reason = res.failed ? 'refused' : (res.sent ? 'sent' : '');
+  outboxLast = res;
+  if (res.sent) { try { render(); } catch (e) {} }
   refreshOutboxBar();
-  return sent;
+  return res;
+}
+function outboxToast(res) {
+  if (!res) return;
+  if (res.sent && !res.failed) return toast('اتبعت ' + res.sent + ' تعديل للسحابة');
+  if (res.reason === 'offline') return toast('لسه مفيش نت — هيتبعت لوحده أول ما يرجع');
+  if (res.failed) return toast('فيه نت بس السحابة رفضت: ' + outboxReasonShort(res) + ' — التفاصيل في الشريط');
 }
 function queueFlushSoon() { setTimeout(function () { flushOutbox(); }, 1500); }
-// شريط صغير بيقوله إن فيه تعديلات لسه ما وصلتش السحابة
+// شريط صغير بيقوله إن فيه تعديلات لسه ما وصلتش السحابة، وبيقول السبب الحقيقي
 function refreshOutboxBar() {
   try {
     const n = outboxCount();
@@ -356,20 +399,41 @@ function refreshOutboxBar() {
     if (!bar) {
       bar = document.createElement('div');
       bar.id = 'outboxBar';
-      bar.innerHTML = '<span></span><button type="button" id="outboxRetry">جرّب دلوقتي</button>';
+      bar.innerHTML = '<span></span><span class="outbox-btns"><button type="button" id="outboxRetry">جرّب دلوقتي</button><button type="button" id="outboxDetails">تفاصيل</button></span>';
       document.body.appendChild(bar);
       const b = document.getElementById('outboxRetry');
-      if (b) b.onclick = function () {
-        flushOutbox().then(function (k) {
-          toast(k ? 'اتبعت ' + k + ' تعديل للسحابة' : 'لسه مفيش نت — هنجرب لوحدنا');
-          refreshOutboxBar();
-        });
-      };
+      if (b) b.onclick = function () { flushOutbox().then(outboxToast); };
+      const d = document.getElementById('outboxDetails');
+      if (d) d.onclick = function () { outboxModal(); };
     }
     const sp = bar.querySelector('span');
-    if (sp) sp.textContent = n === 1 ? 'تعديل واحد لسه ما وصلش للسحابة — بنحاول نبعته'
-      : n + ' تعديلات لسه ما وصلتش للسحابة — بنحاول نبعتها';
+    const why = outboxLast && outboxLast.reason === 'offline' ? 'مفيش نت — هيتبعت لوحده' : outboxReasonShort(outboxLast);
+    const base = n === 1 ? 'تعديل واحد لسه ما وصلش للسحابة' : n + ' تعديلات لسه ما وصلتش للسحابة';
+    if (sp) sp.textContent = why ? base + ' — ' + why : base + ' — بنحاول نبعته';
   } catch (e) {}
+}
+// تفاصيل: إيه اللي مستني، وليه، ومحاولة تانية
+function outboxModal() {
+  const list = readOutbox();
+  const collLabel = { supplies: 'مستلزمات', stores: 'استورات', storePays: 'دفعات استورات', expenses: 'مصروفات', patients: 'مرضى', visits: 'زيارات', payments: 'مدفوعات', bookings: 'حجوزات', followups: 'متابعات', discounts: 'خصومات', prescriptions: 'روشتات', drugs: 'أدوية', services: 'خدمات', users: 'مستخدمين' };
+  const nameOf = function (x) {
+    const rec = (db[x.coll] || []).find(r => r && r.id === x.id);
+    if (!rec) return x.id;
+    return rec.name || rec.patientName || rec.serviceName || rec.note || rec.id;
+  };
+  openModal('تعديلات لسه ما وصلتش السحابة (' + list.length + ')', `
+    <p class="hint" style="margin-top:0">محفوظة على الموبايل ومش ضايعة. لو الاتصال شغال ولسه مش راضية تروح، السبب مكتوب تحت كل واحدة.</p>
+    ${list.length ? `<div class="sup-list">${list.map(x => `<div class="sup-row">
+      <div class="sup-id"><b>${esc(nameOf(x))}</b>
+        <small>${esc(collLabel[x.coll] || x.coll)} · ${x.op === 'remove' ? 'حذف' : 'حفظ'}${Number(x.tries) ? ' · حاولنا ' + Number(x.tries) + ' مرة' : ''}</small>
+        ${x.lastErr ? `<small style="color:var(--danger)">${esc(String(x.lastErr).slice(0, 160))}</small>` : ''}
+      </div>
+    </div>`).join('')}</div>` : `<p class="muted small">مفيش حاجة مستنية.</p>`}
+    <div class="modal-foot">
+      <button class="btn" type="button" data-act="outboxRetryNow">جرّب الإرسال دلوقتي</button>
+      <button class="btn ghost" type="button" data-act="nav" data-route="settings">سجل الأخطاء</button>
+      <button class="btn ghost" type="button" data-act="closeModal">قفل</button>
+    </div>`);
 }
 window.ClinicOutbox = { has: outboxHas, isRemove: outboxIsRemove, count: outboxCount, flush: flushOutbox, refresh: refreshOutboxBar };
 
@@ -3956,7 +4020,9 @@ const ACTIONS = {
 
   reloadApp: () => { location.reload(); },
   clearErrLog: () => { try { localStorage.removeItem('clinic_err_log'); } catch (e) {} render(); toast('السجل اتمسح'); },
-  flushOutbox: () => { flushOutbox().then(function (k) { toast(k ? 'اتبعت ' + k + ' تعديل للسحابة' : 'لسه مفيش نت — هيتبعت لوحده أول ما يرجع'); render(); refreshOutboxBar(); }); },
+  flushOutbox: () => { flushOutbox().then(function (r) { outboxToast(r); render(); refreshOutboxBar(); }); },
+  outboxRetryNow: () => { flushOutbox().then(function (r) { outboxToast(r); closeModal(); render(); refreshOutboxBar(); }); },
+  outboxDetails: () => outboxModal(),
   newPatient: () => patientModal(null),
   editPatient: (el) => patientModal(el.dataset.id),
   openPatient: (el) => { closeModal(); nav('patient', el.dataset.id); },
@@ -5182,7 +5248,7 @@ function init() {
   // فحص نسخة السيرفر مستقل عن الـServiceWorker: لو تسجيله فشل أو اتقفل، لسه بنعرف إن فيه تحديث
   setTimeout(checkFreshVersion, 2000);
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') checkFreshVersion(); });
-  window.addEventListener('focus', checkFreshVersion);
+  window.addEventListener('focus', function () { checkFreshVersion(); flushOutbox(); });
   window.addEventListener('online', function () { checkFreshVersion(); flushOutbox(); });
   // كل ما التطبيق يرجع للمقدمة أو كل نص دقيقة، بنحاول نبعّت اللي في الصندوق
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') flushOutbox(); });
