@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220EH';
+const APP_VERSION = '1.0.0 · 20261220EI';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -5793,6 +5793,9 @@ async function publishDigest() {
     })(),
     upcoming: (db.bookings || []).filter(b => b && b.status !== 'cancelled' && b.date >= todayISO() && b.date <= addDays(todayISO(), 3))
       .map(b => ({ date: b.date, time: b.time || '', name: b.patientName || patientName(b.patientId) })),
+    // المتابعات اللي عليها الدور (النهاردة واللي فات): عشان إشعار «متابعات النهاردة» يوصل بعد نص الليل
+    followups: (db.followups || []).filter(f => f && !f.done && !f.cancelled && f.date && f.date <= todayISO())
+      .map(f => ({ date: f.date, name: patientName(f.patientId), pid: f.patientId, every: Number(f.everyDays) || 0 })),
     rolls: (db.bookings || []).filter(b => b && b.status === 'booked' && Number(b.rollCount) > 0 && isToday(b.rolledAt))
       .map(b => ({ kind: 'حجز', name: b.patientName || patientName(b.patientId), from: b.origDate || '', n: Number(b.rollCount) || 0 }))
       .concat((db.followups || []).filter(f => f && !f.done && !f.cancelled && Number(f.rollCount) > 0 && isToday(f.rolledAt))
