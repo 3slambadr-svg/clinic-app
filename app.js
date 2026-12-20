@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220ES';
+const APP_VERSION = '1.0.0 · 20261220ET';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1330,7 +1330,7 @@ function routeBlockedHTML(route) {
 
 const state = {
   route: 'dashboard', param: null,
-  bookingDate: todayISO(), bookingFilter: null, accFilter: null,
+  bookingDate: todayISO(), bookingFilter: null, bookingQuery: '', accFilter: null,
   reportPeriod: 'month', reportFrom: todayISO(), reportTo: todayISO(), repPayAll: false,
   expenseMonth: todayISO().slice(0, 7),
   patientTab: 'visits'
@@ -1899,9 +1899,20 @@ function queueItem(b) {
 function viewBookings() {
   const bf = state.bookingFilter;
   const date = bf ? todayISO() : state.bookingDate;
-  let list = db.bookings.filter(b => b.date === date);
+  const q = String(state.bookingQuery || '').trim().toLowerCase();
+  // البحث بيدور في كل الأيام (مش اليوم المعروض بس) — عشان يلاقي الحجز مهما كان تاريخه
+  let list = q ? db.bookings.slice() : db.bookings.filter(b => b.date === date);
+  if (q) {
+    list = list.filter(b => {
+      const nm = String(b.patientName || patientName(b.patientId) || '').toLowerCase();
+      const ph = String((patientById(b.patientId) || {}).phone || '');
+      return nm.includes(q) || ph.includes(q);
+    });
+  }
   if (bf === 'waiting') list = list.filter(b => b.status === 'arrived' || b.status === 'inchair');
-  list = list.sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  list = list.sort((a, b) => q
+    ? (b.date || '').localeCompare(a.date || '') || (a.time || '').localeCompare(b.time || '')
+    : (a.time || '').localeCompare(b.time || ''));
   const counts = { booked: 0, arrived: 0, inchair: 0, done: 0, cancelled: 0, noShow: 0 };
   list.forEach(b => {
     if (b.status === 'cancelled' && b.cancelKind === 'noshow') counts.noShow++;
@@ -1927,6 +1938,11 @@ function viewBookings() {
       <button class="btn soft sm" data-act="bookToday">النهاردة</button>
       <span class="right muted small">${fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
     </div>
+    <label class="field" style="margin:10px 0 0"><span>بحث بالاسم أو رقم الموبايل</span>
+      <input id="bookSearch" value="${esc(state.bookingQuery || '')}" placeholder="اسم المريض أو رقم الموبايل" data-act="bookSearch" autocomplete="off"></label>
+    ${q ? `<div class="row wrap" style="gap:8px;margin-top:8px">
+      <span class="chip">نتايج البحث في كل الأيام (${list.length})</span>
+      <button class="btn ghost sm" data-act="bookSearchClear">مسح البحث</button></div>` : ''}
     <div class="row wrap" style="gap:6px;margin-top:10px">
       <span class="pill info">${counts.booked} محجوز</span>
       <span class="pill warn">${counts.arrived + counts.inchair} في الانتظار</span>
@@ -1937,6 +1953,7 @@ function viewBookings() {
   </div>
 
   <div class="card">
+    ${!list.length && q ? `<p class="muted small">مفيش حجز بالاسم أو الرقم ده.</p>` : ''}
     ${list.length ? `<div class="table-wrap"><table class="bookings-table">
       <thead><tr><th>الوقت</th><th>المريض</th><th class="col-svc">الخدمة</th><th class="col-price">السعر</th><th>الحالة</th><th></th></tr></thead>
       <tbody>${list.map(b => {
@@ -2031,6 +2048,13 @@ async function deletePatientFull(pid) {
   return { ok: failed === 0, failed: failed, tried: tried, counts: patientFileCounts(pid), name: p.name };
 }
 
+// صلاحية الفلوس: أي حاجة مالية في التطبيق محتاجة «الحسابات»
+function needAccounts() {
+  if (can('accounts')) return true;
+  toast('الفلوس مش متاحة لحسابك — دي صلاحية المدير');
+  return false;
+}
+
 function viewPatient() {
   const p = patientById(state.param);
   if (!p) return `<div class="card empty">المريض مش موجود. <button class="btn soft sm" data-act="nav" data-route="patients">رجوع</button></div>`;
@@ -2044,6 +2068,7 @@ function viewPatient() {
   const fus = db.followups.filter(f => f.patientId === p.id).sort((a, b) => b.date.localeCompare(a.date));
   const activeFus = fus.filter(f => !f.done && !f.cancelled).sort((a, b) => a.date.localeCompare(b.date));
   const tab = state.patientTab;
+  const canMoney = can('accounts');   // المساعد من غير «الحسابات» ميشوفش ولا يلمس أي مبلغ
 
   // الزيارة الحالية = الأحدث. القديم المتسدد مابيظهرش، والباقي منه بيتحمل لوحده.
   const curVisit = visits.slice().sort(function (a, b) {
@@ -2062,25 +2087,25 @@ function viewPatient() {
     <h1 style="margin:0">${esc(p.name)}</h1>
     <div class="spacer"></div>
     ${waBtn(p.phone, 'أهلاً ' + p.name + '، معاك عيادة ' + db.clinic.name, 'واتساب')}
-    <button class="btn ghost sm" data-act="editMoney" data-id="${p.id}">تعديل الفلوس</button>
+    ${canMoney ? `<button class="btn ghost sm" data-act="editMoney" data-id="${p.id}">تعديل الفلوس</button>` : ''}
     <button class="btn ghost sm" data-act="editPatient" data-id="${p.id}">تعديل البيانات</button>
     ${can('delete') ? `<button class="btn danger sm" data-act="delPatient" data-id="${p.id}">مسح الملف بالكامل</button>` : ''}
   </div>
 
-  <div class="grid stats3">
+  ${canMoney ? `<div class="grid stats3">
     <div class="stat"><div class="lbl">خدمات الزيارة الحالية</div><div class="val">${money(curNet)}</div><div class="hint">${curVisit ? fmtDM(curVisit.date) : 'مفيش زيارة'}${curDisc > 0 ? ' · خصم ' + money(curDisc) : ''}</div></div>
     <div class="stat ${carried > 0.001 ? 'warn' : 'ok'}"><div class="lbl">متأخر من قبل</div><div class="val">${carried > 0.001 ? money(carried) : 'مفيش'}</div><div class="hint">${carried > 0.001 ? 'باقي من زيارات قديمة' : 'القديم كله متسدد'}</div></div>
     <div class="stat ${bal > 0 ? 'danger' : ''}"><div class="lbl">${bal >= 0 ? 'المتبقي عليه' : 'رصيد له'}</div><div class="val ${bal > 0.001 ? 'due-text' : ''}">${money(Math.abs(bal))}</div><div class="hint">${bal > 0 ? 'مطلوب تحصيله' : 'مسدد'}</div></div>
-  </div>
+  </div>` : ''}
 
   <div class="card" style="margin-top:14px">
     ${visits.length === 0 ? `<button class="btn big-first" data-act="addVisit" data-id="${p.id}">+ زيارة / خدمة</button>
     <p class="hint" style="margin:6px 0 10px">أول حاجة تسجلها للمريض ده: الخدمة اللي اتعملت وسعرها. الدفع والخصم والمتابعة بعدها.</p>` : ''}
     <div class="row wrap" style="gap:8px">
       ${visits.length === 0 ? '' : `<button class="btn" data-act="addVisit" data-id="${p.id}">+ زيارة / خدمة</button>`}
-      <button class="btn soft" data-act="addPayment" data-id="${p.id}">+ دفعة</button>
+      ${canMoney ? `<button class="btn soft" data-act="addPayment" data-id="${p.id}">+ دفعة</button>
       <button class="btn soft" data-act="addDiscount" data-id="${p.id}">+ خصم</button>
-      <button class="btn ghost" data-act="editMoney" data-id="${p.id}">تعديل الفلوس</button>
+      <button class="btn ghost" data-act="editMoney" data-id="${p.id}">تعديل الفلوس</button>` : ''}
       <button class="btn ghost" data-act="addFollowup" data-id="${p.id}">+ متابعة</button>
       <button class="btn ghost" data-act="newPrescriptionFor" data-id="${p.id}">+ روشتة</button>
     </div>
@@ -2089,6 +2114,7 @@ function viewPatient() {
   </div>
 
   ${(() => {
+    if (!canMoney) return '';   // كشف الحساب فيه أرقام فلوس — للمدير بس
     const led = patientLedger(p.id);
     if (!led.length) return '';
     const shown = led.slice(-15);
@@ -2120,15 +2146,16 @@ function viewPatient() {
   <div class="card">
     <div class="seg" style="margin-bottom:12px">
       ${[['visits', 'الزيارات (' + visits.length + ')'], ['payments', 'المدفوعات (' + pays.length + ')'], ['discounts', 'الخصومات (' + (discs.length + visitDiscs.length) + ')'], ['followups', 'المتابعات (' + fus.length + ')'], ['rx', 'الروشتات (' + rxs.length + ')']]
+        .filter(([k]) => canMoney || (k !== 'payments' && k !== 'discounts'))
         .map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="patientTab" data-tab="${k}">${l}</button>`).join('')}
     </div>
 
     ${tab === 'visits' ? (visits.length ? `<div class="table-wrap"><table class="visits-table">
-      <thead><tr><th>التاريخ</th><th>الخدمة</th><th>السعر</th><th>اتدفع</th><th>الباقي</th><th>ملاحظات</th><th></th></tr></thead>
+      <thead><tr><th>التاريخ</th><th>الخدمة</th>${canMoney ? '<th>السعر</th><th>اتدفع</th><th>الباقي</th>' : ''}<th>ملاحظات</th><th></th></tr></thead>
       <tbody>${visits.map(v => { const vp = visitPaid(v.id); const rest = Math.round(((Number(v.price) || 0) - vp) * 100) / 100; return `<tr>
-        <td class="led-date">${dmy(v.date)}</td><td>${recItems(v).length ? recItemsHTML(v) : '—'}</td><td class="money">${money(v.price)}${recDiscount(v) > 0 ? `<br><small class="muted">الخدمات ${money(recGross(v))}</small>` : ''}</td>
+        <td class="led-date">${dmy(v.date)}</td><td>${recItems(v).length ? recItemsHTML(v, { noPrice: !canMoney }) : '—'}</td>${canMoney ? `<td class="money">${money(v.price)}${recDiscount(v) > 0 ? `<br><small class="muted">الخدمات ${money(recGross(v))}</small>` : ''}</td>
         <td class="money ok-text">${vp ? money(vp) : '—'}</td>
-        <td class="money ${rest > 0 ? 'due-text' : (Number(v.price) > 0 || recDiscount(v) > 0 ? 'ok-text' : 'muted')}">${rest > 0 ? money(rest) : (Number(v.price) > 0 ? 'مسدد' : (recDiscount(v) > 0 ? 'بالخصم' : 'مدفعش'))}</td>
+        <td class="money ${rest > 0 ? 'due-text' : (Number(v.price) > 0 || recDiscount(v) > 0 ? 'ok-text' : 'muted')}">${rest > 0 ? money(rest) : (Number(v.price) > 0 ? 'مسدد' : (recDiscount(v) > 0 ? 'بالخصم' : 'مدفعش'))}</td>` : ''}
         <td class="small muted">${esc(v.notes || '')}</td>
         <td class="actions">${can('delete') ? `<button class="icon-btn" data-act="delVisit" data-id="${v.id}">${icon('trash', 15)}</button>` : ''}</td></tr>`; }).join('')}
       </tbody></table></div>` : `<p class="muted small">مفيش زيارات مسجلة.</p>`) : ''}
@@ -2208,7 +2235,8 @@ function viewAccounts() {
       .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
       .map(p => `<div class="list-item list-row">
         <div class="who"><b>${esc(patientName(p.patientId))}</b><small>${esc(p.method || 'كاش')}${p.note ? ' · ' + esc(p.note) : ''}</small></div>
-        <div class="row-acts"><span class="pill ok">${money(p.amount)}</span></div>
+        <div class="row-acts"><span class="pill ok">${money(p.amount)}</span>
+          ${can('delete') ? `<button class="icon-btn" data-act="delPayment" data-id="${p.id}" aria-label="احذف الدفعة">${icon('trash', 15)}</button>` : ''}</div>
       </div>`).join('') : '<p class="muted small">مفيش مدفوعات النهاردة.</p>'}
     <p class="small" style="margin-top:10px">إجمالي النهاردة: <b>${money(sum(db.payments.filter(p => p.date === today), p => p.amount))}</b></p>
   </div>` : ''}
@@ -3369,10 +3397,12 @@ function recNet(x) {
 function recNames(x) { return recItems(x).map(i => i.name).filter(Boolean).join(' + '); }
 function recNamesText(x) { return recItems(x).map(i => i.name).filter(Boolean).join(' · '); }
 // كل خدمة في سطر لوحدها بسعرها + سطر الخصم لو فيه
-function recItemsHTML(x) {
+function recItemsHTML(x, opts) {
   const items = recItems(x);
   const disc = recDiscount(x);
-  const out = items.map(i => `<span class="svc-it">${esc(i.name || 'خدمة')}${i.price ? ' ' + money(i.price) : ''}</span>`).join('');
+  const noPrice = !!(opts && opts.noPrice);   // من غير أسعار — لغير المدير
+  const out = items.map(i => `<span class="svc-it">${esc(i.name || 'خدمة')}${(!noPrice && i.price) ? ' ' + money(i.price) : ''}</span>`).join('');
+  if (noPrice) return out;
   return out + (disc > 0 ? `<span class="svc-it svc-disc">خصم − ${money(disc)}</span>` : '');
 }
 
@@ -4577,6 +4607,7 @@ const ACTIONS = {
     else if (t === 'collected') { state.bookingFilter = null; state.accFilter = 'payments'; nav('accounts'); }
     else if (t === 'debts') { state.bookingFilter = null; state.accFilter = null; nav('accounts'); }
   },
+  bookSearchClear: () => { state.bookingQuery = ''; render(); },
   clearFilter: () => {
     state.bookingFilter = null;
     state.accFilter = null;
@@ -4632,8 +4663,9 @@ const ACTIONS = {
   patientTab: (el) => { state.patientTab = el.dataset.tab; render(); },
 
   addVisit: (el) => visitModal(el.dataset.id),
-  editMoney: (el) => moneyModal(el.dataset.id),
+  editMoney: (el) => { if (needAccounts()) moneyModal(el.dataset.id); },
   moneyDel: (el) => {
+    if (!needAccounts()) return;
     const form = el.closest('form');
     const row = el.closest('.money-row');
     if (!row) return;
@@ -4641,12 +4673,12 @@ const ACTIONS = {
     moneyPreview(form);
   },
   delVisit: (el) => { if (!confirm('تحذف الزيارة دي؟')) return; delRec('visits', el.dataset.id); render(); },
-  addPayment: (el) => paymentModal(el.dataset.id),
-  addDiscount: (el) => discountModal(el.dataset.id),
-  editDiscount: (el) => discountModal(el.dataset.pid, el.dataset.id),
-  delDiscount: (el) => { if (!confirm('تحذف الخصم ده؟')) return; delRec('discounts', el.dataset.id); render(); },
-  newPaymentQuick: () => paymentModal(null),
-  delPayment: (el) => { if (!confirm('تحذف الدفعة دي؟')) return; delRec('payments', el.dataset.id); render(); },
+  addPayment: (el) => { if (needAccounts()) paymentModal(el.dataset.id); },
+  addDiscount: (el) => { if (needAccounts()) discountModal(el.dataset.id); },
+  editDiscount: (el) => { if (needAccounts()) discountModal(el.dataset.pid, el.dataset.id); },
+  delDiscount: (el) => { if (!needAccounts()) return; if (!confirm('تحذف الخصم ده؟')) return; delRec('discounts', el.dataset.id); render(); },
+  newPaymentQuick: () => { if (needAccounts()) paymentModal(null); },
+  delPayment: (el) => { if (!needAccounts()) return; if (!confirm('تحذف الدفعة دي؟')) return; delRec('payments', el.dataset.id); render(); },
   addFollowup: (el) => followupModal(el.dataset.id),
   editFollowup: (el) => followupModal(el.dataset.pid, el.dataset.id),
   // اختيار مدة التكرار: بيتحفظ في الحقل المخفي، والتاريخ يتظبط على النهاردة + المدة
@@ -6199,6 +6231,13 @@ function bindEvents() {
       }
       if (!html) { box.hidden = true; box.innerHTML = ''; return; }
       box.hidden = false; box.innerHTML = html;
+      return;
+    }
+    if (e.target.id === 'bookSearch') {
+      state.bookingQuery = e.target.value;
+      render();
+      const el = $('#bookSearch');
+      if (el) { el.focus(); const v = el.value; el.value = ''; el.value = v; }
       return;
     }
     if (e.target.id === 'patientSearch') {
