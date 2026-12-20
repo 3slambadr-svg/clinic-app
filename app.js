@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220DV';
+const APP_VERSION = '1.0.0 · 20261220DW';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1928,6 +1928,17 @@ function viewPatient() {
   const activeFus = fus.filter(f => !f.done && !f.cancelled).sort((a, b) => a.date.localeCompare(b.date));
   const tab = state.patientTab;
 
+  // الزيارة الحالية = الأحدث. القديم المتسدد مابيظهرش، والباقي منه بيتحمل لوحده.
+  const curVisit = visits.slice().sort(function (a, b) {
+    const d = String(b.date || '').localeCompare(String(a.date || ''));
+    return d !== 0 ? d : String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+  })[0] || null;
+  const curNet = curVisit ? Math.round((recGross(curVisit) - recDiscount(curVisit)) * 100) / 100 : 0;
+  const curDisc = curVisit ? recDiscount(curVisit) : 0;
+  const olderNet = Math.round((charges - curNet) * 100) / 100;
+  // المدفوع بيتحسب على الأقدم الأول، والباقي منه هو «متأخر من قبل»
+  const carried = Math.max(0, Math.min(bal, Math.round((olderNet - paid) * 100) / 100));
+
   return `
   <div class="page-head">
     <button class="btn ghost sm" data-act="nav" data-route="patients">‹ المرضى</button>
@@ -1940,8 +1951,8 @@ function viewPatient() {
   </div>
 
   <div class="grid stats3">
-    <div class="stat"><div class="lbl">إجمالي الخدمات</div><div class="val">${money(charges)}</div><div class="hint">${visits.length} زيارة${(discTotal + visitDiscTotal) > 0 ? ' · خصم ' + money(discTotal + visitDiscTotal) : ''}</div></div>
-    <div class="stat ok"><div class="lbl">المدفوع</div><div class="val">${money(paid)}</div><div class="hint">${pays.length} دفعة</div></div>
+    <div class="stat"><div class="lbl">خدمات الزيارة الحالية</div><div class="val">${money(curNet)}</div><div class="hint">${curVisit ? fmtDM(curVisit.date) : 'مفيش زيارة'}${curDisc > 0 ? ' · خصم ' + money(curDisc) : ''}</div></div>
+    <div class="stat ${carried > 0.001 ? 'warn' : 'ok'}"><div class="lbl">متأخر من قبل</div><div class="val">${carried > 0.001 ? money(carried) : 'مفيش'}</div><div class="hint">${carried > 0.001 ? 'باقي من زيارات قديمة' : 'القديم كله متسدد'}</div></div>
     <div class="stat ${bal > 0 ? 'danger' : ''}"><div class="lbl">${bal >= 0 ? 'المتبقي عليه' : 'رصيد له'}</div><div class="val ${bal > 0.001 ? 'due-text' : ''}">${money(Math.abs(bal))}</div><div class="hint">${bal > 0 ? 'مطلوب تحصيله' : 'مسدد'}</div></div>
   </div>
 
