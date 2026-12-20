@@ -202,6 +202,18 @@
     });
   }
 
+  // قراءة مستند من السيرفر (مش من الكاش): بنستخدمها نتأكد إن كتابة وصلت فعلًا
+  async function readDoc(coll, id) {
+    if (!booted) { try { await boot(); } catch (e) { return { ok: false, error: (e && e.message) || String(e) }; } }
+    try {
+      const snap = await clinicDoc().collection(coll).doc(id).get({ source: 'server' });
+      return { ok: true, doc: snap.exists ? Object.assign({ id: snap.id }, snap.data()) : null };
+    } catch (e) {
+      lastError = (e && (e.code || e.message)) || String(e);
+      return { ok: false, error: lastError };
+    }
+  }
+
   /* ---------------- writes ---------------- */
   // كل كتابة محلية لسه ما اتأكدتش من السحابة بنحتفظ بها هنا، عشان أي snapshot جاي
   // ما يمسحهاش من الذاكرة قبل ما تتسجل. ولو السحابة رفضت، بنبلّغ المستخدم.
@@ -471,7 +483,7 @@
     clinicClaimed: clinicClaimed, markClinicClaimed: markClinicClaimed,
     createAdminDoc: createAdminDoc, createPendingAssistant: createPendingAssistant,
     myDoc: myDoc, startSync: startSync, probe: probe,
-    write: write, patch: patch, remove: remove, removeAsync: removeAsync, writeClinic: writeClinic,
+    write: write, patch: patch, remove: remove, removeAsync: removeAsync, writeClinic: writeClinic, readDoc: readDoc,
     setWriteErrorHandler: setWriteErrorHandler,
     startPresence: startPresence, watchPresence: watchPresence,
     pushAll: pushAll, cloudIsEmpty: cloudIsEmpty,

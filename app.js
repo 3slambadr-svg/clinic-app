@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220CU';
+const APP_VERSION = '1.0.0 · 20261220CV';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -363,14 +363,31 @@ async function flushOutbox() {
     for (const item of list) {
       let ok = false, err = '';
       try {
-        if (item.op === 'remove') {
-          ok = Cloud.removeAsync ? await Promise.resolve(Cloud.removeAsync(item.coll, item.id)) : await Promise.resolve(Cloud.remove(item.coll, item.id));
-        } else {
-          ok = await Promise.resolve(Cloud.write(item.coll, item.id, item.data || {}));
-        }
+        const p = item.op === 'remove'
+          ? (Cloud.removeAsync ? Cloud.removeAsync(item.coll, item.id) : Cloud.remove(item.coll, item.id))
+          : Cloud.write(item.coll, item.id, item.data || {});
+        // لو الوعد ما ردّش في ١٢ ثانية (نت بيفصل ونرجع)، مش بنعلّق الصندوق كله — بنتأكد بالقراءة
+        const r = await Promise.race([
+          Promise.resolve(p).then(function (v) { return { v: v }; }).catch(function (e) { return { e: e }; }),
+          new Promise(function (res) { setTimeout(function () { res({ timeout: true }); }, 8000); })
+        ]);
+        if (r && r.v === true) ok = true;
+        else if (r && r.e) err = (r.e && (r.e.message || r.e.code)) || String(r.e);
       } catch (e) { ok = false; err = (e && (e.message || e.code)) || String(e); }
       if (ok === true) { outboxDrop(item.coll, item.id, item.ts); res.sent++; continue; }
-      if (!err) err = (window.Cloud && Cloud.error) || 'السحابة رفضت من غير رسالة';
+      // مش متأكدين إنها فشلت: بنسأل السحابة نفسها هل السجل وصل
+      let verified = false;
+      if (Cloud.readDoc) {
+        try {
+          const chk = await Cloud.readDoc(item.coll, item.id);
+          if (chk && chk.ok) {
+            if (item.op === 'remove') { if (!chk.doc) verified = true; }
+            else if (chk.doc) verified = true;
+          }
+        } catch (e) { /* سيبها تتحاول تاني */ }
+      }
+      if (verified) { outboxDrop(item.coll, item.id, item.ts); res.sent++; continue; }
+      if (!err) err = (window.Cloud && Cloud.error) || 'مفيش تأكيد من السحابة إنها وصلت';
       res.failed++;
       res.lastErr = err || res.lastErr;
       outboxUpdate(item.coll, item.id, item.ts, { tries: (Number(item.tries) || 0) + 1, lastErr: err, lastTry: Date.now() });
@@ -390,7 +407,29 @@ function outboxToast(res) {
   if (res.reason === 'offline') return toast('لسه مفيش نت — هيتبعت لوحده أول ما يرجع');
   if (res.failed) return toast('فيه نت بس السحابة رفضت: ' + outboxReasonShort(res) + ' — التفاصيل في الشريط');
 }
-function queueFlushSoon() { setTimeout(function () { flushOutbox(); }, 1500); }
+// بعد أي كتابة: بنتأكد الأول من السحابة نفسها إن السجل وصل (بيشيل «الوهم» بسرعة)، وبعدها بنبعت اللي ناقص
+function queueFlushSoon() {
+  setTimeout(function () { verifyOutbox().then(function () { flushOutbox(); }).catch(function () {}); }, 1500);
+}
+let verifyTimer = null;
+function scheduleVerify(ms) {
+  clearTimeout(verifyTimer);
+  verifyTimer = setTimeout(function () { verifyOutbox(); }, ms || 2500);
+}
+async function verifyOutbox() {
+  if (!window.Cloud || !Cloud.readDoc) return 0;
+  const list = readOutbox();
+  let n = 0;
+  for (const item of list) {
+    try {
+      const chk = await Cloud.readDoc(item.coll, item.id);
+      if (!chk || !chk.ok) continue;
+      const landed = item.op === 'remove' ? !chk.doc : !!chk.doc;
+      if (landed) { outboxDrop(item.coll, item.id, item.ts); n++; }
+    } catch (e) { /* نسيبها للمحاولة الجاية */ }
+  }
+  return n;
+}
 // شريط صغير بيقوله إن فيه تعديلات لسه ما وصلتش السحابة، وبيقول السبب الحقيقي
 function refreshOutboxBar() {
   try {
@@ -457,8 +496,9 @@ function addRec(coll, obj) {
   db[coll].push(obj); saveDB();
   if (window.Cloud && Cloud.online) {
     const tk = outboxPut('write', coll, obj.id, obj);
+    scheduleVerify();
     Promise.resolve(Cloud.write(coll, obj.id, obj)).then(ok => {
-      if (ok === false) { logErr('رفض السحابة', coll + ' / ' + obj.id); toast('اتحفظ على الجهاز — لسه ما وصلش للسحابة، هيتبعت لوحده'); }
+      if (ok === false) { logErr('رفض السحابة', coll + ' / ' + obj.id); toast('اتحفظ على الجهاز — لسه ما وصلش للسحابة، هيتبعت لوحده'); queueFlushSoon(); }
       else outboxDrop(coll, obj.id, tk);
     }).catch(function () { logErr('رفض السحابة', coll + ' / ' + obj.id); });
   } else if (cloudEnabled()) {
@@ -478,8 +518,9 @@ function patchRec(coll, id, patchObj) {
   saveDB();
   if (window.Cloud && Cloud.online) {
     const tk = outboxPut('write', coll, id, Object.assign({}, it));
+    scheduleVerify();
     Promise.resolve(Cloud.patch(coll, id, patchObj)).then(ok => {
-      if (ok === false) { logErr('رفض السحابة', coll + ' / ' + id); toast('اتحفظ على الجهاز — لسه ما وصلش للسحابة، هيتبعت لوحده'); }
+      if (ok === false) { logErr('رفض السحابة', coll + ' / ' + id); toast('اتحفظ على الجهاز — لسه ما وصلش للسحابة، هيتبعت لوحده'); queueFlushSoon(); }
       else outboxDrop(coll, id, tk);
     }).catch(function () { logErr('رفض السحابة', coll + ' / ' + id); });
   } else if (cloudEnabled()) {
@@ -493,6 +534,7 @@ function delRec(coll, id) {
   saveDB();
   if (window.Cloud && Cloud.online) {
     const tk = outboxPut('remove', coll, id, null);
+    scheduleVerify();
     Promise.resolve(Cloud.remove(coll, id)).then(function (ok) {
       if (ok === false) logErr('رفض السحابة', 'حذف ' + coll + ' / ' + id);
       else outboxDrop(coll, id, tk);
@@ -1430,6 +1472,7 @@ function rolloverDue() {
     Object.assign(rec, patch);
     if (window.Cloud && Cloud.online) {
       const tk = outboxPut('write', coll, rec.id, Object.assign({}, rec));
+      scheduleVerify();
       Promise.resolve(Cloud.patch(coll, rec.id, patch)).then(function (ok) {
         if (ok === false) logErr('رفض السحابة', coll + ' / ' + rec.id);
         else outboxDrop(coll, rec.id, tk);
