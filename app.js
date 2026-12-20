@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220EI';
+const APP_VERSION = '1.0.0 · 20261220EJ';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -5800,6 +5800,20 @@ async function publishDigest() {
       .map(b => ({ kind: 'حجز', name: b.patientName || patientName(b.patientId), from: b.origDate || '', n: Number(b.rollCount) || 0 }))
       .concat((db.followups || []).filter(f => f && !f.done && !f.cancelled && Number(f.rollCount) > 0 && isToday(f.rolledAt))
         .map(f => ({ kind: 'متابعة', name: patientName(f.patientId), from: f.origDate || '', n: Number(f.rollCount) || 0 }))),
+    // حالة الجهاز: آخر خطأ اتسجل، وحالة النسخة الاحتياطية — عشان الفحص اللي عندنا
+    // يقدر يبعتله إشعار لما يحصل عطل حقيقي، من غير ما يفتح حاجة بنفسه.
+    health: (function () {
+      const errs = readErrLog();
+      const last = errs.length ? errs[errs.length - 1] : null;
+      return {
+        errors: errs.length,
+        lastErrAt: (last && last.t) || '',
+        lastErrKind: (last && last.kind) || '',
+        lastErrAr: (last && (last.ar || last.msg)) || '',
+        backupAt: db.settings.lastScriptBackupAt || '',
+        backupFailAt: db.settings.backupFailAt || ''
+      };
+    })(),
     sub: sub && sub.toJSON ? sub.toJSON() : null
   };
   try {
