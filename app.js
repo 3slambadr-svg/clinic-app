@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261220EU';
+const APP_VERSION = '1.0.0 · 20261221EV';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1516,6 +1516,26 @@ function patientDiscountTotal(pid) {
   return Math.round(sum(patientDiscounts(pid), d => Number(d.amount) || 0) * 100) / 100;
 }
 function patientBalance(pid) { return Math.round((patientCharges(pid) - patientPaid(pid) - patientDiscountTotal(pid)) * 100) / 100; }
+// قاعدة الدكتور: المريض اللي لسه في متابعة مش مديونية — بيتابع ولسه بيدفع.
+// المديونية بتبقى عليه لما المتابعة تخلص (تتلغي أو تتعلم خلصت)، أو لو مالوش متابعة أصلاً.
+function inFollowup(pid) {
+  return (db.followups || []).some(f => f && f.patientId === pid && !f.done && !f.cancelled);
+}
+function debtOf(pid) {
+  const b = patientBalance(pid);
+  return (b > 0.001 && !inFollowup(pid)) ? b : 0;
+}
+// يوم قفل المتابعة: من اليوم ده بيبدأ عدّاد المديونية (مش من تاريخ الزيارة)
+function followupClosedOn(pid) {
+  let best = '';
+  (db.followups || []).forEach(f => {
+    if (!f || f.patientId !== pid || !(f.cancelled || f.done)) return;
+    const ts = f.cancelledAt || f.doneAt || '';
+    const d = ts ? todayISO(new Date(ts)) : '';
+    if (d && d > best) best = d;
+  });
+  return best;
+}
 function visitPaid(vid) { return sum(db.payments.filter(p => p.visitId === vid), p => p.amount); }
 // كشف حساب المريض: كل زيارة بتتضاف (+) وكل دفعة بتتخصم (−) والرصيد بعد كل حركة
 // تصنيف طريقة الدفع: كاش / إنستاباي / محافظ / تحويل بنكي / أي طريقة تانية بالاسم
@@ -1566,11 +1586,15 @@ function overdueList() {
   const win = num(db.settings.overdueDays) || 7;
   const out = [];
   db.patients.forEach(p => {
+    if (inFollowup(p.id)) return; // لسه بيتابع — مش مديونية لسه
     const bal = patientBalance(p.id);
     if (bal <= 0.001) return;
     const last = lastActivity(p.id);
-    const days = last ? daysBetween(last, today) : 0;
-    if (days >= win) out.push({ patient: p, balance: bal, days, last, nextReminder: addDays(last || today, win * (Math.floor(days / win) + 1)) });
+    const closed = followupClosedOn(p.id);
+    // العدّاد بيبدأ من يوم قفل المتابعة لو ده بعد آخر حركة
+    const since = closed && (!last || closed > last) ? closed : last;
+    const days = since ? daysBetween(since, today) : 0;
+    if (days >= win) out.push({ patient: p, balance: bal, days, last, since, closed, nextReminder: addDays(since || today, win * (Math.floor(days / win) + 1)) });
   });
   return out.sort((a, b) => b.days - a.days);
 }
@@ -1809,8 +1833,9 @@ function viewDashboard() {
   const doneToday = tBookings.filter(b => b.status === 'done');
   const queue = tBookings.filter(b => b.status !== 'done'); // اللي خلص خرج من الطابور وبيقى في الحجوزات وسجل المريض
   const collected = sum(db.payments.filter(p => p.date === today), p => p.amount);
-  const debts = db.patients.reduce((t, p) => t + Math.max(0, patientBalance(p.id)), 0);
-  const debtorCount = db.patients.filter(p => patientBalance(p.id) > 0.001).length;
+  const debts = db.patients.reduce((t, p) => t + debtOf(p.id), 0);
+  const debtorCount = db.patients.filter(p => debtOf(p.id) > 0.001).length;
+  const fuDebtors = db.patients.filter(p => patientBalance(p.id) > 0.001 && inFollowup(p.id)).length;
   const over = overdueList();
   const followups = db.followups.filter(f => !f.done && !f.cancelled && f.date <= addDays(today, 7)).sort((a, b) => a.date.localeCompare(b.date));
   const fuGroups = fuDayGroups(followups, today);
@@ -1840,7 +1865,7 @@ function viewDashboard() {
     <button class="stat stat-link" data-act="statCard" data-target="bookings"><div class="lbl">حجوزات النهاردة</div><div class="val">${tBookings.length}</div><div class="hint">${doneToday.length} خلصوا</div><span class="chev">‹</span></button>
     <button class="stat stat-link ${arrived.length ? 'warn' : ''}" data-act="statCard" data-target="waiting"><div class="lbl">مستنيين الدكتور</div><div class="val">${arrived.length}</div><div class="hint">${tBookings.filter(b => b.status === 'arrived').length} في الانتظار · ${tBookings.filter(b => b.status === 'inchair').length} في الكرسي</div><span class="chev">‹</span></button>
     ${can('accounts') ? `<button class="stat stat-link ok" data-act="statCard" data-target="collected"><div class="lbl">محصّل النهاردة</div><div class="val">${money(collected)}</div><div class="hint">${db.payments.filter(p => p.date === today).length} دفعة</div><span class="chev">‹</span></button>
-    <button class="stat stat-link ${debts > 0 ? 'danger' : ''}" data-act="statCard" data-target="debts"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(debts)}</div><div class="hint">${debtorCount} مريض عليهم فلوس · منهم ${over.length} متأخر ${num(db.settings.overdueDays) || 7} يوم+</div><span class="chev">‹</span></button>` : ''}
+    <button class="stat stat-link ${debts > 0 ? 'danger' : ''}" data-act="statCard" data-target="debts"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(debts)}</div><div class="hint">${debtorCount} مريض عليهم فلوس · منهم ${over.length} متأخر ${num(db.settings.overdueDays) || 7} يوم+${fuDebtors ? ` · ${fuDebtors} بيتابع` : ''}</div><span class="chev">‹</span></button>` : ''}
   </div>
 
   <div class="card" style="margin-top:14px">
@@ -2217,7 +2242,8 @@ function viewAccounts() {
   const rows = db.patients.map(p => ({ p, bal: patientBalance(p.id), last: lastActivity(p.id) }))
     .filter(r => Math.abs(r.bal) > 0.001)
     .sort((a, b) => b.bal - a.bal);
-  const totalDebt = rows.filter(r => r.bal > 0).reduce((t, r) => t + r.bal, 0);
+  const totalDebt = rows.filter(r => r.bal > 0 && !inFollowup(r.p.id)).reduce((t, r) => t + r.bal, 0);
+  const fuDebtors = rows.filter(r => r.bal > 0 && inFollowup(r.p.id)).length;
   const over = overdueList();
   const today = todayISO();
 
@@ -2242,7 +2268,7 @@ function viewAccounts() {
   </div>` : ''}
 
   <div class="grid stats3">
-    <div class="stat danger"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(totalDebt)}</div><div class="hint">${rows.filter(r => r.bal > 0).length} مريض عليه فلوس</div></div>
+    <div class="stat danger"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(totalDebt)}</div><div class="hint">${rows.filter(r => r.bal > 0 && !inFollowup(r.p.id)).length} مريض عليه فلوس${fuDebtors ? ` · ${fuDebtors} بيتابع` : ''}</div></div>
     <div class="stat warn"><div class="lbl">متأخرين ${num(db.settings.overdueDays) || 7} يوم+</div><div class="val">${over.length}</div><div class="hint">محتاجين تنبيه</div></div>
     <div class="stat ok"><div class="lbl">محصّل الشهر ده</div><div class="val">${money(sum(db.payments.filter(p => p.date.slice(0, 7) === today.slice(0, 7)), p => p.amount))}</div><div class="hint">${db.payments.filter(p => p.date.slice(0, 7) === today.slice(0, 7)).length} دفعة</div></div>
   </div>
@@ -2252,7 +2278,7 @@ function viewAccounts() {
     <p class="small muted">دي مديونيات عدّى عليها ${num(db.settings.overdueDays) || 7} يوم من غير سداد. التنبيه بيتكرر كل ${num(db.settings.overdueDays) || 7} يوم لحد السداد.</p>
     ${over.map(o => `<div class="list-item acc-item">
       <span class="avatar-lg">${esc(initials(o.patient.name))}</span>
-      <div class="who"><b>${esc(o.patient.name)}</b><small><span class="due-text">عليه ${money(o.balance)}</span> · آخر حركة ${o.last ? dmy(o.last) : '—'} · متأخر ${o.days} يوم</small></div>
+      <div class="who"><b>${esc(o.patient.name)}</b><small><span class="due-text">عليه ${money(o.balance)}</span> · ${o.since && o.closed && o.since === o.closed ? 'قفل المتابعة ' + dmy(o.closed) : 'آخر حركة ' + (o.last ? dmy(o.last) : '—')} · متأخر ${o.days} يوم</small></div>
       <div class="acc-actions">
         ${waBtn(o.patient.phone, 'أهلاً ' + o.patient.name + '، تذكير من ' + db.clinic.name + ': فيه مبلغ ' + o.balance + ' ج.م متبقي. لو حابب تحجز أو تسدد كلمنا. شكراً 🙏', 'تذكير واتساب')}
         <button class="btn sm" data-act="addPayment" data-id="${o.patient.id}">سداد</button>
@@ -2266,7 +2292,7 @@ function viewAccounts() {
       <thead><tr><th>المريض</th><th>المطلوب</th><th>آخر حركة</th><th></th></tr></thead>
       <tbody>${rows.map(r => `<tr>
         <td><b>${esc(r.p.name)}</b>${r.p.phone ? `<br><small class="muted" dir="ltr">${esc(r.p.phone)}</small>` : ''}</td>
-        <td>${r.bal > 0 ? `<span class="pill danger">${money(r.bal)}</span>` : `<span class="pill ok">له ${money(-r.bal)}</span>`}</td>
+        <td>${r.bal > 0 ? `<span class="pill danger">${money(r.bal)}</span>${inFollowup(r.p.id) ? `<br><small class="muted">بيتابع — مش مديونية</small>` : ''}` : `<span class="pill ok">له ${money(-r.bal)}</span>`}</td>
         <td class="small muted">${r.last ? dmy(r.last) : '—'}</td>
         <td class="actions">
           ${waBtn(r.p.phone, 'أهلاً ' + r.p.name + '، تذكير من ' + db.clinic.name + ': فيه مبلغ ' + Math.round(r.bal) + ' ج.م متبقي. لو حابب تحجز أو تسدد كلمنا. شكراً 🙏', 'تذكير واتساب')}
@@ -3960,7 +3986,7 @@ function bellModal() {
   openModal('التنبيهات', `
     <h3 style="margin-top:0">${icon('alert', 18)} مديونيات متأخرة (${over.length})</h3>
     ${over.length ? over.map(o => `<div class="list-item list-row">
-      <div class="who"><b>${esc(o.patient.name)}</b><small><span class="due-text">عليه ${money(o.balance)}</span> · متأخر ${o.days} يوم</small></div>
+      <div class="who"><b>${esc(o.patient.name)}</b><small><span class="due-text">عليه ${money(o.balance)}</span> · متأخر ${o.days} يوم${o.since && o.closed && o.since === o.closed ? ' · قفل المتابعة ' + dmy(o.closed) : ''}</small></div>
       <div class="row-acts"><button class="btn sm" data-act="addPayment" data-id="${o.patient.id}">سداد</button></div></div>`).join('')
     : `<p class="muted small">مفيش متأخرات.</p>`}
     <div class="divider"></div>
