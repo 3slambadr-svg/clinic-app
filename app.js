@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261221EX';
+const APP_VERSION = '1.0.0 · 20261221EY';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -5564,7 +5564,7 @@ const FORMS = {
     });
     // قفل الفلوس: من غير صلاحية الحسابات مفيش أي دفعة ولا خصم — الزيارة بس
     const paid = can('accounts') ? num(d.paid) : 0;
-    if (paid > 0) addRec('payments', { id: uid('pay'), patientId: pid, amount: paid, date: d.date, method: 'كاش', note: 'مع الزيارة', visitId: vRec.id, createdAt: new Date().toISOString() });
+    if (paid > 0) { addRec('payments', { id: uid('pay'), patientId: pid, amount: paid, date: d.date, method: 'كاش', note: 'مع الزيارة', visitId: vRec.id, by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() }); notifyPaymentNow(); }
     if (extraDisc > 0 && can('accounts')) addRec('discounts', { id: uid('dsc'), patientId: pid, amount: extraDisc, date: d.date, note: 'خصم على الحساب مع زيارة ' + dmy(d.date), createdAt: new Date().toISOString() });
     closeModal(); render(); toast(extraDisc > 0 ? 'الزيارة اتسجلت — وخصم ' + moneyTxt(extraDisc) + ' على الحساب' : 'الزيارة اتسجلت');
   },
@@ -5651,7 +5651,8 @@ const FORMS = {
   payment: (form) => {
     const d = formData(form);
     if (!d.patientId) return toast('اختار المريض');
-    addRec('payments', { id: uid('pay'), patientId: d.patientId, amount: num(d.amount), date: d.date, method: d.method || 'كاش', note: d.note || '', createdAt: new Date().toISOString() });
+    addRec('payments', { id: uid('pay'), patientId: d.patientId, amount: num(d.amount), date: d.date, method: d.method || 'كاش', note: d.note || '', by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() });
+    notifyPaymentNow();
     closeModal(); render(); toast('الدفعة اتسجلت');
   },
 
@@ -5672,7 +5673,7 @@ const FORMS = {
     const firstSvc = (sv.items[0] && sv.items[0].serviceId) || b.serviceId || '';
     const wasSettled = patientBalance(b.patientId) <= 0.001 && patientCharges(b.patientId) > 0.001;
     const vRec = addRec('visits', { id: uid('v'), patientId: b.patientId, date: b.date, items: sv.items, discount: visitDisc, serviceId: firstSvc, serviceName: serviceName, price: price, notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
-    if (paid > 0) addRec('payments', { id: uid('pay'), patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', visitId: vRec.id, createdAt: new Date().toISOString() });
+    if (paid > 0) { addRec('payments', { id: uid('pay'), patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', visitId: vRec.id, by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() }); notifyPaymentNow(); }
     // الجزء اللي فوق سعر الزيارة بيتسجل خصم على حساب المريض، عشان ينزل من اللي عليه فعلًا
     if (extraDisc > 0) addRec('discounts', { id: uid('dsc'), patientId: b.patientId, amount: extraDisc, date: b.date, note: 'خصم على الحساب مع زيارة ' + dmy(b.date), createdAt: new Date().toISOString() });
     patchRec('bookings', b.id, { status: 'done', doneAt: new Date().toISOString(), items: sv.items, discount: visitDisc, serviceId: firstSvc, serviceName: serviceName, price: price });
@@ -5962,6 +5963,12 @@ async function encryptDigest(obj) {
 }
 
 // نشر الملخص المشفّر + الاشتراك في مستند واحد مقروء للعالم
+// كل دفعة بتطلع للسحابة على طول عشان إشعار «دفعة جديدة» يوصل في نفس الدقيقة
+function notifyPaymentNow() {
+  if (!notifOn()) return;
+  try { publishDigest().catch(function () {}); } catch (e) {}
+}
+
 async function publishDigest() {
   if (!db.settings.notifOn) return null;
   if (!window.Cloud || !Cloud.enabled || !Cloud.user || typeof Cloud.setPublicDoc !== 'function') return null;
@@ -5973,6 +5980,21 @@ async function publishDigest() {
     supplies: (db.supplies || []).filter(s => s.status === 'need').map(s => ({ name: s.name, qty: Number(s.qty) || 0 })),
     debts: overdueList().map(o => ({ id: o.patient.id, name: o.patient.name, amount: o.balance, last: o.last || '', days: o.days, mark: debtMark(o.days) })).filter(d => d.mark > 0),
     stats: digestStats(),
+    // آخر دفعة اتسجلت — عشان إشعار «دفعة جديدة» يوصل لكل الأجهزة
+    lastPayment: (function () {
+      const list = (db.payments || []).filter(p => p && p.createdAt).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      const p = list[0];
+      if (!p) return null;
+      return {
+        id: p.id, at: p.createdAt, name: patientName(p.patientId), amount: Number(p.amount) || 0,
+        method: p.method || 'كاش', by: p.by || '', date: p.date || '',
+        service: (function () {
+          const v = p.visitId ? (db.visits || []).find(x => x && x.id === p.visitId) : null;
+          return (v && v.serviceName) || '';
+        })(),
+        remaining: Math.max(0, Math.round(patientBalance(p.patientId) * 100) / 100)
+      };
+    })(),
     // آخر حجز اتسجل (عشان إشعار «حجز جديد» يوصل لكل الأجهزة)
     lastBooking: (function () {
       const list = (db.bookings || []).filter(b => b && b.createdAt).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
@@ -6004,7 +6026,9 @@ async function publishDigest() {
         backupFailAt: db.settings.backupFailAt || ''
       };
     })(),
-    sub: sub && sub.toJSON ? sub.toJSON() : null
+    sub: sub && sub.toJSON ? Object.assign(sub.toJSON(), {
+      role: (currentUser() || {}).role || '', userName: (currentUser() || {}).name || ''
+    }) : null
   };
   try {
     const enc = await encryptDigest(body);
