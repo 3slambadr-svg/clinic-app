@@ -1,7 +1,7 @@
 :root{
   --bg:#f4f6f8; --surface:#ffffff; --surface-2:#eef2f5; --text:#0f1b24; --muted:#5c6b77;
   --line:#dde5ea; --primary:#0d9488; --primary-2:#0f766e; --primary-weak:#e2f5f2;
-  --accent:#c19a3e; --danger:#d92d20; --danger-weak:#fdecea; --warn:#b45309; --warn-weak:#fef3c7;
+  --accent:#c19a3e; --accent-weak:#fbf4e3; --accent-line:#e7d7ac; --danger:#d92d20; --danger-weak:#fdecea; --warn:#b45309; --warn-weak:#fef3c7;
   --fu-today:#a16207; --fu-today-weak:#fbf1dc; --fu-today-line:#e3c793;
   --fu-tomorrow:#2563a8; --fu-tomorrow-weak:#e9f1fb; --fu-tomorrow-line:#aec8e6;
   --ok:#15803d; --ok-weak:#e8f6ee;
@@ -11,7 +11,7 @@
 [data-theme="dark"]{
   --bg:#0b1117; --surface:#131c24; --surface-2:#1a2530; --text:#e9eff3; --muted:#9aabb8;
   --line:#25333f; --primary:#2dd4bf; --primary-2:#14b8a6; --primary-weak:#10312e;
-  --accent:#d9b25c; --danger:#f97066; --danger-weak:#331a18; --warn:#f5b54a; --warn-weak:#2f2513;
+  --accent:#d9b25c; --accent-weak:#2a2413; --accent-line:#4d3f1d; --danger:#f97066; --danger-weak:#331a18; --warn:#f5b54a; --warn-weak:#2f2513;
   --fu-today:#f0b95e; --fu-today-weak:#2a2113; --fu-today-line:#5c4720;
   --fu-tomorrow:#8ab6e8; --fu-tomorrow-weak:#12222f; --fu-tomorrow-line:#294157;
   --ok:#4ade80; --ok-weak:#12281a;
@@ -117,6 +117,8 @@ input,select,textarea{font:inherit; color:inherit}
 .icon-btn{display:inline-flex; align-items:center; justify-content:center; background:none; border:0; font-size:1.1rem; cursor:pointer; padding:6px; border-radius:10px; color:var(--text); position:relative}
 .icon-btn:hover{background:var(--surface-2)}
 .dot{position:absolute; top:4px; inset-inline-end:5px; width:8px; height:8px; border-radius:50%; background:var(--danger)}
+/* شارة الجرس بالعدد: بتكبر مع الرقم وبتبقى دايرية للرقم الواحد */
+.dot.num{width:auto; height:15px; min-width:15px; padding:0 4px; border-radius:8px; background:var(--danger); color:#fff; font-size:.58rem; font-weight:800; line-height:15px; text-align:center; box-shadow:0 0 0 2px var(--surface); top:-2px; inset-inline-end:-4px}
 
 .card{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow); padding:16px}
 .card + .card{margin-top:14px}
@@ -135,6 +137,7 @@ input,select,textarea{font:inherit; color:inherit}
 .stat.warn{border-color:color-mix(in srgb,var(--warn) 40%, var(--line)); background:var(--warn-weak)}
 .stat.danger{border-color:color-mix(in srgb,var(--danger) 35%, var(--line)); background:var(--danger-weak)}
 .stat.ok{background:var(--ok-weak); border-color:color-mix(in srgb,var(--ok) 30%, var(--line))}
+.stat.accent{background:var(--accent-weak); border-color:var(--accent-line)}
 .money{font-variant-numeric:tabular-nums; font-weight:700; white-space:nowrap}
 .money small{font-weight:400; color:var(--muted); font-size:.72em; margin-inline-start:3px}
 .pill{display:inline-flex; align-items:center; gap:5px; font-size:.74rem; padding:3px 9px; border-radius:999px; background:var(--surface-2); color:var(--muted); white-space:nowrap}

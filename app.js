@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261221EW';
+const APP_VERSION = '1.0.0 · 20261221EX';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1871,7 +1871,7 @@ function viewDashboard() {
     <button class="stat stat-link ${debts > 0 ? 'danger' : ''}" data-act="statCard" data-target="debts"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(debts)}</div><div class="hint">${debtorCount} مريض عليهم فلوس · منهم ${over.length} متأخر ${num(db.settings.overdueDays) || 7} يوم+${fuDebtors ? ` · ${fuDebtors} في المتابعة` : ''}</div><span class="chev">‹</span></button>` : ''}
   </div>
 
-  ${can('accounts') ? `<button class="stat stat-link" style="margin-top:8px" data-act="nav" data-route="accounts">
+  ${can('accounts') ? `<button class="stat stat-link accent" style="margin-top:8px" data-act="nav" data-route="accounts">
     <div class="lbl">إجمالي مديونيات المتابعات</div>
     <div class="val">${money(fuDebtTotal)}</div>
     <div class="hint">${fuDebtors} ${fuDebtors === 1 ? 'مريض' : 'مرضى'} في المتابعة · بتتحسب في المديونيات أول ما تتشال متابعتهم</div>
@@ -3988,18 +3988,18 @@ function wirePresence() {
   wirePresence.timer = setInterval(paint, 20000);
 }
 function bellModal() {
-  const over = overdueList();
+  const over = can('accounts') ? overdueList() : [];
   const today = todayISO();
   const fus = db.followups.filter(f => !f.done && !f.cancelled && f.date <= addDays(today, 3)).sort((a, b) => a.date.localeCompare(b.date));
   const perm = (typeof Notification !== 'undefined') ? Notification.permission : 'unsupported';
   openModal('التنبيهات', `
-    <h3 style="margin-top:0">${icon('alert', 18)} مديونيات متأخرة (${over.length})</h3>
+    ${can('accounts') ? `<h3 style="margin-top:0">${icon('alert', 18)} مديونيات متأخرة (${over.length})</h3>
     ${over.length ? over.map(o => `<div class="list-item list-row">
       <div class="who"><b>${esc(o.patient.name)}</b><small><span class="due-text">عليه ${money(o.balance)}</span> · متأخر ${o.days} يوم${o.since && o.closed && o.since === o.closed ? ' · قفل المتابعة ' + dmy(o.closed) : ''}</small></div>
       <div class="row-acts"><button class="btn sm" data-act="addPayment" data-id="${o.patient.id}">سداد</button></div></div>`).join('')
     : `<p class="muted small">مفيش متأخرات.</p>`}
-    <div class="divider"></div>
-    <h3>متابعات قريبة (${fus.length})</h3>
+    <div class="divider"></div>` : ''}
+    <h3${can('accounts') ? '' : ' style="margin-top:0"'}>متابعات قريبة (${fus.length})</h3>
     ${fus.length ? fus.map(fuCard).join('') : `<p class="muted small">مفيش متابعات.</p>`}
     <div class="divider"></div>
     <div class="row wrap">
@@ -4025,9 +4025,29 @@ function checkNotifications() {
     route: 'accounts'
   }).catch(function () {});
 }
+// شارة التطبيق على أيقونة الموبايل (Badging API) — بتشتغل على المتصفحات اللي بتدعمها،
+// وبنسكت لو مش مدعومة بدل ما نرمي خطأ.
+function setAppBadge(n) {
+  try {
+    if (n > 0) {
+      if (navigator.setAppBadge) { const p = navigator.setAppBadge(n); if (p && p.catch) p.catch(function () {}); }
+    } else if (navigator.clearAppBadge) {
+      const p = navigator.clearAppBadge(); if (p && p.catch) p.catch(function () {});
+    }
+  } catch (e) {}
+}
 function updateBell() {
   const dot = $('#bellDot');
-  if (dot) dot.hidden = overdueList().length === 0;
+  const btn = dot ? dot.closest('button') : null;
+  // الرقم للمدير بس — المساعد مبيشوفش مديونيات
+  const n = can('accounts') ? overdueList().length : 0;
+  if (dot) {
+    dot.hidden = n === 0;
+    dot.classList.toggle('num', n > 0);
+    dot.textContent = n ? (n > 99 ? '99+' : String(n)) : '';
+    if (btn) btn.setAttribute('aria-label', n ? 'التنبيهات — ' + n + ' متأخر' : 'التنبيهات');
+  }
+  setAppBadge(n);
 }
 
 /* ---------------------------- GLOBAL SEARCH ---------------------------- */
