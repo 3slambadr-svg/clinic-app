@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261221EY';
+const APP_VERSION = '1.0.0 · 20261221EZ';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -32,7 +32,29 @@ function fmtDate(iso, opts) {
   if (isNaN(d)) return '—';
   return d.toLocaleDateString('ar-EG-u-nu-latn', opts || { weekday: 'short', day: 'numeric', month: 'long' });
 }
-function fmtTime(t) { return t ? String(t).slice(0, 5) : '—'; }
+// الوقت بنظام 12 ساعة مع ص/م: 16:00 ← 4:00 م · 09:30 ← 9:30 ص
+function h12(h) { const x = Number(h) % 24; return x % 12 === 0 ? 12 : x % 12; }
+function fmtTime(t) {
+  if (!t) return '—';
+  const m = String(t).trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return String(t).slice(0, 5);
+  return h12(m[1]) + ':' + m[2] + '\u00A0' + (Number(m[1]) < 12 ? 'ص' : 'م');
+}
+// وقت من تاريخ/آخر تحديث — بنفس نظام 12 ساعة
+function fmtHM(iso) {
+  const d = iso instanceof Date ? iso : new Date(iso);
+  if (isNaN(d)) return '—';
+  const p = (n) => String(n).padStart(2, '0');
+  const h = d.getHours();
+  return h12(h) + ':' + p(d.getMinutes()) + '\u00A0' + (h < 12 ? 'ص' : 'م');
+}
+// خانة الوقت في الفورم بتيجي من نظام الموبايل (ساعات 24) — بنكتب جنبها القراءة بنظام 12 ساعة وبتتحدث وهي بيكتب
+document.addEventListener('input', function (e) {
+  const t = e.target;
+  if (!t || !t.matches || !t.matches('[data-time12]')) return;
+  const hint = t.parentElement && t.parentElement.querySelector('.time12-hint');
+  if (hint) hint.textContent = fmtTime(t.value);
+});
 // تاريخ قصير بالأرقام: 16/12 (وبالسنة لو مش نفس السنة)
 function fmtDM(iso) {
   const p = String(iso || '').slice(0, 10).split('-');
@@ -3086,7 +3108,7 @@ function viewSettings() {
         return `<div class="errlog-row">
           <span class="errlog-kind">${esc(e.kind || '')}</span>
           <span class="errlog-msg">${esc(ar)}${raw && raw !== ar ? `<span class="errlog-raw" dir="ltr">${esc(raw)}</span>` : ''}</span>
-          <span class="errlog-t" dir="ltr">${esc(dmy(String(e.t || '').slice(0,10)))} ${esc(String(e.t || '').slice(11,16))}</span>
+          <span class="errlog-t">${esc(dmy(String(e.t || '').slice(0,10)))} ${esc(fmtHM(e.t))}</span>
         </div>`;
       }).join('')}</div>` : `<p class="muted small" style="margin-top:8px">مفيش أخطاء مسجلة — تمام.</p>`}
       ${pruned ? `<p class="hint" style="margin:8px 0 0">${pruned} أخطاء قديمة من نسخ قبل كده اتشالت — مش ليها لازمة دلوقتي.</p>` : ''}
@@ -3124,7 +3146,7 @@ function viewSettings() {
       <button class="btn ghost" data-act="importPick">استيراد نسخة</button>
       <input type="file" id="importFile" accept="application/json,.json" hidden data-act="importFile">
     </div>
-    <p class="hint" style="margin-top:8px">آخر نسخة: ${db.settings.lastBackupAt ? dmy(db.settings.lastBackupAt.slice(0, 10)) + ' · ' + new Date(db.settings.lastBackupAt).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : 'مفيش'}</p>
+    <p class="hint" style="margin-top:8px">آخر نسخة: ${db.settings.lastBackupAt ? dmy(db.settings.lastBackupAt.slice(0, 10)) + ' · ' + fmtHM(db.settings.lastBackupAt) : 'مفيش'}</p>
   </div>` : ''}
 
   ${cloudEnabled() && isAdmin ? `<div class="card">
@@ -3582,7 +3604,7 @@ function bookingModal(id) {
     ${svcEditorHTML(items, disc)}
     <div class="field-row">
       ${dateFieldHTML('date', date, 'التاريخ')}
-      <label class="field"><span>الوقت</span><input name="time" type="time" value="${b ? b.time : '16:00'}"></label>
+      <label class="field"><span>الوقت</span><input name="time" type="time" value="${b ? b.time : '16:00'}" data-time12><small class="hint time12-hint">${fmtTime(b ? b.time : '16:00')}</small></label>
     </div>
     <label class="field"><span>ملاحظات</span><input name="notes" value="${b ? esc(b.notes || '') : ''}" placeholder="مثال: حشو ضرس، عنده حساسية…"></label>
     <div class="modal-foot"><button class="btn" type="submit">${b ? 'حفظ التعديل' : 'حفظ الحجز'}</button>
@@ -3958,7 +3980,7 @@ function presenceText(info) {
   if (!info || !info.at) return 'مش فاتح — لسه مفتحش التطبيق';
   const mins = Math.floor((Date.now() - info.at) / 60000);
   const d = new Date(info.at);
-  const when = dmy(todayISO(d)) + ' · ' + d.toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+  const when = dmy(todayISO(d)) + ' · ' + fmtHM(d);
   if (info.online && mins <= 2) return 'فاتح دلوقتي';
   return 'مش فاتح · آخر ظهور ' + when;
 }

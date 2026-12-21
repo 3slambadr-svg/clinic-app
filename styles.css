@@ -851,3 +851,5 @@ body{overscroll-behavior-y:none}
 .rep-period-lbl{font-size:.85rem; font-weight:700; color:var(--muted)}
 .rep-period .unit{display:inline-block; direction:rtl; white-space:nowrap; font-variant-numeric:tabular-nums;
   background:var(--surface-2); border-radius:999px; padding:4px 10px; font-size:.8rem; color:var(--muted)}
+/* قراءة الوقت بنظام 12 ساعة تحت خانة الوقت (الخانة نفسها بنظام الموبايل) */
+.time12-hint{display:block; margin-top:4px; font-size:.78rem; color:var(--muted); font-variant-numeric:tabular-nums}
