@@ -108,6 +108,16 @@ public class ReportActivity extends Activity {
         super.onDestroy();
     }
 
+    /** زرار صغير جوه هيدر كارت: من غير الحد الأدنى الافتراضي للزرار عشان النص ميتقصش */
+    void smallBtn(Button b) {
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(U.dp(this, 12), 0, U.dp(this, 12), 0);
+        b.setIncludeFontPadding(false);
+    }
+
     // ------------------------------------------------------------ المصروفات
 
     void loadExpenses(boolean force) {
@@ -298,16 +308,40 @@ public class ReportActivity extends Activity {
         ec.addView(eHead);
         eHead.addView(U.tv(this, "المصروفات في الفترة (" + exps.size() + ")", 15, 0xFF0F1B24, true),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        Button addExp = new Button(this);
-        addExp.setText("+ مصروف");
-        addExp.setAllCaps(false);
-        addExp.setTextSize(12);
-        addExp.setBackgroundResource(R.drawable.bg_btn_soft);
-        addExp.setTextColor(0xFF0F766E);
-        addExp.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { expenseDialog(null); }
-        });
-        eHead.addView(addExp, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, U.dp(this, 36)));
+        if (Store.isAdmin()) {
+            Button catsBtn = new Button(this);
+            catsBtn.setText("الأنواع");
+            catsBtn.setAllCaps(false);
+            catsBtn.setTextSize(12);
+            catsBtn.setBackgroundResource(R.drawable.bg_btn_ghost);
+            catsBtn.setTextColor(0xFF0F1B24);
+            smallBtn(catsBtn);
+            catsBtn.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    ExpenseCats.manageDialog(ReportActivity.this, new Runnable() {
+                        @Override public void run() { render(); }
+                    });
+                }
+            });
+            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, U.dp(this, 40));
+            glp.setMarginStart(U.dp(this, 6));
+            eHead.addView(catsBtn, glp);
+        }
+        if (Store.can("expenses")) {
+            Button addExp = new Button(this);
+            addExp.setText("+ مصروف");
+            addExp.setAllCaps(false);
+            addExp.setTextSize(12);
+            addExp.setBackgroundResource(R.drawable.bg_btn_soft);
+            addExp.setTextColor(0xFF0F766E);
+            smallBtn(addExp);
+            addExp.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { expenseDialog(null); }
+            });
+            LinearLayout.LayoutParams aelp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, U.dp(this, 40));
+            aelp.setMarginStart(U.dp(this, 6));
+            eHead.addView(addExp, aelp);
+        }
 
         if (expenses == null) {
             ec.addView(U.tv(this, loading ? "بيحمّل المصروفات من السحابة…"
@@ -387,31 +421,26 @@ public class ReportActivity extends Activity {
 
     // ------------------------------------------------------------ المصروفات: إضافة / تعديل / مسح
 
-    /** أنواع المصروفات زي صفحة الويب: الثابتة + اللي اتضافت مع بيانات العيادة */
-    static final String[] EXPENSE_CATS = {"خامات ومستلزمات", "رواتب", "إيجار", "كهربا ومياه",
-            "صيانة أجهزة", "إنترنت وتليفون", "مواصلات", "أخرى"};
-
+    /** أنواع المصروفات زي صفحة الويب — القايمة نفسها في ExpenseCats (الثابتة + اللي اتضاف) */
     String[] expenseCats() {
-        List<String> out = new ArrayList<>();
-        for (String c : EXPENSE_CATS) out.add(c);
-        Object cs = Store.clinic.get("expenseCats");
-        if (cs instanceof List) {
-            for (Object o : (List<?>) cs) {
-                String c = o == null ? "" : String.valueOf(o).trim();
-                if (!c.isEmpty() && !out.contains(c)) out.add(c);
-            }
-        }
-        return out.toArray(new String[0]);
+        return ExpenseCats.all().toArray(new String[0]);
     }
+
+    // اللي بيتكتب في نافذة المصروف — بنحتفظ بيه لو راح يضيف نوع جديد ويرجع
+    String draftAmount = "", draftNote = "", draftDate = "", draftCat = "";
 
     /** نافذة مصروف: جديد لو rec فاضي، تعديل لو فيه */
     void expenseDialog(final Map<String, Object> rec) {
         if (!Store.can("accounts")) return;
+        // الكتابة في مجموعة expenses في فايربيز محتاجة صلاحية «المصروفات» (مش «الحسابات»)
+        if (!Store.can("expenses")) { U.toast(this, "مش مسموح تسجّل مصروف بالحساب ده"); return; }
         final boolean isNew = rec == null;
         final String[] cats = expenseCats();
-        final String cat0 = isNew ? cats[0] : U.s(rec, "category");
-        final String[] date = {isNew ? U.todayISO() : U.s(rec, "date")};
+        final String cat0 = isNew ? (draftCat.isEmpty() ? cats[0] : draftCat) : U.s(rec, "category");
+        final String[] date = {isNew ? (draftDate.isEmpty() ? U.todayISO() : draftDate) : U.s(rec, "date")};
         if (date[0].length() < 10) date[0] = U.todayISO();
+
+        final AlertDialog[] holder = new AlertDialog[1];
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -419,15 +448,21 @@ public class ReportActivity extends Activity {
         box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
         box.addView(U.tv(this, "النوع", 12, 0xFF5C6B77, false));
+        final LinearLayout catRow = new LinearLayout(this);
+        catRow.setOrientation(LinearLayout.HORIZONTAL);
+        catRow.setGravity(Gravity.CENTER_VERTICAL);
+        catRow.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         final Spinner sp = new Spinner(this);
         sp.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, cats));
         int idx = 0;
         for (int i = 0; i < cats.length; i++) if (cats[i].equals(cat0)) idx = i;
         sp.setSelection(idx);
-        box.addView(sp);
+        catRow.addView(sp, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        box.addView(catRow);
 
         final EditText amount = Dlg.field(this, "المبلغ",
-                isNew ? "" : String.valueOf((long) Math.round(U.n(rec, "amount"))), box);
+                isNew ? (draftAmount.isEmpty() ? "" : draftAmount)
+                        : String.valueOf((long) Math.round(U.n(rec, "amount"))), box);
         amount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
 
         final Button btnDate = new Button(this);
@@ -450,20 +485,43 @@ public class ReportActivity extends Activity {
         dlp.topMargin = U.dp(this, 10);
         box.addView(btnDate, dlp);
 
-        final EditText note = Dlg.field(this, "ملاحظات", isNew ? "" : U.s(rec, "note"), box);
+        final EditText note = Dlg.field(this, "ملاحظات",
+                isNew ? draftNote : U.s(rec, "note"), box);
+
+        // «+» جنب النوع = نوع مصروف جديد، زي صفحة الويب. المدير بس: النوع بيتحفظ في مستند العيادة
+        if (Store.isAdmin()) {
+            Button plusCat = new Button(this);
+            plusCat.setText("+");
+            plusCat.setAllCaps(false);
+            plusCat.setTextSize(18);
+            plusCat.setBackgroundResource(R.drawable.bg_btn_soft);
+            plusCat.setTextColor(0xFF0F766E);
+            plusCat.setContentDescription("نوع مصروف جديد");
+            plusCat.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    // نفتكر اللي اتكتب، ونرجع للنافذة تاني بعد ما النوع يتحفظ
+                    draftAmount = amount.getText().toString();
+                    draftNote = note.getText().toString();
+                    draftDate = date[0];
+                    draftCat = "";
+                    if (holder[0] != null) holder[0].dismiss();
+                    ExpenseCats.newDialog(ReportActivity.this, new ExpenseCats.Added() {
+                        @Override public void done(String name) {
+                            if (name != null) draftCat = name;   // null = رجع من غير إضافة
+                            expenseDialog(rec);
+                        }
+                    });
+                }
+            });
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(U.dp(this, 46), U.dp(this, 46));
+            plp.setMarginStart(U.dp(this, 6));
+            catRow.addView(plusCat, plp);
+        }
 
         AlertDialog.Builder b = new AlertDialog.Builder(this)
                 .setTitle(isNew ? "مصروف جديد" : "تعديل المصروف")
                 .setView(box)
-                .setPositiveButton("حفظ", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
-                        double amt = U.num(amount.getText().toString());
-                        if (amt <= 0) { U.toast(ReportActivity.this, "اكتب المبلغ"); return; }
-                        Object sel = sp.getSelectedItem();
-                        String cat = sel == null ? cats[0] : sel.toString();
-                        saveExpense(rec, cat, amt, date[0], note.getText().toString().trim());
-                    }
-                })
+                .setPositiveButton("حفظ", null)
                 .setNegativeButton("إلغاء", null);
 
         if (!isNew && Store.can("delete")) {
@@ -471,7 +529,18 @@ public class ReportActivity extends Activity {
                 @Override public void onClick(DialogInterface d, int w) { confirmDeleteExpense(rec); }
             });
         }
-        b.show();
+        holder[0] = b.show();
+        // لو المبلغ ناقص، النافذة تفضل مفتوحة واللي اتكتب ميتضيعش
+        holder[0].getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                double amt = U.num(amount.getText().toString());
+                if (amt <= 0) { U.toast(ReportActivity.this, "اكتب المبلغ"); return; }
+                Object sel = sp.getSelectedItem();
+                String cat = sel == null ? cats[0] : sel.toString();
+                holder[0].dismiss();
+                saveExpense(rec, cat, amt, date[0], note.getText().toString().trim());
+            }
+        });
     }
 
     void saveExpense(final Map<String, Object> rec, final String category, final double amount,
@@ -497,17 +566,22 @@ public class ReportActivity extends Activity {
                 Fb.MAIN.post(new Runnable() {
                     @Override public void run() {
                         if (fe != null) { U.toast(ReportActivity.this, "المصروف متحفظش: " + fe); return; }
+                        boolean wasNull = expenses == null;
                         if (isNew) {
                             Map<String, Object> local = new LinkedHashMap<>(data);
                             local.put("id", id);
                             if (expenses == null) expenses = new ArrayList<>();
                             expenses.add(local);
+                            // نضّف المسودة عشان نافذة «مصروف جديد» تفتح فاضية بعد كده
+                            draftAmount = ""; draftNote = ""; draftDate = ""; draftCat = "";
                         } else {
                             applyExpense(id, data);
                         }
                         expensesAt = System.currentTimeMillis();
                         U.toast(ReportActivity.this, isNew ? "المصروف اتسجل" : "المصروف اتعدل");
                         render();
+                        // أول مصروف قبل ما القايمة تتحمل: نجيب الباقي مرة واحدة (مفيش سحب دوري)
+                        if (isNew && wasNull) loadExpenses(true);
                     }
                 });
             }
