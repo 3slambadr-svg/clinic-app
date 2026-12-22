@@ -28,6 +28,8 @@ ul.stages li:last-child{border-bottom:0}
 a{color:var(--primary-2);word-break:break-all}
 .mono{font-size:.8rem;color:var(--muted)}
 .note{font-size:.78rem;color:var(--muted);margin:0}
+.cd{font-size:1.7rem;font-weight:800;line-height:1.4;margin:6px 0 2px;direction:rtl;text-align:right;letter-spacing:0}
+.cdsub{font-size:.82rem;color:var(--muted);margin:0}
 </style>
 </head>
 <body>
@@ -50,9 +52,9 @@ a{color:var(--primary-2);word-break:break-all}
   </div>
 
   <div class="card" id="etaCard">
-    <p class="lbl">الهدف: التطبيق جاهز للعيادة بكل حاجة (بما فيها الروشتات) يوم 28/12</p>
-    <p class="big" id="eta" style="font-size:1.35rem;direction:ltr;text-align:right">…</p>
-    <p class="mono" id="etaNote">العدّاد لهدف، مش وعد. لو حصلت مشكلة الهدف بيتحرك وأنا بكتب السبب هنا.</p>
+    <p class="lbl">فاضل قد إيه على الهدف</p>
+    <p class="cd" id="eta">…</p>
+    <p class="cdsub" id="etaNote">الهدف: 28/12 الساعة 12:00 بالليل</p>
   </div>
 
   <div class="card">
@@ -74,7 +76,7 @@ a{color:var(--primary-2);word-break:break-all}
     <p class="lbl">آخر نسخة اشتغلت</p>
     <p class="big">v1.0.0-stage2c — 22/12/2026 (اسم My clinic + الأيقونة السودة المخطّطة)</p>
     <p class="mono">APK: <a href="https://drive.google.com/file/d/17o6TPkb9BOSPpCbW64YSa8I_Agkc8vTO/view">تنزيل النسخة</a></p>
-    <p class="mono">كود نفس النسخة: <a href="https://drive.google.com/file/d/1oYiVLCtqxzZqzKJTNnaF8Wn4owiz_9WP/view">الملف الكامل</a></p>
+    <p class="mono">كود نفس النسخة: <a href="https://drive.google.com/file/d/1wkX1QfNbQHh6L9-RPAqrx3kCyUJae79H/view">الملف الكامل</a></p>
   </div>
 
   <div class="card">
@@ -88,25 +90,25 @@ a{color:var(--primary-2);word-break:break-all}
 </div>
 <script>
 (function () {
-  // الهدف: 28/12/2026 الساعة 00:00 بتوقيت القاهرة (بكل حاجة بما فيها الروشتات)
+  // الهدف: 28/12/2026 الساعة 12:00 بالليل بتوقيت القاهرة
   var target = new Date('2026-12-28T00:00:00+02:00').getTime();
   var el = document.getElementById('eta');
   var note = document.getElementById('etaNote');
-  function pad(n) { return n < 10 ? '0' + n : '' + n; }
   function tick() {
-    var now = Date.now();
-    var d = target - now;
+    var d = target - Date.now();
     if (d <= 0) {
       el.textContent = 'الهدف عدّى';
-      note.textContent = 'الهدف اللي كان محدد عدّى. الحالة الحقيقية دلوقتي هي المكتوبة فوق في «شغال دلوقتي» — مش هخترع هدف جديد من غير ما أقوله.';
+      note.textContent = 'الهدف اللي كان محدد عدّى. الحالة الحقيقية دلوقتي مكتوبة فوق في «شغال دلوقتي».';
       return;
     }
-    var s = Math.floor(d / 1000);
-    var days = Math.floor(s / 86400); s -= days * 86400;
-    var h = Math.floor(s / 3600); s -= h * 3600;
-    var m = Math.floor(s / 60); s -= m * 60;
-    el.textContent = days + ' يوم · ' + pad(h) + ' ساعة · ' + pad(m) + ' دقيقة · ' + pad(s) + ' ثانية';
-    setTimeout(tick, 1000);
+    var mins = Math.floor(d / 60000);
+    var days = Math.floor(mins / 1440);
+    var h = Math.floor((mins % 1440) / 60);
+    var m = mins % 60;
+    el.textContent = 'فاضل: ' + days + ' يوم و ' + h + ' ساعة و ' + m + ' دقيقة';
+    // اتحدث عند أول ثانية من الدقيقة الجاية
+    var wait = 60000 - (Date.now() % 60000);
+    setTimeout(tick, wait + 50);
   }
   tick();
 })();
