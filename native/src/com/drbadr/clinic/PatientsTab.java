@@ -95,7 +95,9 @@ public class PatientsTab extends Tab {
                 StringBuilder sub = new StringBuilder();
                 sub.append(phone.isEmpty() ? "مفيش موبايل" : phone);
                 sub.append(" · ").append(vc == 0 ? "مفيش زيارات" : vc + " زيارة");
-                if (last != null && !last.isEmpty()) sub.append(" · آخر زيارة ").append(U.dmy(last));
+                if (last != null && !last.isEmpty() && !(vc == 1 && last.equals(U.todayISO()))) {
+                    sub.append(" · آخر زيارة ").append(U.dmy(last));
+                }
                 // الاسم + التفاصيل في نفس الـTextView (سطرين) — أضمن في الرندر وبيوفر مساحة
                 U.twoLine(tvName, name, sub.toString());
 

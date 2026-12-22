@@ -215,7 +215,7 @@ public class PatientActivity extends Activity {
             pay.setAllCaps(false);
             acts.addView(pay, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             pay.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { Dlg.payment(PatientActivity.this, pid, null); }
+                @Override public void onClick(View v) { PaymentsTab.payment(PatientActivity.this, pid, null); }
             });
 
             Button editBtn = new Button(this);
