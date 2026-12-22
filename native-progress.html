@@ -3,45 +3,87 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>تحديث شغل تطبيق العيادة</title>
+<title>متابعة شغل تطبيق العيادة</title>
 <style>
-:root{color-scheme:light;--bg:#f3f6f7;--card:#fff;--line:#dfe7e9;--ink:#16303a;--muted:#5e727a;--green:#117d70;--green-bg:#e5f5f1;--gold:#9a5a08;--gold-bg:#fff4dc}
+:root{color-scheme:light;--bg:#f3f6f7;--card:#fff;--line:#dfe7e9;--ink:#16303a;--muted:#5e727a;--green:#117d70;--green-bg:#e5f5f1;--blue:#325f9a;--blue-bg:#edf4ff;--gold:#9a5a08;--gold-bg:#fff4dc}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:"Cairo","Segoe UI",Tahoma,system-ui,sans-serif;font-size:16px;line-height:1.7}
-main{width:min(100% - 28px,620px);margin:0 auto;padding:22px 0 30px}
-h1{font-size:1.28rem;line-height:1.5;margin:0 0 14px}
-section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px;margin:0 0 11px;box-shadow:0 3px 12px #17323a0a}
-h2{font-size:.9rem;margin:0 0 5px;color:var(--green)}
-p{margin:0;font-size:.98rem}
-ul{margin:4px 0 0;padding-right:20px}li{padding:2px 0;font-size:.96rem}
+main{width:min(100% - 24px,640px);margin:0 auto;padding:18px 0 30px}
+h1{font-size:1.3rem;line-height:1.5;margin:0 0 12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:15px 17px;margin:0 0 12px;box-shadow:0 3px 12px #17323a0a}
+h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
+.counts{padding:7px 17px}
+.count-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.count-row:last-child{border-bottom:0}
+.count-num{font-size:1.3rem;font-weight:800;color:var(--green);min-width:2.3em}
+.count-label{flex:1;font-weight:600}
+.items{list-style:none;margin:0;padding:0}
+.item{padding:11px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0;padding-bottom:0}
+.item-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.item-name{font-size:1rem;font-weight:800;margin:0}
+.state{flex:0 0 auto;font-size:.75rem;font-weight:700;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.done{color:#136b42;background:#e8f6ee}
+.ready{color:var(--blue);background:var(--blue-bg)}
+.work{color:var(--gold);background:var(--gold-bg)}
+.item p{margin:4px 0 0;color:var(--muted);font-size:.95rem}
 .now{background:var(--green-bg);border-color:#c5e8df}
-.ready{background:#edf4ff;border-color:#cfddf4}
-.wait{background:var(--gold-bg);border-color:#f0dfb6}
-.stamp{font-weight:700;font-size:1.05rem;direction:rtl}
-@media (max-width:380px){main{width:min(100% - 20px,620px);padding-top:14px}section{padding:14px 15px}p{font-size:.94rem}}
+.ready-group{background:#f7faff;border-color:#d6e2f4}
+.work-group{background:#fffaf0;border-color:#f0dfb6}
+.wait{background:#fffaf0;border-color:#f0dfb6}
+.stamp{font-weight:800;font-size:1.05rem}
+@media(max-width:380px){main{width:calc(100% - 18px);padding-top:13px}section{padding:13px 14px}.item p{font-size:.92rem}.state{font-size:.69rem;padding:2px 7px}}
 </style>
 </head>
 <body>
 <main>
-  <h1>تحديث شغل تطبيق العيادة</h1>
+  <h1>متابعة شغل تطبيق العيادة</h1>
+
+  <section class="counts" aria-label="ملخص الشغل">
+    <div class="count-row"><span class="count-num">١٥</span><span class="count-label">شغالة في التطبيق</span></div>
+    <div class="count-row"><span class="count-num">٥</span><span class="count-label">جاهزة ومستنية تدخل التطبيق</span></div>
+    <div class="count-row"><span class="count-num">٤</span><span class="count-label">شغالين عليها دلوقتي</span></div>
+  </section>
 
   <section>
     <h2>تم</h2>
-    <p>المرضى والحجوزات والحسابات والمصروفات والمتابعة والتقارير والإعدادات وشاشة الدخول شغالة في التطبيق. التعديلات بتفضل محفوظة لو النت فصل، والإشعارات بتفتح الشاشة المطلوبة.</p>
+    <ul class="items">
+      <li class="item"><div class="item-head"><h3 class="item-name">الرئيسية</h3><span class="state done">تم</span></div><p>بتشوف مواعيد النهارده والمتابعات والمديونيات المتأخرة في مكان واحد.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">التنقل</h3><span class="state done">تم</span></div><p>بتوصل من الشريط والقائمة للحجوزات والمرضى وباقي الشاشات.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">المرضى</h3><span class="state done">تم</span></div><p>بتضيف مريض وبتلاقي بياناته بسهولة.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">ملف المريض</h3><span class="state done">تم</span></div><p>بتشوف زيارات المريض ومدفوعاته ورصيده.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الحجوزات</h3><span class="state done">تم</span></div><p>بتحجز للمريض وبتسجل حضوره أو إلغاء الحجز.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الزيارات</h3><span class="state done">تم</span></div><p>بتسجل الخدمة اللي اتعملت للمريض وتكلفتها.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">المدفوعات</h3><span class="state done">تم</span></div><p>بتسجل المبلغ اللي دفعه المريض.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الحسابات</h3><span class="state done">تم</span></div><p>بتعرف مين عليه فلوس وإجمالي اللي اتجمع النهارده.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">المصروفات</h3><span class="state done">تم</span></div><p>بتسجل فلوس خرجت من العيادة وتراجعها.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">المتابعة</h3><span class="state done">تم</span></div><p>بتعرف مواعيد متابعة المرضى والمتأخر منها.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">التقارير</h3><span class="state done">تم</span></div><p>بتراجع دخل ومصروفات اليوم أو الفترة اللي تختارها.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الإعدادات</h3><span class="state done">تم</span></div><p>بتظبط بيانات العيادة والخدمات والأسعار والأدوية.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الدخول</h3><span class="state done">تم</span></div><p>بتدخل بحسابك وتفتح التطبيق.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الحفظ من غير نت</h3><span class="state done">تم</span></div><p>لو النت فصل، التعديلات بتتخزن على الموبايل وتترفع لوحدها لما يرجع.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الإشعارات</h3><span class="state done">تم</span></div><p>بتنبهك بالحاجات الجديدة وبتفتح مكانها لما تضغط عليها.</p></li>
+    </ul>
   </section>
 
-  <section class="ready">
+  <section class="ready-group">
     <h2>اتعمل — مستني يدخل التطبيق</h2>
-    <p>شاشة الروشتة، وشاشات مستلزمات العيادة، وصلاحيات المساعدين، والنسخ الاحتياطي على درايف، والوضع الليلي جاهزين. لسه ما دخلّوش التطبيق.</p>
+    <ul class="items">
+      <li class="item"><div class="item-head"><h3 class="item-name">الروشتة</h3><span class="state ready">اتعملت ومستنية تدخل</span></div><p>بتجمع علاج المريض وتعليماته في ورقة واحدة، وبعد ما تدخل التطبيق تقدر تطبعها أو تبعتها.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">المستلزمات</h3><span class="state ready">اتعملت ومستنية تدخل</span></div><p>بتسجل اللي ناقص في العيادة وتجهز طلبه.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">صلاحيات المساعدين</h3><span class="state ready">اتعملت ومستنية تدخل</span></div><p>بتحدد كل مساعد يقدر يشوف أو يعمل إيه.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">النسخ الاحتياطي على درايف</h3><span class="state ready">اتعمل ومستني يدخل</span></div><p>بياخد نسخة من كل بيانات العيادة كل ١٢ ساعة ويحفظ آخر ١٥ نسخة، عشان تقدر ترجعها لو الموبايل ضاع أو حصلت مشكلة.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الوضع الليلي</h3><span class="state ready">اتعمل ومستني يدخل</span></div><p>بيخلي الشاشة أريح للعين لما المكان يبقى ضلمة.</p></li>
+    </ul>
   </section>
 
-  <section class="now">
+  <section class="work-group">
     <h2>شغالين فيه دلوقتي</h2>
-    <ul>
-      <li><strong>الطباعة:</strong> بنظبط الهوامش عشان الروشتة تطلع مظبوطة على الورق.</li>
-      <li><strong>البحث:</strong> بنخليه يلاقي المريض بأي طريقة كتابة.</li>
-      <li><strong>السرعة:</strong> بنخفف الشغل اللي بيخلي الشاشة تتأخر.</li>
-      <li>وبعدهم ندخل الشاشات الجاهزة جوه التطبيق.</li>
+    <ul class="items">
+      <li class="item"><div class="item-head"><h3 class="item-name">الطباعة</h3><span class="state work">شغالين عليها</span></div><p>بنظبط الهوامش عشان الروشتة تطلع مظبوطة على الورق.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">البحث</h3><span class="state work">شغالين عليه</span></div><p>بنخليه يلاقي المريض بأي طريقة كتابة.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">السرعة</h3><span class="state work">شغالين عليها</span></div><p>بنخفف التأخير عشان الشاشات تفتح وتستجيب أسرع.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">إدخال الشاشات الجاهزة</h3><span class="state work">شغالين عليه</span></div><p>بندخل الشاشات الجاهزة جوه التطبيق عشان تقدر تستخدمها.</p></li>
     </ul>
   </section>
 
@@ -57,7 +99,7 @@ ul{margin:4px 0 0;padding-right:20px}li{padding:2px 0;font-size:.96rem}
 
   <section>
     <h2>آخر تحديث</h2>
-    <p class="stamp">22/12/2026 · 1:20 م · القاهرة</p>
+    <p class="stamp">22/12/2026 · 1:24 م · القاهرة</p>
   </section>
 </main>
 </body>
