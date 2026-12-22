@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.6 · 20261222GG';
+const APP_VERSION = '1.0.7 · 20261222GH';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -63,6 +63,16 @@ document.addEventListener('input', function (e) {
   const hint = t.parentElement && t.parentElement.querySelector('.time12-hint');
   if (hint) hint.textContent = fmtTime(t.value);
 });
+// تاريخ مكتوب بإيده: بنعلّمه على الخانة نفسها، وبنسنك التاريخ المخفي معاه
+document.addEventListener('input', function (e) {
+  const t = e.target;
+  if (!t || !t.matches || !t.matches('input[data-act=dateText]')) return;
+  t.dataset.manual = '1';
+  const hid = t.form ? t.form.querySelector('input[name=date]') : null;
+  const iso = parseDMY(t.value);
+  if (hid && iso) hid.value = iso;
+});
+
 // تاريخ قصير بالأرقام: 16/12 (وبالسنة لو مش نفس السنة)
 function fmtDM(iso) {
   const p = String(iso || '').slice(0, 10).split('-');
@@ -707,7 +717,7 @@ function currentUser() {
     if (fresh) me.doc = Object.assign({}, me.doc, fresh);
     return me.doc.active === false ? null : me.doc;
   }
-  return db.users.find(u => u.id === me.userId && u.active !== false) || null;
+  return db.users.find(u => u.id === me.userId && u.active === true) || null;
 }
 function can(perm) {  const u = currentUser();
   if (!u) return false;
@@ -785,7 +795,7 @@ async function handleLogin(form) {
   const f = new FormData(form);
   const email = String(f.get('email') || '').trim().toLowerCase();
   const pass = String(f.get('pass') || '');
-  const user = db.users.find(u => (u.email || '').toLowerCase() === email && u.active !== false);
+  const user = db.users.find(u => (u.email || '').toLowerCase() === email && u.active === true);
   if (!user) return toast('الإيميل مش موجود');
   const h = await hashPass(pass, user.salt);
   if (h !== user.hash) return toast('كلمة السر غلط');
@@ -1314,7 +1324,7 @@ function startPendingWatch() {
   pendingTimer = setInterval(async () => {
     try {
       const d = await Cloud.myDoc();
-      if (d && d.active !== false) { clearInterval(pendingTimer); await enterCloudApp(); }
+      if (d && d.active === true) { clearInterval(pendingTimer); await enterCloudApp(); }
     } catch (e) { /* لسه مفيش نت */ }
   }, 12000);
 }
@@ -3742,7 +3752,7 @@ function paymentModal(pid) {
     </div>
     <div class="field-row">
       <label class="field"><span>طريقة الدفع</span>
-        <select name="method"><option>كاش</option><option>إنستاباي</option><option>فودافون كاش</option><option>تحويل بنكي</option></select></label>
+        <select name="method"><option>كاش</option><option>إنستاباي</option><option>محفظة</option><option>فودافون كاش</option><option>اتصالات كاش</option><option>أورنج كاش</option><option>WE Pay</option><option>تحويل بنكي</option></select></label>
       <label class="field"><span>ملاحظات</span><input name="note" placeholder="اختياري"></label>
     </div>
     <div class="modal-foot"><button class="btn" type="submit">حفظ الدفعة</button>
@@ -3776,7 +3786,7 @@ function moneyModal(pid) {
   const pays = patientPayments(pid);
   const discs = patientDiscounts(pid);
   const bal = patientBalance(pid);
-  const methods = ['كاش', 'إنستاباي', 'فودافون كاش', 'تحويل بنكي'];
+  const methods = ['كاش', 'إنستاباي', 'محفظة', 'فودافون كاش', 'اتصالات كاش', 'أورنج كاش', 'WE Pay', 'تحويل بنكي'];
   openModal('تعديل الفلوس — ' + p.name, `
   <form data-form="money" data-id="${pid}">
     <p class="hint" style="margin-top:0">غيّر أي مبلغ من هنا — سعر الزيارة أو قيمة الدفعة — والرصيد بيتحسب من جديد لوحده.
@@ -3935,7 +3945,7 @@ function checkoutModal(bid) {
       <label class="field"><span>دفع الآن</span>
         <input name="paid" type="number" step="1" min="0" value="${settled ? '' : (net || '')}" placeholder="0" data-act="ckPaid"></label>
       <label class="field"><span>طريقة الدفع</span>
-        <select name="method"><option>كاش</option><option>إنستاباي</option><option>فودافون كاش</option><option>تحويل بنكي</option></select></label>
+        <select name="method"><option>كاش</option><option>إنستاباي</option><option>محفظة</option><option>فودافون كاش</option><option>اتصالات كاش</option><option>أورنج كاش</option><option>WE Pay</option><option>تحويل بنكي</option></select></label>
     </div>
     <div class="row" style="gap:6px;margin:0 0 6px">
       <button type="button" class="btn ghost sm" data-act="ckPaidAll">دفع السعر كله</button>
@@ -4890,9 +4900,10 @@ const ACTIONS = {
     const dateTxt = form.querySelector('input[data-act=dateText]');
     // لو التاريخ اللي في الخانة لسه هو تاريخ المدة القديمة، نحركه للمدة الجديدة.
     // لو المستخدم كتب تاريخ بإيده، نسيبه زي ما هو.
-    const expected = addDays(todayISO(), prevDays);
     const typed = dateTxt ? parseDMY(dateTxt.value) : null;
-    const manual = !!(dateTxt && dateTxt.value && (!typed || (dateHid && typed !== dateHid.value)));
+    // علامة إنه كتب التاريخ بإيده بتتحط وقت الكتابة نفسها — مقارنة الخانتين مكانتش بتنفع
+    // لأن الخانة المخفية بتتحدّث مع كل حرف، فالتاريخ اليدوي كان بيتلغي أول ما يختار مدة.
+    const manual = !!(dateTxt && dateTxt.dataset.manual === '1');
     if (hid) hid.value = days;
     form.querySelectorAll('#fuEverySeg button').forEach(b => b.classList.toggle('on', b === el));
     if (!manual) {
@@ -4954,7 +4965,9 @@ const ACTIONS = {
     const f = db.followups.find(x => x.id === el.dataset.id);
     if (!f) return;
     const t = todayISO();
-    const base = f.date && f.date > t ? f.date : t;
+    // ميعاد لسه ما جاءش: مش بنسجل غياب قبل يومه — الرسالة كانت بتقول «اتنقل لبكره» وهو بيتنقل لبعد يومه
+    if (f.date && f.date > t) return toast('الميعاد لسه ' + fmtDM(f.date) + ' — الغياب بيتسجل يوم الميعاد');
+    const base = t;
     patchRec('followups', f.id, {
       date: addDays(base, 1), missedCount: (Number(f.missedCount) || 0) + 1,
       lastAction: 'missed', lastActionAt: new Date().toISOString(),
@@ -4965,13 +4978,14 @@ const ACTIONS = {
   fuUndo: (el) => {
     const f = db.followups.find(x => x.id === el.dataset.id);
     if (!f) return;
+    // «رجّعه النهاردة» معناها النهاردة: التاريخ القديم لو كان فايت كان بيخفي المريض في ميعاد الأسبوع اللي فات
     patchRec('followups', f.id, {
-      date: f.prevDate || todayISO(),
+      date: todayISO(),
       missedCount: Math.max(0, (Number(f.missedCount) || 0) - 1),
       lastAction: 'restored', lastActionAt: new Date().toISOString(),
       prevDate: '', missedOn: ''
     });
-    render(); toast('رجّعته تاني — ' + fmtDM(f.prevDate || todayISO()));
+    render(); toast('رجّعته النهاردة — ' + fmtDM(todayISO()));
   },
   fuCancel: (el) => {
     const f = db.followups.find(x => x.id === el.dataset.id);
@@ -4987,10 +5001,10 @@ const ACTIONS = {
   delSupply: (el) => { const it = supplyById(el.dataset.id); if (!it) return; if (!confirm('تشيل «' + it.name + '» من النواقص؟')) return; delRec('supplies', it.id); render(); toast('الصنف اتشال'); },
   supplyOrdered: (el) => { patchRec('supplies', el.dataset.id, { status: 'ordered', orderedAt: new Date().toISOString() }); render(); toast('اتسجل «اتطلب»'); },
   supplyArrived: (el) => { patchRec('supplies', el.dataset.id, { status: 'arrived', arrivedAt: new Date().toISOString() }); render(); toast('اتسجل إنه وصل'); },
-  supplyBack: (el) => { patchRec('supplies', el.dataset.id, { status: 'need', arrivedAt: '' }); render(); toast('رجّعته مطلوب'); },
+  supplyBack: (el) => { patchRec('supplies', el.dataset.id, { status: 'need', arrivedAt: '', orderedAt: '' }); render(); toast('رجّعته مطلوب'); },
   supplyAllArrived: (el) => { const s2 = storeById(el.dataset.id); if (!s2) return; const list = supplyItems(s2.id).filter(it => (it.status || 'need') !== 'arrived'); if (!list.length) return; if (!confirm('تعلّم ' + list.length + ' صنف عند ' + s2.name + ' إنهم وصلوا؟')) return; const now = new Date().toISOString(); list.forEach(it => patchRec('supplies', it.id, { status: 'arrived', arrivedAt: now })); render(); toast(list.length + ' صنف اتسجلوا واصلين'); },
   supplyMove: (el) => supplyMoveToOther(el.dataset.id),
-  supplyMoveTo: (el) => { const it = supplyById(el.dataset.id); const s2 = storeById(el.dataset.store); if (!it || !s2) return; patchRec('supplies', it.id, { storeId: s2.id, movedFrom: it.storeId, movedAt: new Date().toISOString() }); closeModal(); render(); toast('اتحوّل لـ ' + s2.name); },
+  supplyMoveTo: (el) => { const it = supplyById(el.dataset.id); const s2 = storeById(el.dataset.store); if (!it || !s2) return; patchRec('supplies', it.id, { storeId: s2.id, status: 'need', orderedAt: '', arrivedAt: '', movedFrom: it.storeId, movedAt: new Date().toISOString() }); closeModal(); render(); toast('اتحوّل لـ ' + s2.name + ' — رجع مطلوب'); },
   clearArrived: () => { const arr = supplies().filter(s2 => (s2.status || 'need') === 'arrived'); if (!arr.length) return; if (!confirm('تشيل ' + arr.length + ' صنف وصلوا من القايمة؟')) return; arr.forEach(s2 => delRec('supplies', s2.id)); render(); toast('اتشالوا'); },
   sendSupplyWa: (el) => { const s2 = storeById(el.dataset.id); if (!s2) return; if (!supplyPending(s2.id).length) return toast('مفيش أصناف مطلوبة'); if (!openWa(s2.phone, supplyMessage(s2.id), WA_PKG.regular)) return toast('مفيش رقم واتساب للاستور ده'); toast('لو الرسالة اتبعتت، دوس «تم الإرسال»'); },
   supplySent: (el) => { const s2 = storeById(el.dataset.id); if (!s2) return; const n = supplyPending(s2.id).length; if (!n) return; if (!confirm('تحوّل ' + n + ' صنف لـ «اتطلب»؟')) return; const k = supplySentFor(s2.id); render(); toast(k + ' صنف بقوا «اتطلب»'); },
@@ -5636,9 +5650,12 @@ const FORMS = {
   booking: (form) => {
     const d = formData(form), id = form.dataset.id;
     let patientId = d.patientId;
+    const typedName = String(d.newName || '').trim();
+    // اسم جديد مكتوب في الخانة معناه مريض جديد — مش نحط الحجز على المريض اللي اتختار بالغلط
+    if (typedName && patientId) patientId = '';
     if (!patientId) {
-      if (!d.newName) return toast('اختار مريض أو اكتب اسم مريض جديد');
-      const p = addRec('patients', { id: uid('pat'), name: d.newName, phone: d.newPhone || '', address: d.address || '', notes: '', createdAt: new Date().toISOString() });
+      if (!typedName) return toast('اختار مريض أو اكتب اسم مريض جديد');
+      const p = addRec('patients', { id: uid('pat'), name: typedName, phone: d.newPhone || '', address: d.address || '', notes: '', createdAt: new Date().toISOString() });
       patientId = p.id;
     } else if (String(d.address || '').trim() && patientById(patientId)
       && String(patientById(patientId).address || '').trim() !== String(d.address).trim()) {
@@ -5648,7 +5665,7 @@ const FORMS = {
     const sv = svcRead(form.querySelector('[data-svc-editor]'));
     const rec = {
       patientId,
-      patientName: pat ? pat.name : d.newName,
+      patientName: pat ? pat.name : typedName,
       phone: (pat && pat.phone) || d.newPhone || '',
       items: sv.items, discount: sv.discount,
       serviceId: (sv.items[0] && sv.items[0].serviceId) || '',
