@@ -156,7 +156,10 @@
     if (!opts.isAdmin) return { skipped: 'not-admin' };
     const list = await fs.listBackups();
     // أي نسخة قديمة عدد سجلاتها صفر ما تتحسبش «أحدث نسخة» وما توقفش الـ12 ساعة
-    const usable = (list || []).filter(function (b) { return Number(b && b.records) > 0; });
+    // النسخة الناقصة ما تتحسبش «أحدث نسخة»: لازم تحاول تاني بدل ما توقف النسخ ١٢ ساعة
+    const usable = (list || []).filter(function (b) {
+      return Number(b && b.records) > 0 && b.complete !== false;
+    });
     const newest = usable.length ? usable[0].createdAt : null;
     const lastMs = newest ? Date.parse(newest) : 0;
     if (lastMs && (Date.now() - lastMs) < AUTO_EVERY_MS) return { skipped: 'recent', newest: newest };

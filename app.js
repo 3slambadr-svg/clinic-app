@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.14 · 20261222GP';
+const APP_VERSION = '1.0.15 · 20261222GQ';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -2653,7 +2653,10 @@ function viewReports() {
     const pid = x.pid;
     const pv = visits.filter(v => v.patientId === pid);
     const pp = payments.filter(p => p.patientId === pid);
-    const pvDisc = sum(pv, v => recDiscount(v)) + sum(db.discounts.filter(d => d.patientId === pid), d => Number(d.amount) || 0);
+    // v.price صافي أصلًا (الـcheckout بيحط السعر بعد الخصم)، فمفيش خصم زيارة يتخصم تاني.
+    // اللي بيتخصم هنا خصومات الملف، وفي حدود الفترة بس.
+    const pvDisc = sum(db.discounts.filter(d => d.patientId === pid && d.date >= from && d.date <= to),
+      d => Number(d.amount) || 0);
     return {
       pid: pid, name: patientName(pid), visits: pv.length,
       services: sum(pv, v => v.price), paid: sum(pp, p => p.amount), disc: pvDisc
@@ -4888,7 +4891,8 @@ const ACTIONS = {
     const r = await deletePatientFull(id);
     if (state.param === id) { state.param = null; state.route = 'patients'; }
     render();
-    if (!r.ok) toast('اتمسح من الجهاز — و' + r.failed + ' حذف مستني يتبعت للسحابة لوحده');
+    if (!r || r.error) { toast('الملف مش موجود دلوقتي — كأنه اتمسح قبل كده'); return; }
+    if (!r.ok) toast('اتمسح من الجهاز — و' + (Number(r.failed) || 0) + ' حذف مستني يتبعت للسحابة لوحده');
     else toast('الملف اتمسح بالكامل — من الجهاز ومن السحابة');
   },
   delBooking: (el) => deleteBookingModal(el.dataset.id),
