@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.15 · 20261222GQ';
+const APP_VERSION = '1.0.16 · 20261222GR';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -2417,6 +2417,7 @@ function viewExpenses() {
       ${list.length ? list.slice(0, 12).map(e => `<div class="list-item list-row">
         <div class="who"><b>${esc(e.category || 'أخرى')}</b><small>${dmy(e.date)}${e.note ? ' · ' + esc(e.note) : ''}</small></div>
         <span class="money">${money(e.amount)}</span>
+        ${can('expenses') ? `<button class="icon-btn" data-act="editExpense" data-id="${e.id}" title="تعديل المصروف" aria-label="تعديل المصروف">${icon('edit', 15)}</button>` : ''}
         ${can('delete') ? `<button class="icon-btn" data-act="delExpense" data-id="${e.id}">${icon('trash', 15)}</button>` : ''}
       </div>`).join('') : `<p class="muted small">مفيش مصروفات مسجلة.</p>`}
     </div>
@@ -3176,9 +3177,13 @@ function viewSettings() {
     <div class="row"><h3 style="margin:0">قائمة الأدوية</h3>
       <button class="btn soft sm right" data-act="addDrug">+ دواء</button></div>
     ${db.drugs.length ? `<div class="wrap" style="gap:6px;margin-top:10px">
-      ${db.drugs.map(d => `<button type="button" class="pill info" data-act="editDrug" data-id="${d.id}" style="cursor:pointer;font:inherit">${esc(d.name)}${d.dose ? ' · ' + esc(d.dose) : ''}</button>`).join('')}
+      ${db.drugs.map(d => {
+        const off = d.active === false;
+        const pr = num(d.price);
+        return `<button type="button" class="pill ${off ? '' : 'info'}" data-act="editDrug" data-id="${d.id}" style="cursor:pointer;font:inherit${off ? ';opacity:.65' : ''}">${esc(d.name)}${d.dose ? ' · ' + esc(d.dose) : ''}${pr > 0 ? ' · ' + moneyTxt(pr) : ''}${off ? ' · متوقف' : ''}</button>`;
+      }).join('')}
     </div>
-    <p class="hint" style="margin-top:8px">دوس على أي دوا تعدّل اسمه أو جرعته، ومن هناك تقدر تمسحه كمان.</p>` : `<p class="muted small" style="margin-top:8px">ضيف الأدوية والجرعات اللي بتستخدمها كتير عشان تختارها بسرعة في الروشتة.</p>`}
+    <p class="hint" style="margin-top:8px">دوس على أي دوا تعدّل اسمه أو جرعته أو سعره، وتعلّمه «متوقف» لو وقف من عندك، ومن هناك تقدر تمسحه كمان.</p>` : `<p class="muted small" style="margin-top:8px">ضيف الأدوية والجرعات اللي بتستخدمها كتير عشان تختارها بسرعة في الروشتة.</p>`}
   </div>
 
   ${isAdmin ? `<div class="card">
@@ -3976,26 +3981,32 @@ function checkoutModal(bid) {
 }
 
 /* ---------- expense ---------- */
-function expenseModal() {
+function expenseModal(editId) {
+  const rec = editId ? (db.expenses || []).find(x => x.id === editId) : null;
   const dr = state.expenseDraft || {};
-  const pick = state.expenseNewCat || '';
-  const cats = expenseCats();
-  openModal('مصروف جديد', `
-  <form data-form="expense">
+  const pick = state.expenseNewCat || dr.category || '';
+  const cur = rec ? (rec.category || 'أخرى') : '';
+  const base = expenseCats();
+  const cats = cur && base.indexOf(cur) < 0 ? base.concat([cur]) : base;
+  const amount = rec ? rec.amount : dr.amount;
+  const date = rec ? rec.date : (dr.date || todayISO());
+  const note = rec ? (rec.note || '') : (dr.note || '');
+  openModal(rec ? 'تعديل المصروف' : 'مصروف جديد', `
+  <form data-form="expense" data-id="${rec ? rec.id : ''}">
     <div class="field-row">
       <label class="field"><span>النوع</span>
         <div class="row" style="gap:6px">
-          <select name="category" style="flex:1">${cats.map(c => `<option ${pick === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+          <select name="category" style="flex:1">${cats.map(c => `<option ${(pick === c || (!pick && cur === c)) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
           <button class="icon-btn" type="button" data-act="newExpenseCat" title="نوع مصروف جديد" aria-label="نوع مصروف جديد">${icon('plus', 18)}</button>
         </div></label>
-      <label class="field"><span>المبلغ</span><input name="amount" type="number" step="1" min="1" required value="${esc(dr.amount || '')}"></label>
+      <label class="field"><span>المبلغ</span><input name="amount" type="number" step="1" min="1" required value="${esc(amount == null ? '' : amount)}"></label>
     </div>
     <div class="field-row">
-      ${dateFieldHTML('date', dr.date || todayISO(), 'التاريخ')}
-      <label class="field"><span>ملاحظات</span><input name="note" placeholder="اختياري" value="${esc(dr.note || '')}"></label>
+      ${dateFieldHTML('date', date, 'التاريخ')}
+      <label class="field"><span>ملاحظات</span><input name="note" placeholder="اختياري" value="${esc(note)}"></label>
     </div>
     <p class="hint">علامة + جنب النوع بتضيف نوع من عندك، ويفضل محفوظ بعد كده.</p>
-    <div class="modal-foot"><button class="btn" type="submit">حفظ</button>
+    <div class="modal-foot"><button class="btn" type="submit">${rec ? 'حفظ التعديل' : 'حفظ'}</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);
   state.expenseDraft = null;
@@ -4072,10 +4083,15 @@ function serviceModal(id) {
 }
 function drugModal(id) {
   const d = id ? (db.drugs || []).find(x => x.id === id) : null;
+  const price = d && d.price != null && d.price !== '' ? d.price : '';
+  const on = d ? d.active !== false : true;
   openModal(d ? 'تعديل الدواء' : 'دواء جديد', `
   <form data-form="drug" data-id="${d ? d.id : ''}">
     <label class="field"><span>اسم الدواء</span><input name="name" required value="${d ? esc(d.name) : ''}" placeholder="مثال: Augmentin 1g"></label>
     <label class="field"><span>الجرعة المعتادة</span><input name="dose" value="${d ? esc(d.dose || '') : ''}" placeholder="مثال: قرص كل 12 ساعة لمدة 5 أيام"></label>
+    <label class="field"><span>السعر (ج.م)</span><input name="price" type="number" step="1" min="0" inputmode="numeric" value="${esc(price)}" placeholder="اختياري"></label>
+    <label class="check"><input type="checkbox" name="active" ${on ? 'checked' : ''}><span>مفعّل في قايمة الأدوية</span></label>
+    <p class="hint">لو الدواء وقف من عندك، شيل علامة «مفعّل» — هيفضل محفوظ، وبيتعلم «متوقف» في القايمة.</p>
     <div class="modal-foot">
       ${d ? `<button class="btn danger" type="button" data-act="delDrug" data-id="${d.id}">مسح الدواء</button>` : ''}
       <button class="btn" type="submit">حفظ</button>
@@ -5057,6 +5073,7 @@ const ACTIONS = {
   },
 
   newExpense: () => expenseModal(),
+  editExpense: (el) => expenseModal(el.dataset.id),
   newSupply: () => supplyModal(null),
   editSupply: (el) => supplyModal(el.dataset.id),
   delSupply: (el) => { const it = supplyById(el.dataset.id); if (!it) return; if (!confirm('تشيل «' + it.name + '» من النواقص؟')) return; delRec('supplies', it.id); render(); toast('الصنف اتشال'); },
@@ -5573,13 +5590,15 @@ const ACTIONS = {
       state.expenseDraft = {
         amount: (form.querySelector('[name=amount]') || {}).value || '',
         date: (form.querySelector('[name=date]') || {}).value || '',
-        note: (form.querySelector('[name=note]') || {}).value || ''
+        note: (form.querySelector('[name=note]') || {}).value || '',
+        category: (form.querySelector('[name=category]') || {}).value || '',
+        editId: form.dataset.id || ''
       };
     }
     expenseCatModal();
   },
   closeExpenseCat: () => {
-    if (state.expenseDraft) { expenseModal(); return; }
+    if (state.expenseDraft) { expenseModal(state.expenseDraft.editId || ''); return; }
     closeModal(); render();
   },
   delExpenseCat: (el) => {
@@ -5923,14 +5942,21 @@ const FORMS = {
     if (!name) return toast('اكتب اسم النوع');
     if (expenseCats().some(function (c) { return c.trim() === name; })) { toast('النوع ده موجود بالفعل'); return; }
     patchClinic({ expenseCats: customExpenseCats().concat([name]) });
-    if (state.expenseDraft) { state.expenseNewCat = name; expenseModal(); }
+    if (state.expenseDraft) { state.expenseNewCat = name; expenseModal(state.expenseDraft.editId || ''); }
     else { closeModal(); render(); }
     toast('النوع اتضاف: ' + name);
   },
 
   expense: (form) => {
     const d = formData(form);
-    addRec('expenses', { id: uid('exp'), date: d.date, category: d.category, amount: num(d.amount), note: d.note || '', createdAt: new Date().toISOString() });
+    const id = form.dataset.id;
+    const rec = { date: d.date, category: d.category, amount: num(d.amount), note: d.note || '' };
+    if (id) {
+      patchRec('expenses', id, rec);
+      closeModal(); render(); toast('المصروف اتعدّل');
+      return;
+    }
+    addRec('expenses', Object.assign({ id: uid('exp'), createdAt: new Date().toISOString() }, rec));
     closeModal(); render(); toast('المصروف اتسجل');
   },
 
@@ -5999,12 +6025,13 @@ const FORMS = {
   drug: (form) => {
     const d = formData(form);
     const id = form.dataset.id;
+    const rec = { name: d.name, dose: d.dose || '', price: Math.round(num(d.price) * 100) / 100, active: !!d.active };
     if (id) {
-      patchRec('drugs', id, { name: d.name, dose: d.dose || '' });
+      patchRec('drugs', id, rec);
       closeModal(); render(); toast('الدواء اتعدّل');
       return;
     }
-    addRec('drugs', { id: uid('dr'), name: d.name, dose: d.dose || '' });
+    addRec('drugs', Object.assign({ id: uid('dr') }, rec));
     closeModal(); render(); toast('الدواء اتضاف');
   },
 
@@ -6539,7 +6566,7 @@ function bindEvents() {
       const hits = (q ? all.filter(d => String(d.name || '').toLowerCase().includes(q)) : all).slice(0, 8);
       let html = hits.map(d =>
         `<button type="button" class="combo-item drug-hit" data-act="rxPickDrug" data-name="${esc(d.name)}" data-dose="${esc(d.dose || '')}">
-          <b>${esc(d.name)}</b>${d.dose ? `<small>${esc(d.dose)}</small>` : `<small class="muted">من غير جرعة محفوظة</small>`}
+          <b>${esc(d.name)}</b>${d.dose ? `<small>${esc(d.dose)}</small>` : `<small class="muted">من غير جرعة محفوظة</small>`}${d.active === false ? '<small class="muted">متوقف</small>' : ''}
         </button>`).join('');
       if (raw && !all.some(d => String(d.name || '').trim().toLowerCase() === q)) {
         html += `<button type="button" class="combo-item add" data-act="rxAddDrug" data-name="${esc(raw)}"><b>+ إضافة «${esc(raw)}» لقائمة الأدوية</b><small>هتلاقيه بعد كده في الاقتراحات</small></button>`;
