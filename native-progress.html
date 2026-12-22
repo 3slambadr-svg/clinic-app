@@ -18,8 +18,8 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
 .counts{padding:7px 17px}
 .count-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
 .count-row:last-child{border-bottom:0}
-.count-num{font-size:1.3rem;font-weight:800;color:var(--green);min-width:2.3em}
-.count-label{flex:1;font-weight:600}
+.count-num{font-family:"Noto Sans Arabic","Cairo","Segoe UI",Tahoma,system-ui,sans-serif;font-size:1.45rem;font-weight:900;color:var(--green);min-width:2.3em}
+.count-label{flex:1;font-weight:700}
 .items{list-style:none;margin:0;padding:0}
 .item{padding:11px 0;border-bottom:1px solid var(--line)}
 .item:last-child{border-bottom:0;padding-bottom:0}
@@ -62,66 +62,72 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
     <p class="clock-note" id="refreshDue" hidden>التحديث مستني</p>
   </section>
 
-  <section class="counts" aria-label="ملخص الشغل">
-    <div class="count-row"><span class="count-num" id="doneCount">١٥</span><span class="count-label">حاجة شغالة جوه التطبيق</span></div>
-    <div class="count-row"><span class="count-num" id="readyCount">٥</span><span class="count-label">حاجات جاهزة ومستنية تدخل</span></div>
-    <div class="count-row"><span class="count-num" id="workCount">٤</span><span class="count-label">حاجات شغالين عليها دلوقتي</span></div>
-  </section>
-
-  <section id="doneItemsSection">
+  <section class="now" aria-label="تجربتك النهاردة">
+    <h2>تجربتك النهاردة</h2>
+    <p>طلعت من تجربتك ١٧ ملاحظة. راجعناهم كلهم، واللي اتعدل هيوصلك في النسخة الجاية، والباقي شغالين عليه.</p>
     <ul class="items">
-      <li class="item"><div class="item-head"><h3 class="item-name">الرئيسية</h3><span class="state done">تم</span></div><p>بتشوف مواعيد النهارده والمتابعات والمديونيات المتأخرة في مكان واحد.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">التنقل</h3><span class="state done">تم</span></div><p>بتوصل من الشريط والقائمة للحجوزات والمرضى وباقي الشاشات.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">المرضى</h3><span class="state done">تم</span></div><p>بتضيف مريض وبتلاقي بياناته بسهولة.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">ملف المريض</h3><span class="state done">تم</span></div><p>بتشوف زيارات المريض ومدفوعاته ورصيده.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الحجوزات</h3><span class="state done">تم</span></div><p>بتحجز للمريض وبتسجل حضوره أو إلغاء الحجز.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الزيارات</h3><span class="state done">تم</span></div><p>بتسجل الخدمة اللي اتعملت للمريض وتكلفتها.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">المدفوعات</h3><span class="state done">تم</span></div><p>بتسجل المبلغ اللي دفعه المريض.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الحسابات</h3><span class="state done">تم</span></div><p>بتعرف مين عليه فلوس وإجمالي اللي اتجمع النهارده.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">المصروفات</h3><span class="state done">تم</span></div><p>بتسجل فلوس خرجت من العيادة وتراجعها.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">المتابعة</h3><span class="state done">تم</span></div><p>بتعرف مواعيد متابعة المرضى والمتأخر منها.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">التقارير</h3><span class="state done">تم</span></div><p>بتراجع دخل ومصروفات اليوم أو الفترة اللي تختارها.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الإعدادات</h3><span class="state done">تم</span></div><p>بتظبط بيانات العيادة والخدمات والأسعار والأدوية.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الدخول</h3><span class="state done">تم</span></div><p>بتدخل بحسابك وتفتح التطبيق.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الحفظ من غير نت</h3><span class="state done">تم</span></div><p>لو النت فصل، التعديلات بتتخزن على الموبايل وتترفع لوحدها لما يرجع.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الإشعارات</h3><span class="state done">تم</span></div><p>بتنبهك بالحاجات الجديدة وبتفتح مكانها لما تضغط عليها.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">المتابعات كانت ٢٧ بدل ١٠</h3><span class="state ready">اتعدّلت</span></div><p>العدد بقى زي الصفحة.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">المصروفات كانت فاضية</h3><span class="state ready">اتعدّلت</span></div><p>التطبيق مكانش بيقراها؛ القراءة اتصلحت للنسخة الجاية.</p></li>
     </ul>
   </section>
 
-  <section class="ready-group" id="readyItemsSection">
-    <h2>اتعمل — مستني يدخل التطبيق</h2>
+  <section class="counts" aria-label="ملخص الشغل">
+    <div class="count-row"><span class="count-num" id="appCount">١٢</span><span class="count-label">شغال في التطبيق</span></div>
+    <div class="count-row"><span class="count-num" id="updatedCount">٨</span><span class="count-label">اتعدّل بعد تجربتك</span></div>
+    <div class="count-row"><span class="count-num" id="workCount">٥</span><span class="count-label">شغالين عليه دلوقتي</span></div>
+  </section>
+
+  <section id="appItemsSection">
+    <h2>شغال في التطبيق</h2>
     <ul class="items">
-      <li class="item"><div class="item-head"><h3 class="item-name">الروشتة</h3><span class="state ready">اتعملت ومستنية تدخل</span></div><p>بتجمع علاج المريض وتعليماته في ورقة واحدة، وبعد ما تدخل التطبيق تقدر تطبعها أو تبعتها.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">المستلزمات</h3><span class="state ready">اتعملت ومستنية تدخل</span></div><p>بتسجل اللي ناقص في العيادة وتجهز طلبه.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">صلاحيات المساعدين</h3><span class="state ready">اتعملت ومستنية تدخل</span></div><p>بتحدد كل مساعد يقدر يشوف أو يعمل إيه.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">النسخ الاحتياطي على درايف</h3><span class="state ready">اتعمل ومستني يدخل</span></div><p>بياخد نسخة من كل بيانات العيادة كل ١٢ ساعة ويحفظ آخر ١٥ نسخة، عشان تقدر ترجعها لو الموبايل ضاع أو حصلت مشكلة.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الوضع الليلي</h3><span class="state ready">اتعمل ومستني يدخل</span></div><p>بيخلي الشاشة أريح للعين لما المكان يبقى ضلمة.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الرئيسية</h3><span class="state done">شغال في التطبيق</span></div><p>بتشوف مواعيد النهارده والمتابعات والمديونيات في مكان واحد.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الحجوزات</h3><span class="state done">شغال في التطبيق</span></div><p>بتسجل الحجز وتتابع حضوره أو إلغاؤه.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">المرضى</h3><span class="state done">شغال في التطبيق</span></div><p>بتضيف مريض وتوصل لبياناته بسرعة.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">ملف المريض</h3><span class="state done">شغال في التطبيق</span></div><p>بتشوف زياراته ومدفوعاته ورصيده.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الحسابات</h3><span class="state done">شغال في التطبيق</span></div><p>بتراجع المدفوع والمتأخر لكل مريض.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">المصروفات</h3><span class="state done">شغال في التطبيق</span></div><p>شاشتها موجودة، وقراءة البيانات اتعدّلت للنسخة الجاية.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الروشتة</h3><span class="state done">شغال في التطبيق</span></div><p>بتكتب وصفة المريض وتحفظها أو تطبعها أو تبعتها.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الإعدادات والمستخدمين</h3><span class="state done">شغال في التطبيق</span></div><p>بتظبط بيانات العيادة وتراجع طلبات انضمام المساعدين.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الدخول وتسجيل المساعد</h3><span class="state done">شغال في التطبيق</span></div><p>بتدخل بحسابك، والمساعد يقدر يعمل حساب ويستنى موافقتك.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">البحث</h3><span class="state done">شغال في التطبيق</span></div><p>بتدور على المريض بالاسم أو الرقم.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الإشعارات</h3><span class="state done">شغال في التطبيق</span></div><p>بتعرف الجديد وتفتح مكانه في التطبيق.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الحفظ من غير نت</h3><span class="state done">شغال في التطبيق</span></div><p>تعديلاتك تستنى على الموبايل وتترفع لما النت يرجع.</p></li>
+    </ul>
+  </section>
+
+  <section class="ready-group" id="updatedItemsSection">
+    <h2>اتعدّل — هيوصلك في النسخة الجاية</h2>
+    <ul class="items">
+      <li class="item"><div class="item-head"><h3 class="item-name">المتابعات</h3><span class="state ready">اتعدّلت</span></div><p>العدد بقى زي الصفحة بدل ما يظهر ٢٧ بدل ١٠.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">المصروفات</h3><span class="state ready">اتعدّلت</span></div><p>التطبيق بقى يقرأ المصروفات بدل ما الشاشة تطلع فاضية.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">البحث</h3><span class="state ready">اتعدّل</span></div><p>بتشوف الأسماء وإنت بتكتب وتختار المريض.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">التواريخ</h3><span class="state ready">اتعدّلت</span></div><p>بقت بالأرقام، زي 22/12/2026.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">زرار الإشعارات</h3><span class="state ready">اتعدّل</span></div><p>ما بقاش يقفل التطبيق لما تضغط عليه.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">شاشة المريض</h3><span class="state ready">اتعدّلت</span></div><p>بقت كاملة من غير ما الكلام أو البيانات تتقطع.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الحسابات</h3><span class="state ready">اتعدّلت</span></div><p>سطر المتأخرين بقى مضبوط.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">زرار الواتساب واسم المريض</h3><span class="state ready">اتعدّل</span></div><p>بيفتح محادثة المريض باسمه الصح.</p></li>
     </ul>
   </section>
 
   <section class="work-group" id="workItemsSection">
-    <h2>شغالين فيه دلوقتي</h2>
+    <h2>شغالين عليه دلوقتي</h2>
     <ul class="items">
-      <li class="item"><div class="item-head"><h3 class="item-name">الطباعة</h3><span class="state work">شغالين عليها</span></div><p>بنظبط الهوامش عشان الروشتة تطلع مظبوطة على الورق.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">البحث</h3><span class="state work">شغالين عليه</span></div><p>بنخليه يلاقي المريض بأي طريقة كتابة.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">السرعة</h3><span class="state work">شغالين عليها</span></div><p>بنخفف التأخير عشان الشاشات تفتح وتستجيب أسرع.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">إدخال الشاشات الجاهزة</h3><span class="state work">شغالين عليه</span></div><p>بندخل الشاشات الجاهزة جوه التطبيق عشان تقدر تستخدمها.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">المستلزمات</h3><span class="state work">شغالين عليها</span></div><p>بتسجل اللي ناقص في العيادة وتجهز طلبه.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الوضع الليلي</h3><span class="state work">شغالين عليه</span></div><p>بيخلي الشاشة أريح للعين لما المكان يبقى ضلمة.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">النسخ الاحتياطي على درايف</h3><span class="state work">شغالين عليه</span></div><p>بيحفظ نسخة من بيانات العيادة تقدر ترجعها وقت الحاجة.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الإيماءات والتنقلات</h3><span class="state work">شغالين عليها</span></div><p>بتتنقل بين الشاشات بسهولة من غير ما تحتار في الرجوع.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">حضور المساعدين</h3><span class="state work">شغالين عليه</span></div><p>بتعرف حضور كل مساعد ومواعيد وجوده.</p></li>
     </ul>
-  </section>
-
-  <section>
-    <h2>اللي جاي</h2>
-    <p>ندخل الشاشات الجاهزة جوه التطبيق، وبعدها نجهز نسخة جديدة تتجرب على موبايلك.</p>
   </section>
 
   <section class="wait">
     <h2>مستني منك</h2>
-    <p>بعد ما النسخ الاحتياطي يدخل التطبيق، هتحتاج خطوة واحدة في إعدادات جوجل عشان تشغّله؛ مش هتلاقي زراره قبلها.</p>
+    <p>مفيش حاجة عليك دلوقتي — أول ما النسخة الجديدة تطلع هبعتهالك تركّبها.</p>
   </section>
 
   <section>
     <h2>آخر تحديث</h2>
-    <time class="stamp" id="pageUpdated" datetime="2026-12-22T13:44:18+02:00">٢٢/١٢/٢٠٢٦ · ١:٤٤ م · القاهرة</time>
+    <time class="stamp" id="pageUpdated" datetime="2026-12-22T15:11:44+02:00">٢٢/١٢/٢٠٢٦ · ٣:١١ م · القاهرة</time>
   </section>
 </main>
 <script>
@@ -139,9 +145,9 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
   const shortTime = new Intl.DateTimeFormat('ar-EG-u-nu-arab', timeOptions);
   const arabicDigits = value => String(value).replace(/[0-9]/g, digit => '٠١٢٣٤٥٦٧٨٩'[Number(digit)]);
   function updateItemCounts() {
-    document.getElementById('doneCount').textContent = arabicDigits(document.querySelectorAll('#doneItemsSection li.item').length);
-    document.getElementById('readyCount').textContent = arabicDigits(document.querySelectorAll('#readyItemsSection li.item').length);
-    document.getElementById('workCount').textContent = arabicDigits(document.querySelectorAll('#workItemsSection li.item').length);
+    document.getElementById('appCount').textContent = arabicDigits(document.querySelectorAll('section#appItemsSection > ul.items > li.item').length);
+    document.getElementById('updatedCount').textContent = arabicDigits(document.querySelectorAll('section#updatedItemsSection > ul.items > li.item').length);
+    document.getElementById('workCount').textContent = arabicDigits(document.querySelectorAll('section#workItemsSection > ul.items > li.item').length);
   }
   updateItemCounts();
   const deliveryView = document.getElementById('deliveryCountdown');
