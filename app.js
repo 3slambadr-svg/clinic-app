@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.10 · 20261222GK';
+const APP_VERSION = '1.0.11 · 20261222GL';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -942,11 +942,12 @@ async function autoBackupWhenReady() {
         return;
       }
       if (r && (r.skipped === 'drive-not-connected' || r.skipped === 'token-needed')) {
-        driveWarnOnce('النسخ على درايف مستني دوسة «إعادة ربط» واحدة من الإعدادات');
+        // درايف مستني ربط؟ منسيبش الجلسة من غير أي نسخة — بنكمل لنسخة السحابة تحت
+        driveWarnOnce('درايف مستني دوسة «إعادة ربط» — وفي الوقت ده بنعمل نسخة على السحابة');
         if (state.route === 'settings') render();
+      } else if (r && r.skipped === 'recent') {
         return;
       }
-      if (r && r.skipped === 'recent') return;
     }
     if (cloudEnabled() && window.Cloud && Cloud.maybeAutoBackup) {
       const r = await Cloud.maybeAutoBackup(db, true);

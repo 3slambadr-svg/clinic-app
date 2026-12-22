@@ -218,6 +218,7 @@
       parents: [folderId],
       mimeType: 'application/json',
       description: 'نسخة احتياطية تلقائية — ' + (meta && meta.records ? meta.records + ' سجل' : '')
+        + ' · enc=' + enc.encoding
     };
     const body =
       '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(metadata) + '\r\n' +
@@ -261,7 +262,29 @@
     }
     if (!r.ok) throw new Error('مش قادر أنزّل النسخة (' + r.status + ')');
     const text = await r.text();
-    return await window.BackupCore.decodePayload('gzip+b64', text);
+    // الترميز اللي الملف اتعمل بيه مكتوب في وصفه. الوصف القديم مكنش فيه، فبنجرّب الاتنين
+    // بدل ما نفترض gzip على طول (المتصفح اللي مفيهوش CompressionStream بيكتب JSON خام).
+    const desc = String(await fileDescription(fileId) || '');
+    const m = desc.match(/enc=([a-z+0-9]+)/i);
+    const tries = m ? [m[1].toLowerCase()] : ['gzip+b64', 'json'];
+    let lastErr = null;
+    for (const encName of tries) {
+      try { return await window.BackupCore.decodePayload(encName, text); }
+      catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('النسخة مش مقروءة');
+  }
+
+  // وصف الملف (فيه عدد السجلات ونوع الترميز)
+  async function fileDescription(fileId) {
+    try {
+      await getToken(false);
+      const r = await fetch('https://www.googleapis.com/drive/v3/files/' + fileId +
+        '?fields=description&supportsAllDrives=true', { headers: { Authorization: 'Bearer ' + token } });
+      if (!r.ok) return '';
+      const j = await r.json();
+      return j && j.description ? String(j.description) : '';
+    } catch (e) { return ''; }
   }
 
   // عدد السجلات مكتوب في وصف الملف وقت الرفع
@@ -430,9 +453,9 @@
     async restore(fileId) {
       const data = await download(fileId);
       if (!window.Cloud || !Cloud.online) {
-        // محلي: نطبّق على الداتا المحلية
-        const res = window.BackupCore.applyToLocalDB(data);
-        return res;
+        // استرجاع على الجهاز بس والسحابة مش متصلة: السحابة هتكتب فوقه مع أول مزامنة،
+        // فالاسترجاع يضيع من غير ما حد يعرف. بنرفض ونقول السبب بدل ما نوهمه إنه رجع.
+        throw new Error('الاسترجاع محتاج النت — السحابة لازم تكون متصلة عشان اللي هترجعه ما يتمسحش مع أول مزامنة');
       }
       return await Cloud.applySnapshot(data);
     },
