@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.9 · 20261222GJ';
+const APP_VERSION = '1.0.10 · 20261222GK';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -973,7 +973,8 @@ function logout() {
   closeModal();
   if (cloudEnabled()) {
     clearInterval(pendingTimer);
-    Cloud.signOutUser().then(() => { me = null; showCloudAuth(); }).catch(() => {});
+    Cloud.signOutUser().then(() => { me = null; showCloudAuth(); })
+      .catch((e) => { logErr('رفض السحابة', 'خروج: ' + ((e && e.message) || e)); toast('الخروج مافيش فايدة منه دلوقتي — جرّب تاني'); });
     return;
   }
   sessionClear(); me = null;
@@ -2599,11 +2600,16 @@ function viewReports() {
 
   const days = [];
   for (let d = from; d <= to; d = addDays(d, 1)) { days.push(d); if (days.length > 62) break; }
+  // الشارت بيرسم أول ٦٣ يوم في الفترة بس، والإجماليات فوق بتغطي الفترة كلها —
+  // لازم يتقال ده تحت الشارت، وإلا الرسم يبان كأنه الفترة كلها.
+  const chartClipped = days.length === 63 && addDays(days[days.length - 1], 1) <= to;
   const revSeries = days.map(d => sum(payments.filter(p => p.date === d), p => p.amount));
   const expSeries = days.map(d => sum(expenses.filter(e => e.date === d), e => e.amount));
 
+  // «مريض مختلف» بيعدّ من نفس مصدر «مرضى اليوم» بالظبط (زيارة أو خصم أو متابعة حضرها)،
+  // عشان الرقم اللي في الكارت يطابق القايمة اللي تحته — قبل كده الكارت كان بيعدّ زيارات بس.
   const patientsIn = {};
-  visits.forEach(v => { patientsIn[v.patientId] = (patientsIn[v.patientId] || 0) + 1; });
+  periodActivity(from, to).forEach(function (x) { patientsIn[x.pid] = 1; });
 
   // الشهر الحالي والتاريخ النهاردة (مش الفترة المختارة)
   const nowISO = todayISO();
@@ -2809,6 +2815,7 @@ function viewReports() {
     <p class="hint" style="margin-top:-4px">تحصيل ومصروفات كل يوم من ${dmy(from)} لحد ${dmy(to)}.</p>
     ${barChart(days, revSeries, expSeries)}
     <div class="legend"><span><i style="background:var(--primary)"></i>تحصيل</span><span><i style="background:var(--accent)"></i>مصروفات</span></div>
+    ${chartClipped ? `<p class="hint" style="margin-top:6px">الرسم بيوري أول ${days.length} يوم في الفترة بس — الأرقام فوق والفترة كاملة في الجداول.</p>` : ''}
   </div>` : state.reportPeriod === 'week' ? `<div class="card" style="margin-top:22px">
     <h3>حركة الأسبوع يوم بيوم</h3>
     <p class="hint" style="margin-top:-4px">تحصيل ومصروفات كل يوم من ${dmy(from)} لحد ${dmy(to)}.</p>
@@ -5670,7 +5677,16 @@ const FORMS = {
     setupBusy = true;
     try {
       await Cloud.signUp(d.email, d.pass);
-      await Cloud.createPendingAssistant(d.name, d.email);
+      try {
+        await Cloud.createPendingAssistant(d.name, d.email);
+      } catch (eP) {
+        // الحساب اتعمل بس الطلب ما اتكتبش: منسيبش حد داخل بجلسة ناقصة — بنخرج ونقول له يعيد
+        setupBusy = false;
+        await Cloud.signOutUser().catch(() => {});
+        logErr('رفض السحابة', 'طلب مساعد: ' + ((eP && eP.message) || eP));
+        $('#lock-body').innerHTML = cloudSignupHTML();
+        return toast('الحساب اتعمل بس الطلب ما اتسجلش — جرّب تاني');
+      }
     } catch (e) {
       setupBusy = false;
       // الإيميل معمول بيه حساب قبل كده (مثلًا الدكتور مسحه من العيادة): منعملش حساب جديد،
