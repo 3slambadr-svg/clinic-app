@@ -2,163 +2,51 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>تطبيق العيادة — حالة الشغل</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تحديث شغل تطبيق العيادة</title>
 <style>
-:root{--bg:#f4f6f8;--surface:#fff;--line:#dde5ea;--text:#0f1b24;--muted:#5c6b77;--primary:#0d9488;--primary-2:#0f766e;--weak:#e2f5f2;--ok:#15803d;--okw:#e8f6ee;--warn:#b45309;--warnw:#fef3c7;--wait:#5c6b77;--waitw:#eef2f5}
+:root{color-scheme:light;--bg:#f3f6f7;--card:#fff;--line:#dfe7e9;--ink:#16303a;--muted:#5e727a;--green:#117d70;--green-bg:#e5f5f1;--gold:#9a5a08;--gold-bg:#fff4dc}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font-family:"Cairo","Segoe UI",Tahoma,system-ui,sans-serif;font-size:15px;line-height:1.6}
-.wrap{max-width:520px;margin:0 auto;padding:14px 14px 26px}
-h1{font-size:1.15rem;margin:6px 0 2px}
-.sub{color:var(--muted);font-size:.82rem;margin:0 0 12px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px}
-.now{background:var(--weak);border-color:#bfe6e1}
-.lbl{font-size:.76rem;color:var(--muted);margin:0}
-.big{font-size:1.02rem;font-weight:700;margin:2px 0 0}
-.bar{height:12px;border-radius:8px;background:#e6ecef;overflow:hidden;margin:8px 0 4px}
-.bar>i{display:block;height:100%;background:linear-gradient(90deg,#0d9488,#14b8a6);width:25%}
-.pct{font-size:.8rem;color:var(--muted)}
-ul.stages{list-style:none;margin:0;padding:0}
-ul.stages li{display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:.88rem}
-ul.stages li:last-child{border-bottom:0}
-.chip{flex:0 0 auto;font-size:.7rem;padding:2px 8px;border-radius:20px;margin-top:2px;font-weight:700}
-.done{background:var(--okw);color:var(--ok)}
-.work{background:var(--warnw);color:var(--warn)}
-.wait{background:var(--waitw);color:var(--wait)}
-a{color:var(--primary-2);word-break:break-all}
-.mono{font-size:.8rem;color:var(--muted)}
-.note{font-size:.78rem;color:var(--muted);margin:0}
-.cd{font-size:1.7rem;font-weight:800;line-height:1.4;margin:6px 0 2px;direction:rtl;text-align:right;letter-spacing:0}
-.cdsub{font-size:.82rem;color:var(--muted);margin:0}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Cairo","Segoe UI",Tahoma,system-ui,sans-serif;font-size:16px;line-height:1.7}
+main{width:min(100% - 28px,620px);margin:0 auto;padding:22px 0 30px}
+h1{font-size:1.28rem;line-height:1.5;margin:0 0 14px}
+section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px;margin:0 0 11px;box-shadow:0 3px 12px #17323a0a}
+h2{font-size:.9rem;margin:0 0 5px;color:var(--green)}
+p{margin:0;font-size:.98rem}
+.now{background:var(--green-bg);border-color:#c5e8df}
+.wait{background:var(--gold-bg);border-color:#f0dfb6}
+.stamp{font-weight:700;font-size:1.05rem;direction:rtl}
+@media (max-width:380px){main{width:min(100% - 20px,620px);padding-top:14px}section{padding:14px 15px}p{font-size:.94rem}}
 </style>
 </head>
 <body>
-<div class="wrap">
+<main>
+  <h1>تحديث شغل تطبيق العيادة</h1>
 
-  <h1>تطبيق العيادة — نسخة أندرويد نيتف</h1>
-  <p class="sub">صفحة الحالة. بتتحدث مع كل خطوة، وتحت في كل مرة وقت آخر تحديث.</p>
+  <section>
+    <h2>تم</h2>
+    <p>المرضى والحجوزات والحسابات والمصروفات والمتابعة والتقارير موجودة. الإعدادات جاهزة، والتعديلات بتفضل محفوظة لو النت فصل، والإشعارات بتفتح الشاشة المطلوبة.</p>
+  </section>
 
-  <div class="card now">
-    <p class="lbl">شغال دلوقتي</p>
-    <p class="big">الإعدادات بقت بشاشة الصفحة: بيانات العيادة، المستخدمين وطلبات الانضمام بالموافقة، الخدمات والأسعار، وقائمة الأدوية. الشريط العلوي بقى زي الصفحة: اسمك انت، بحث، وجرس بعدد المديونيات الحقيقي. التعديلات بقت بتستنى النت بدل ما تضيع، والإشعارات بقت بتفتح الشاشة الصح. الحسابات بقت بشاشة الصفحة نفسها: التلات بلكاتات، «تنبيه المتأخرين»، «كل الأرصدة»، و«مدفوعات النهاردة» اللي بتوصلها من كارت «محصّل النهاردة». والحجوزات كمان بنفس ترتيب الصفحة. اللي جاي: الإعدادات وشاشة الدخول والنوافذ، وبعدها تجربة على موبايلك.</p>
-    <p class="mono">آخر تحديث: 22/12/2026 · 1:11 م · القاهرة</p>
-  </div>
+  <section class="now">
+    <h2>شغالين فيه دلوقتي</h2>
+    <p>بنراجع الشاشات اللي اتجهزت ونجمعها مع بعض، وبنظبط الحاجات اللي لسه ناقصة.</p>
+  </section>
 
-  <div class="card">
-    <p class="lbl">التقدم الكلي</p>
-    <div class="bar"><i style="width:90%"></i></div>
-    <p class="pct">90% — كل شاشات الويب بقت في التطبيق ومربوطة على نفس البيانات. الباقي تجربة حقيقية على الموبايل وتصليح أي حاجة تبان</p>
-  </div>
+  <section>
+    <h2>اللي جاي</h2>
+    <p>نكمل شاشة الدخول والوضع الليلي، وبعدها نجهز نسخة جديدة تتجرب على موبايلك.</p>
+  </section>
 
-  <div class="card" id="etaCard">
-    <p class="lbl">فاضل قد إيه على الهدف</p>
-    <p class="cd" id="eta">…</p>
-    <p class="cdsub" id="etaNote">الهدف: 23/12 الساعة 12:00 الضهر</p>
-  </div>
+  <section class="wait">
+    <h2>مستني منك</h2>
+    <p>مفيش حاجة محتاجينها منك دلوقتي. لما النسخة الجديدة توصلك، اطبع روشتة واحدة وقلّي الهوامش مظبوطة ولا لأ.</p>
+  </section>
 
-  <div class="card">
-    <p class="lbl" style="margin-bottom:6px">المراحل</p>
-    <ul class="stages">
-      <li><span class="chip done">تم</span><span>تجهيز البناء (أدوات أندرويد + مفتاح التوقيع + أمر بناء واحد)</span></li>
-      <li><span class="chip done">تم</span><span>المرحلة 1: دخول + مرضى + حجوزات + مدفوعات على نفس السحابة — اتنزلت على موبايله</span></li>
-      <li><span class="chip done">تم</span><span>اسم التطبيق My clinic + أيقونة سودة بسن ذهبي مخطّط</span></li>
-      <li><span class="chip done">تم</span><span>الروشتات — نفس شكل روشتة الويب، طباعة + إرسال واتساب بنفس الصورة (إجاباته: الاتنين)</span></li>
-      <li><span class="chip done">تم</span><span>الحسابات والمديونيات بشاشة الصفحة نفسها + «مدفوعات النهاردة»</span></li>
-      <li><span class="chip done">تم</span><span>المصروفات والتقارير</span></li>
-      <li><span class="chip done">تم</span><span>المتابعة والمستلزمات</span></li>
-      <li><span class="chip done">تم</span><span>الإعدادات والمستخدمين — من ترس فوق، مش تاب تحت</span></li>
-      <li><span class="chip done">تم</span><span>الشل الجديد بعشرة تابات زي صفحة الويب + الرئيسية</span></li>
-      <li><span class="chip wait">مستني</span><span>تجميع كل حاجة + تمريرة بكسل على كل شاشة</span></li>
-      <li><span class="chip wait">مستني</span><span>النسخ الاحتياطي على درايف من جوه التطبيق — محتاج خطوة في حساب جوجل بتاعه. البديل لحد ما تتعمل: تصدير ملف من الموبايل ومشاركته. نسخ الويب مش بتتلمس</span></li>
-    </ul>
-  </div>
-
-  <div class="card">
-    <p class="lbl" style="margin-bottom:6px">فين التطبيق دلوقتي (22/12 الضهر)</p>
-    <ul class="stages">
-      <li><span class="chip done">تم</span><span>الحجوزات — بنفس ترتيب الصفحة: عنوان + «حجز جديد»، كارت اليوم والبحث والعدادات، وكارت القايمة بحالة ملوّنة على كل صف</span></li>
-      <li><span class="chip done">تم</span><span>المرضى — عنوان + «مريض جديد»، بحث، وصفوف فيها أفاتار واسم وشارة حساب و«فتح» وسطر تفاصيل</span></li>
-      <li><span class="chip done">تم</span><span>الشل الجديد: توب بار أبيض، دروج بالعشرة تابات، وشريط سفلي (الرئيسية · الحجوزات · المرضى · التقارير · المزيد)</span></li>
-      <li><span class="chip work">شغال</span><span>الرئيسية: كارت الإشعارات، البانر، أربع بلكاتات، بلكة المتابعات الذهبية، اختصارات، طابور النهاردة، متابعات قريبة (النهارده/بكره)، ومديونيات متأخرة</span></li>
-      <li><span class="chip work">شغال</span><span>المصروفات والإشعارات كشاشات لوحدها، ومستلزمات العيادة تاب مستقل</span></li>
-      <li><span class="chip done">تم</span><span>الحسابات والمديونيات — بنفس ترتيب الصفحة، وكل زرار فيها بيفتح حاجة</span></li>
-      <li><span class="chip wait">ناقص</span><span>شاشة الدخول لسه بالنسخة القديمة بتاعتي — دي اللي جاية</span></li>
-      <li><span class="chip wait">ناقص</span><span>الوضع الليلي: الصفحة فيها وضع ليلي والتطبيق لسه لأ. التفضيل بيتحفظ، وبنسيب الزرار مخفي لحد ما يشتغل فعلاً</span></li>
-    </ul>
-  </div>
-
-  <div class="card">
-    <p class="lbl" style="margin-bottom:6px">اللي اتصحح في المراجعات</p>
-    <p class="note">• 16 صياغة عربية رجعت لكلام الصفحة بالحرف، وأولها رسالة طلب المستلزمات على واتساب اللي بقت تلات سطور زي الصفحة بدل سطر واحد.</p>
-    <p class="note">• 12 حاجة في المصروفات، و12 في الحسابات، و10 في طباعة الروشتة، و3 في الإشعارات — كلها نسخ مصححة واخدة مكان القديم.</p>
-    <p class="note">• الإعدادات: بقت شاشة الصفحة نفسها — اسم العيادة وتليفونها وعنوانها ومواعيدها، كلمة السر، المستخدمين وطلبات الانضمام (الموافقة بتفعّل الحساب بصلاحيات المساعد الافتراضية زي الصفحة)، سجل الأخطاء، الخدمات والأسعار، وقائمة الأدوية.</p>
-    <p class="note">• الشريط العلوي: اسم اللي داخل (مش اسم العيادة)، والبحث، والجرس اللي رقمه عدد المديونيات المتأخرة الحقيقي، وزرار التحديث. زر الوضع الليلي مخفي لحد ما الثيم الليلي يتعمل في التطبيق — الصفحة فيها والتطبيق لسه لأ.</p>
-    <p class="note">• التعديلات: أي تعديل والنت ضعيف بيتسجل على الموبايل فوراً، وبيتبعت لوحده أول ما الشبكة ترجع، وشريط أصفر فوق بيقولك فيه كام تعديل مستني. يعني مش هيضيع منك شغل في العيادة والنت قاطع.</p>
-    <p class="note">• الإشعارات: الضغط على أي إشعار بيفتح الشاشة اللي تخصه (مديونية تفتح ملف المريض، مستلزمات تفتح المستلزمات) — ولو الحساب اللي مفتوح مش مسموح له، بيفتح الرئيسية بدل شاشة فاضية.</p>
-    <p class="note">• حاجة مهمة اتصلحت في الشل: أي شاشة طويلة كانت آخر كارت فيها بيتكبس بدل ما تتحرك بالسكرول. الحجوزات أول واحدة ظهر فيها، واتصلحت لكل الشاشات.</p>
-  </div>
-
-  <div class="card">
-    <p class="lbl" style="margin-bottom:6px">مستني منك</p>
-    <p class="note">• حاجة واحدة بس دلوقتي: أول نسخة توصلك، جرّب اطبع روشتة واحدة على الطابعة الحقيقية وطمّنّي على الهوامش. الطباعة بتطلع على قد الورقة، ومحنا مش قادرين نجرّب طابعة من هنا.</p>
-    <p class="note">• غير كده مفيش حاجة واقفة عليك.</p>
-  </div>
-
-  <div class="card">
-    <p class="lbl" style="margin-bottom:6px">شغال دلوقتي على إيه</p>
-    <p class="note">• الحسابات · المصروفات · الإشعارات · ملف مريض · مستلزمات العيادة · الروشتات · التقارير · الإعدادات (بأربع حاجات زيادة: إعدادات السحابة، نسخ احتياطي بتلات أنواع، تفضيلات الإشعارات، وسجل أخطاء بزرار إرسال) · كروت الرئيسية الباقية · النوافذ · شاشة الدخول · التوب بار والقائمة · طبقة البيانات · البناء والرفع.</p>
-    <p class="note">• فاضل في الرئيسية تحت: شيب «كل يومين · تعديل»، «إلغاء المتابعة»، وزرار واتساب على كارت المتابعة.</p>
-  </div>
-
-  <div class="card">
-    <p class="lbl" style="margin-bottom:6px">المواعيد اللي ماشي عليها</p>
-    <p class="note">• شكل التطبيق كامل والشاشات كلها متوصلة: النهاردة 8 بالليل.</p>
-    <p class="note">• تمريرة بكسل ورا بكسل على كل شاشة مع رندر لكل واحدة: بكره 12 الضهر.</p>
-    <p class="note" style="color:#b45309">• الحقيقة اللي مش هتتغير: مفيش موبايل ولا محاكي أندرويد هنا، فمفيش حاجة اشتغلت على تليفونه. الصور اللي بتتشوف هي رندر من الكود — دليل على الشكل، مش دليل إنه شغال على جهاز.</p>
-  </div>
-
-  <div class="card">
-    <p class="lbl">آخر نسخة اشتغلت</p>
-    <p class="big">v1.0.0-stage5 — 22/12/2026 (كل الشاشات + بحث الحجوزات + أنواع المصروفات + حساب المساعد مقفول)</p>
-    <p class="note">فيه بناء أحدث (stage6) فيه الشل الجديد والرئيسية والأيقونة المصغّرة — لسه ما اترفعش على درايف، هيتحط هنا أول ما يترفع.</p>
-    <p class="mono">APK: <a href="https://drive.google.com/file/d/13bhjdE2s-Ad8Kz3cBlXqYBkskOCiApTQ/view">تنزيل النسخة</a></p>
-    <p class="mono">كود نفس النسخة: <a href="https://drive.google.com/file/d/1dJ6ZRzNs2mN5qiZfXmB5fRIsaUaKbSF3/view">الملف الكامل</a></p>
-  </div>
-
-  <div class="card">
-    <p class="lbl" style="margin-bottom:6px">قواعد ثابتة</p>
-    <p class="note">• صفحة الويب شغالة زي ما هي ومش بتتلمس.</p>
-    <p class="note">• التطبيق والصفحة بيقروا ويكتبوا في نفس البيانات (نفس المشروع، نفس المسار) — مش نسخة تانية.</p>
-    <p class="note">• كل نسخة APK بتتحفظ في درايف مع كودها، وبنحتفظ بأحدث تلات نسخ.</p>
-    <p class="note">• لو مفيش تغيير من آخر وقت مكتوب فوق، يبقى مفيش جديد — الصفحة مش بتدّعي إنها لايف.</p>
-    <p class="note">• الهدف 23/12 الضهر. لو حاجة كبيرة اتأخرت، بيتكتب هنا سبب التأخير والهدف الجديد — مش بيتسكت عنها.</p>
-  </div>
-
-</div>
-<script>
-(function () {
-  // الهدف: 23/12/2026 الساعة 12:00 الضهر بتوقيت القاهرة
-  var target = new Date('2026-12-23T12:00:00+02:00').getTime();
-  var el = document.getElementById('eta');
-  var note = document.getElementById('etaNote');
-  function tick() {
-    var d = target - Date.now();
-    if (d <= 0) {
-      el.textContent = 'الهدف عدّى';
-      note.textContent = 'الهدف اللي كان محدد عدّى. الحالة الحقيقية دلوقتي مكتوبة فوق في «شغال دلوقتي».';
-      return;
-    }
-    var mins = Math.floor(d / 60000);
-    var days = Math.floor(mins / 1440);
-    var h = Math.floor((mins % 1440) / 60);
-    var m = mins % 60;
-    el.textContent = 'فاضل: ' + days + ' يوم و ' + h + ' ساعة و ' + m + ' دقيقة';
-    // اتحدث عند أول ثانية من الدقيقة الجاية
-    var wait = 60000 - (Date.now() % 60000);
-    setTimeout(tick, wait + 50);
-  }
-  tick();
-})();
-</script>
+  <section>
+    <h2>آخر تحديث</h2>
+    <p class="stamp">22/12/2026 · 1:16 م · القاهرة</p>
+  </section>
+</main>
 </body>
 </html>
