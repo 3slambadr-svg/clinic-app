@@ -22,6 +22,29 @@ import java.util.Map;
  */
 public class RxPaper {
 
+    /** الروشتة كنص — للنسخ والمشاركة النصية. */
+    static String plainText(Map<String, Object> rx) {
+        if (rx == null) return "";
+        StringBuilder b = new StringBuilder();
+        b.append(U.s(rx, "patientName")).append("\n");
+        String d = U.s(rx, "date");
+        if (!d.isEmpty()) b.append(U.dmy(d)).append("\n");
+        Object items = rx.get("items");
+        if (items instanceof List) {
+            for (Object o : (List<?>) items) {
+                if (!(o instanceof Map)) continue;
+                @SuppressWarnings("unchecked") Map<String, Object> m = (Map<String, Object>) o;
+                b.append("- ").append(U.s(m, "name"));
+                String dose = U.s(m, "dose");
+                if (!dose.isEmpty()) b.append(" · ").append(dose);
+                b.append("\n");
+            }
+        }
+        String notes = U.s(rx, "notes");
+        if (!notes.isEmpty()) b.append("\n").append(notes);
+        return b.toString();
+    }
+
     public static final int W = 1409;
     public static final int H = 2047;
 
@@ -83,7 +106,7 @@ public class RxPaper {
         rule.setStrokeWidth(1.6f);
         rule.setStyle(Paint.Style.STROKE);
         Paint white = new Paint(Paint.ANTI_ALIAS_FLAG);
-        white.setColor(0xFFFFFFFF);
+        white.setColor(0xFFFFFFFF);   // ممحاة الروشتة أبيض ثابت — الورقة مطبوعة على أبيض
 
         List<Bitmap> out = new ArrayList<>();
         for (int p = 0; p < total; p++) {

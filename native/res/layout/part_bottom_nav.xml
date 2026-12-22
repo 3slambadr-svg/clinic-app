@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- شريط التاب اللي بيفضل ظاهر في الشاشات اللي جوّه الشل (ملف المريض/الروشتة/الحجز/التقارير) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/pnavBar" android:layout_width="match_parent" android:layout_height="50dp"
+    android:orientation="horizontal" android:background="@drawable/bg_navbar" android:baselineAligned="false">
+            <LinearLayout android:id="@+id/pnavHome" android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+                <ImageView android:id="@+id/pnavHomeIc" android:layout_width="19dp" android:layout_height="19dp"
+                    android:src="@drawable/ic_home" android:contentDescription="الرئيسية"/>
+                <TextView android:id="@+id/pnavHomeTx" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="الرئيسية" android:textSize="10.2sp" android:textColor="@color/muted"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/pnavBookings" android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+                <ImageView android:id="@+id/pnavBookingsIc" android:layout_width="19dp" android:layout_height="19dp"
+                    android:src="@drawable/ic_bookings" android:contentDescription="الحجوزات"/>
+                <TextView android:id="@+id/pnavBookingsTx" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="الحجوزات" android:textSize="10.2sp" android:textColor="@color/muted"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/pnavPatients" android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+                <ImageView android:id="@+id/pnavPatientsIc" android:layout_width="19dp" android:layout_height="19dp"
+                    android:src="@drawable/ic_patients" android:contentDescription="المرضى"/>
+                <TextView android:id="@+id/pnavPatientsTx" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="المرضى" android:textSize="10.2sp" android:textColor="@color/muted"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/pnavReports" android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+                <ImageView android:id="@+id/pnavReportsIc" android:layout_width="19dp" android:layout_height="19dp"
+                    android:src="@drawable/ic_chart" android:contentDescription="التقارير"/>
+                <TextView android:id="@+id/pnavReportsTx" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="التقارير" android:textSize="10.2sp" android:textColor="@color/muted"/>
+            </LinearLayout>
+            <LinearLayout android:id="@+id/pnavMore" android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+                <ImageView android:id="@+id/pnavMoreIc" android:layout_width="19dp" android:layout_height="19dp"
+                    android:src="@drawable/ic_menu" android:contentDescription="المزيد"/>
+                <TextView android:id="@+id/pnavMoreTx" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="المزيد" android:textSize="10.2sp" android:textColor="@color/muted"/>
+            </LinearLayout>
+</LinearLayout>

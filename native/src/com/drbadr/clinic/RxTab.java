@@ -1,7 +1,6 @@
 package com.drbadr.clinic;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.graphics.Bitmap;
 import android.graphics.Typeface;
@@ -58,7 +57,7 @@ public class RxTab extends Tab {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(U.dp(a, 12), U.dp(a, 10), U.dp(a, 12), 0);
 
-        tvCount = U.tv(a, "", 12, 0xFF5C6B77, false);
+        tvCount = U.tv(a, "", 12, Skin.MUTED, false);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         clp.bottomMargin = U.dp(a, 8);
@@ -82,7 +81,7 @@ public class RxTab extends Tab {
             }
         });
 
-        tvEmpty = U.tv(a, "", 13, 0xFF5C6B77, false);
+        tvEmpty = U.tv(a, "", 13, Skin.MUTED, false);
         tvEmpty.setGravity(Gravity.CENTER);
         tvEmpty.setPadding(U.dp(a, 24), U.dp(a, 40), U.dp(a, 24), U.dp(a, 24));
         tvEmpty.setVisibility(View.GONE);
@@ -90,7 +89,7 @@ public class RxTab extends Tab {
         fab = new Button(a);
         fab.setText("+ روشتة");
         fab.setBackgroundResource(R.drawable.bg_btn_primary);
-        fab.setTextColor(0xFFFFFFFF);
+        fab.setTextColor(Skin.SURFACE);
         fab.setTypeface(Typeface.DEFAULT_BOLD);
         fab.setAllCaps(false);
         fab.setOnClickListener(new View.OnClickListener() {
@@ -223,7 +222,7 @@ public class RxTab extends Tab {
     }
 
     void confirmDelete(final Map<String, Object> rx) {
-        new AlertDialog.Builder(a)
+        new Sheet.Builder(a)
                 .setTitle("حذف الروشتة")
                 .setMessage("تحذف روشتة " + U.s(rx, "patientName") + "؟")
                 .setPositiveButton("حذف", new DialogInterface.OnClickListener() {

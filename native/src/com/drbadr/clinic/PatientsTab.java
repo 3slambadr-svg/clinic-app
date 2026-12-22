@@ -36,6 +36,9 @@ public class PatientsTab extends Tab {
     TextView tvCountPill;
     LinearLayout countPillBox;
     TextView tvEmpty;
+    TextView retry;
+    TextView addPatientBtn;
+    LinearLayout emptyBox;
 
     final List<Map<String, Object>> shown = new ArrayList<>();
     final Map<String, String> lastVisit = new HashMap<>();
@@ -112,14 +115,54 @@ public class PatientsTab extends Tab {
         box.addView(lv, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+        // الحالة الفاضية زي الصفحة: كلام + زرار «ضيف مريض»
+        emptyBox = new LinearLayout(host);
+        emptyBox.setOrientation(LinearLayout.VERTICAL);
+        emptyBox.setGravity(Gravity.CENTER_HORIZONTAL);
+        emptyBox.setPadding(U.dp(host, 24), U.dp(host, 40), U.dp(host, 24), U.dp(host, 24));
+        emptyBox.setVisibility(View.GONE);
+        // سنّة كبيرة فوق الكلام — نفس .empty .big في الصفحة
+        ExpensesTab.SvgIcon tooth = new ExpensesTab.SvgIcon(host,
+                "<path d=\"M12 3.2c-2 0-3.1.9-4.6.9-1 0-2.1 0-2.9 1.4-.9 1.6-.2 4.2.4 6.5.4 1.7.6 3 1.2 4.6.4 1.1.8 2 1.6 2 .9 0 1.1-1.2 1.5-2.6.3-1.2.6-2.4 1.6-2.4h2.4c1 0 1.3 1.2 1.6 2.4.4 1.4.6 2.6 1.5 2.6.8 0 1.2-.9 1.6-2 .6-1.6.8-2.9 1.2-4.6.6-2.3 1.3-4.9.4-6.5-.8-1.4-1.9-1.4-2.9-1.4-1.5 0-2.6-.9-4.6-.9z\"/>",
+                Skin.MUTED);
+        LinearLayout.LayoutParams toothLp = new LinearLayout.LayoutParams(U.dp(host, 34), U.dp(host, 34));
+        toothLp.gravity = Gravity.CENTER_HORIZONTAL;
+        emptyBox.addView(tooth, toothLp);
+
         tvEmpty = U.tv(host, "", 14, Skin.MUTED, false);
         tvEmpty.setGravity(Gravity.CENTER);
-        tvEmpty.setPadding(U.dp(host, 24), U.dp(host, 40), U.dp(host, 24), U.dp(host, 24));
-        tvEmpty.setVisibility(View.GONE);
+        emptyBox.addView(tvEmpty);
+        TextView addBtn = Skin.button(host, "ضيف مريض", Skin.BTN_SOFT);
+        addBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { newPatientDialog(); }
+        });
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        alp.topMargin = U.dp(host, 10);
+        emptyBox.addView(addBtn, alp);
+        addPatientBtn = addBtn;
+
+        // «جرّب تاني»: يظهر بس لما التحميل يفشل — مش بديل عن الأصفار بس، ده الطريق للخروج منها
+        retry = Skin.button(host, "جرّب تاني", Skin.BTN_PRIMARY);
+        retry.setVisibility(View.GONE);
+        retry.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                tvEmpty.setText("بيتم التحميل من السحابة…");
+                retry.setVisibility(View.GONE);
+                Store.refresh(new Runnable() {
+                    @Override public void run() { update(); }
+                });
+            }
+        });
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = U.dp(host, 10);
+        rlp.gravity = Gravity.CENTER_HORIZONTAL;
+        emptyBox.addView(retry, rlp);
         FrameLayout.LayoutParams elp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         elp.gravity = Gravity.TOP;
-        box.addView(tvEmpty, elp);
+        box.addView(emptyBox, elp);
 
         ad = new MapAdapter(host, R.layout.item_patient, shown, new MapAdapter.Binder() {
             @Override public void bind(View row, Map<String, Object> item) {
@@ -132,10 +175,13 @@ public class PatientsTab extends Tab {
 
                 int vc = visitsCount.containsKey(pid) ? visitsCount.get(pid) : 0;
                 String last = lastVisit.get(pid);
+                // نص الصفحة بالحرف: «الموبايل · N زيارة · آخر زيارة 22/12/2026» والرقم LTR
                 StringBuilder meta = new StringBuilder();
-                if (!phone.isEmpty()) meta.append(phone).append(" · ");
-                meta.append(vc == 0 ? "مفيش زيارات" : (vc == 1 ? "زيارة واحدة" : vc + " زيارة"));
-                if (last != null && !last.isEmpty() && !(vc == 1 && last.equals(U.todayISO()))) {
+                if (!phone.isEmpty()) {
+                    meta.append('\u2066').append(phone).append('\u2069').append(" · ");
+                }
+                meta.append(vc).append(" زيارة");
+                if (last != null && !last.isEmpty()) {
                     meta.append(" · آخر زيارة ").append(U.dmy(last));
                 }
                 ((TextView) row.findViewById(R.id.tvMeta)).setText(meta.toString());
@@ -197,7 +243,7 @@ public class PatientsTab extends Tab {
         phone.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
         final EditText notes = Dlg.field(host, "ملاحظات (اختياري)", "", box);
 
-        new android.app.AlertDialog.Builder(host)
+        new Sheet.Builder(host)
                 .setTitle("مريض جديد")
                 .setView(box)
                 .setPositiveButton("حفظ", new android.content.DialogInterface.OnClickListener() {
@@ -267,9 +313,7 @@ public class PatientsTab extends Tab {
         shown.clear();
         for (Map<String, Object> p : Store.patientsSorted()) {
             if (qn.isEmpty()) { shown.add(p); continue; }
-            String nm = U.s(p, "name").toLowerCase(Locale.US);
-            String ph = digits(U.s(p, "phone"));
-            if (nm.contains(qn) || ph.contains(qn)) shown.add(p);
+            if (Search.matches(q, U.s(p, "name"), U.s(p, "phone"))) shown.add(p);
         }
         ad.notifyDataSetChanged();
 
@@ -292,15 +336,15 @@ public class PatientsTab extends Tab {
         tvCount.setVisibility(head.length() == 0 ? View.GONE : View.VISIBLE);
 
         if (shown.isEmpty()) {
-            tvEmpty.setVisibility(View.VISIBLE);
+            emptyBox.setVisibility(View.VISIBLE);
             if (total == 0) {
                 if (Store.lastSync == 0 && Store.ok) tvEmpty.setText("بيتم التحميل من السحابة…");
-                else tvEmpty.setText("مفيش مرضى لسه.\nالمريض بيتضاف أول ما تعمل حجز جديد.");
+                else tvEmpty.setText("مفيش مرضى لسه.");
             } else {
-                tvEmpty.setText("مفيش مريض بالاسم أو الرقم ده.");
+                tvEmpty.setText("مفيش مرضى بالاسم ده.");
             }
         } else {
-            tvEmpty.setVisibility(View.GONE);
+            emptyBox.setVisibility(View.GONE);
         }
     }
 

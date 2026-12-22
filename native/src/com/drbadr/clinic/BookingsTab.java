@@ -1,7 +1,6 @@
 package com.drbadr.clinic;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Typeface;
@@ -84,6 +83,7 @@ public class BookingsTab extends Tab {
         TextView newBtn = Skin.button(a, "+ حجز جديد", Skin.BTN_PRIMARY);
         newBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
+                if (!Store.can("book")) { U.toast(a, "مش ضمن صلاحياتك — الحجز صلاحية المدير"); return; }
                 Intent i = new Intent(a, BookingFormActivity.class);
                 i.putExtra("date", day);
                 a.startActivity(i);
@@ -221,7 +221,7 @@ public class BookingsTab extends Tab {
         b.setText(txt);
         b.setTextSize(20);
         b.setBackgroundResource(R.drawable.bg_btn_ghost);
-        b.setTextColor(0xFF0F1B24);
+        b.setTextColor(Skin.TEXT);
         b.setAllCaps(false);
         return b;
     }
@@ -337,9 +337,8 @@ public class BookingsTab extends Tab {
             String ph = p == null ? "" : p[1];
             if (ph.isEmpty()) ph = U.s(b, "phone");
 
-            boolean hit = nm.toLowerCase(Locale.US).contains(q);
-            if (!hit && phoneSearch) hit = digits(ph).contains(qd);
-            if (hit) out.add(b);
+            // نفس قاعدة البحث المشتركة: بتربط «احمد» بـ«أحمد» وبتوحّد أرقام الموبايل
+            if (Search.matches(raw, nm, ph)) out.add(b);
         }
 
         Collections.sort(out, new Comparator<Map<String, Object>>() {
@@ -366,7 +365,7 @@ public class BookingsTab extends Tab {
         else pillBg = Skin.PRIMARY_WEAK;
         tvSt.setBackground(Skin.pillBg(a, pillBg));
         tvSt.setPadding(U.dp(a, 9), U.dp(a, 2), U.dp(a, 9), U.dp(a, 2));
-        tvSt.setIncludeFontPadding(false);
+        tvSt.setIncludeFontPadding(true);
         TextView tvName = row.findViewById(R.id.tvName);
 
         String svc = U.s(b, "serviceName");
@@ -437,7 +436,7 @@ public class BookingsTab extends Tab {
         opts.add("فتح ملف المريض");
         if (open) opts.add("إلغاء الحجز");
 
-        new AlertDialog.Builder(a)
+        new Sheet.Builder(a)
                 .setTitle(U.s(b, "patientName") + " · " + U.time12(U.s(b, "time")))
                 .setItems(opts.toArray(new String[0]), new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int which) {
@@ -480,7 +479,7 @@ public class BookingsTab extends Tab {
 
     /** إلغاء: «لم يحضر» أو «ملغي» — الحجز بيفضل في سجل اليوم زي الويب */
     void cancel(final Map<String, Object> b) {
-        new AlertDialog.Builder(a)
+        new Sheet.Builder(a)
                 .setTitle("إلغاء الحجز")
                 .setMessage("الحجز هيفضل في سجل اليوم، بس هيخرج من طابور النهاردة.")
                 .setPositiveButton("لم يحضر", new DialogInterface.OnClickListener() {
@@ -515,7 +514,7 @@ public class BookingsTab extends Tab {
 
         // مساعد: مفيش أي فلوس على الشاشة — الزيارة بتتسجل والحساب عند المدير
         if (!Store.can("accounts")) {
-            new AlertDialog.Builder(a)
+            new Sheet.Builder(a)
                     .setTitle("خلص الحجز")
                     .setMessage("هيتسجل زيارة بالخدمات. الفلوس والحساب عند المدير.")
                     .setPositiveButton("خلص", new DialogInterface.OnClickListener() {
@@ -537,18 +536,18 @@ public class BookingsTab extends Tab {
         for (Object o : items) {
             if (!(o instanceof Map)) continue;
             @SuppressWarnings("unchecked") Map<String, Object> it = (Map<String, Object>) o;
-            box.addView(U.tv(a, "• " + U.s(it, "name") + " — " + U.money(U.n(it, "price")), 13, 0xFF0F1B24, false));
+            box.addView(U.tv(a, "• " + U.s(it, "name") + " — " + U.money(U.n(it, "price")), 13, Skin.TEXT, false));
         }
         double disc = U.n(b, "discount");
-        if (disc > 0.001) box.addView(U.tv(a, "خصم " + U.money(disc), 12, 0xFF5C6B77, false));
+        if (disc > 0.001) box.addView(U.tv(a, "خصم " + U.money(disc), 12, Skin.MUTED, false));
 
-        TextView tvTotal = U.tv(a, "الإجمالي بعد الخصم: " + U.money(price), 15, 0xFF0F1B24, true);
+        TextView tvTotal = U.tv(a, "الإجمالي بعد الخصم: " + U.money(price), 15, Skin.TEXT, true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tlp.topMargin = U.dp(a, 10);
         box.addView(tvTotal, tlp);
 
-        box.addView(U.tv(a, "المبلغ المدفوع", 12, 0xFF5C6B77, false));
+        box.addView(U.tv(a, "المبلغ المدفوع", 12, Skin.MUTED, false));
         final EditText etPaid = new EditText(a);
         etPaid.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
         etPaid.setText(price > 0 ? String.valueOf((long) Math.round(price)) : "");
@@ -558,12 +557,12 @@ public class BookingsTab extends Tab {
         etPaid.setGravity(Gravity.CENTER);
         box.addView(etPaid);
 
-        box.addView(U.tv(a, "طريقة الدفع", 12, 0xFF5C6B77, false));
+        box.addView(U.tv(a, "طريقة الدفع", 12, Skin.MUTED, false));
         final Spinner sp = new Spinner(a);
         sp.setAdapter(new ArrayAdapter<>(a, android.R.layout.simple_spinner_dropdown_item, METHODS));
         box.addView(sp);
 
-        final AlertDialog d = new AlertDialog.Builder(a)
+        final Sheet d = new Sheet.Builder(a)
                 .setTitle("خلص — " + U.s(b, "patientName"))
                 .setView(box)
                 .setPositiveButton("حفظ", null)
@@ -571,7 +570,7 @@ public class BookingsTab extends Tab {
                 .create();
         d.setOnShowListener(new DialogInterface.OnShowListener() {
             @Override public void onShow(DialogInterface dlg) {
-                d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                d.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View x) {
                         double paid = U.round2(U.num(etPaid.getText().toString()));
                         if (paid < 0) paid = 0;

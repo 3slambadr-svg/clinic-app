@@ -29,6 +29,21 @@ public class RxRepo {
     public static boolean loaded() { return loaded; }
     public static String error() { return err; }
 
+    /**
+     * الكاش بتاع الروشتات والأدوية بيتكتب كمان في Store.D — عشان أي شاشة أو محوّل بيقرا
+     * Store.get("prescriptions") / Store.get("drugs") يشوف نفس البيانات، مش كاش تاني فاضي.
+     */
+    static void publish() {
+        List<Map<String, Object>> rx;
+        List<Map<String, Object>> dr;
+        synchronized (RX) { rx = new ArrayList<>(RX); }
+        synchronized (DRUGS) { dr = new ArrayList<>(DRUGS); }
+        synchronized (Store.D) {
+            Store.D.put("prescriptions", rx);
+            Store.D.put("drugs", dr);
+        }
+    }
+
     // ------------------------------------------------------------------ تحميل
 
     public static void load(final boolean force, final Runnable done) {
@@ -47,6 +62,7 @@ public class RxRepo {
                     List<Map<String, Object>> dr = Fb.listAll("drugs");
                     synchronized (RX) { RX.clear(); RX.addAll(rx); }
                     synchronized (DRUGS) { DRUGS.clear(); DRUGS.addAll(dr); }
+                    publish();
                     loaded = true;
                     err = "";
                 } catch (Exception ex) {
@@ -143,6 +159,7 @@ public class RxRepo {
                         Map<String, Object> local = new LinkedHashMap<>(data);
                         local.put("id", id);
                         synchronized (RX) { RX.add(local); }
+                        publish();
                         loaded = true;
                     }
                     if (after != null) after.done(ok, error);
@@ -182,6 +199,7 @@ public class RxRepo {
                                     if (id.equals(U.s(RX.get(i), "id"))) { RX.remove(i); break; }
                                 }
                             }
+                            publish();
                         }
                         if (after != null) after.done(fe == null, fe);
                     }
@@ -211,6 +229,7 @@ public class RxRepo {
                 Map<String, Object> local = new LinkedHashMap<>(data);
                 local.put("id", id);
                 DRUGS.add(local);
+                publish();
             }
             Fb.run(new Runnable() {
                 @Override public void run() {

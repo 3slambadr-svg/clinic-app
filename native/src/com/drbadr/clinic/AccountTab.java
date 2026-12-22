@@ -27,9 +27,9 @@ public class AccountTab extends Tab {
         card.setBackgroundResource(R.drawable.bg_card);
         card.setPadding(U.dp(host, 16), U.dp(host, 16), U.dp(host, 16), U.dp(host, 16));
 
-        tvName = U.tv(host, "", 18, 0xFF0F1B24, true);
-        tvMail = U.tv(host, "", 13, 0xFF5C6B77, false);
-        tvRole = U.tv(host, "", 13, 0xFF0F766E, true);
+        tvName = U.tv(host, "", 18, Skin.TEXT, true);
+        tvMail = U.tv(host, "", 13, Skin.MUTED, false);
+        tvRole = U.tv(host, "", 13, Skin.PRIMARY_DARK, true);
         card.addView(tvName);
         card.addView(tvMail);
         card.addView(tvRole);
@@ -43,9 +43,9 @@ public class AccountTab extends Tab {
         lp.topMargin = U.dp(host, 10);
         col.addView(card2, lp);
 
-        tvSync = U.tv(host, "", 13, 0xFF0F1B24, false);
+        tvSync = U.tv(host, "", 13, Skin.TEXT, false);
         card2.addView(tvSync);
-        tvVersion = U.tv(host, "الإصدار " + MainActivity.VERSION, 12, 0xFF5C6B77, false);
+        tvVersion = U.tv(host, "الإصدار " + MainActivity.VERSION, 12, Skin.MUTED, false);
         LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp2.topMargin = U.dp(host, 6);
         card2.addView(tvVersion, lp2);
@@ -53,7 +53,7 @@ public class AccountTab extends Tab {
         Button refresh = new Button(host);
         refresh.setText("تحديث من السحابة");
         refresh.setBackgroundResource(R.drawable.bg_btn_soft);
-        refresh.setTextColor(0xFF0F766E);
+        refresh.setTextColor(Skin.PRIMARY_DARK);
         refresh.setAllCaps(false);
         LinearLayout.LayoutParams lp3 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp3.topMargin = U.dp(host, 12);

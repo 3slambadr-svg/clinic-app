@@ -41,12 +41,8 @@ public class Wa {
             a.startActivity(direct);
             return true;
         } catch (Exception ignored) { }
-        try {
-            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-            return true;
-        } catch (Exception e2) {
-            U.toast(a, "مفيش واتساب على الجهاز");
-            return false;
-        }
+        // مفيش فولباك: الفتح العام كان بيطلع على رقمه الشخصي بدل رقم المريض
+        U.toast(a, "مفيش واتساب على الجهاز");
+        return false;
     }
 }

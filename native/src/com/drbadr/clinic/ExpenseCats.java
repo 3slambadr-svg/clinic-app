@@ -1,7 +1,6 @@
 package com.drbadr.clinic;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.view.Gravity;
 import android.view.View;
@@ -148,13 +147,13 @@ public class ExpenseCats {
         name.setSingleLine(true);
 
         TextView hint = U.tv(a, "النوع بيتحفظ مع بيانات العيادة، وبيفضل موجود في القايمة بعد كده.",
-                12, 0xFF5C6B77, false);
+                12, Skin.MUTED, false);
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.topMargin = U.dp(a, 8);
         box.addView(hint, hlp);
 
-        final AlertDialog d = new AlertDialog.Builder(a)
+        final Sheet d = new Sheet.Builder(a)
                 .setTitle("نوع مصروف جديد")
                 .setView(box)
                 .setPositiveButton("إضافة النوع", null)
@@ -167,7 +166,7 @@ public class ExpenseCats {
                 .create();
         d.setOnShowListener(new DialogInterface.OnShowListener() {
             @Override public void onShow(DialogInterface dlg) {
-                d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                d.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         String n = name.getText().toString().trim();
                         if (n.isEmpty()) { U.toast(a, "اكتب اسم النوع"); return; }
@@ -183,29 +182,29 @@ public class ExpenseCats {
 
     /** شاشة الأنواع: كل الأنواع، والمضافة بس هي اللي بتتشال. من هنا كمان تضيف نوع جديد */
     public static void manageDialog(final Activity a, final Runnable after) {
-        final AlertDialog[] holder = new AlertDialog[1];
+        final Sheet[] holder = new Sheet[1];
         final LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         box.setPadding(U.dp(a, 18), U.dp(a, 14), U.dp(a, 18), U.dp(a, 6));
 
-        box.addView(U.tv(a, "الأنواع الثابتة", 13, 0xFF0F1B24, true));
+        box.addView(U.tv(a, "الأنواع الثابتة", 13, Skin.TEXT, true));
         StringBuilder fixed = new StringBuilder();
         for (String c : FIXED) {
             if (fixed.length() > 0) fixed.append(" · ");
             fixed.append(c);
         }
-        box.addView(U.tv(a, fixed.toString(), 12, 0xFF5C6B77, false));
+        box.addView(U.tv(a, fixed.toString(), 12, Skin.MUTED, false));
 
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         gap.topMargin = U.dp(a, 14);
-        box.addView(U.tv(a, "الأنواع اللي ضفتها", 13, 0xFF0F1B24, true), gap);
+        box.addView(U.tv(a, "الأنواع اللي ضفتها", 13, Skin.TEXT, true), gap);
 
         final List<String> mine = new ArrayList<>();
         for (String c : custom()) if (!isFixed(c)) mine.add(c);
         if (mine.isEmpty()) {
-            box.addView(U.tv(a, "مفيش أنواع مضافة — الثابتة بس.", 12, 0xFF5C6B77, false));
+            box.addView(U.tv(a, "مفيش أنواع مضافة — الثابتة بس.", 12, Skin.MUTED, false));
         } else {
             for (final String c : mine) {
                 LinearLayout row = new LinearLayout(a);
@@ -216,18 +215,18 @@ public class ExpenseCats {
                         ViewGroup.LayoutParams.WRAP_CONTENT);
                 rlp.topMargin = U.dp(a, 4);
                 box.addView(row, rlp);
-                row.addView(U.tv(a, c, 14, 0xFF0F1B24, false),
+                row.addView(U.tv(a, c, 14, Skin.TEXT, false),
                         new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
                 Button del = new Button(a);
                 del.setText("×");
                 del.setAllCaps(false);
                 del.setTextSize(16);
                 del.setBackgroundResource(R.drawable.bg_btn_ghost);
-                del.setTextColor(0xFFD92D20);
+                del.setTextColor(Skin.DANGER);
                 del.setContentDescription("شيل النوع");
                 del.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
-                        new AlertDialog.Builder(a)
+                        new Sheet.Builder(a)
                                 .setTitle("شيل النوع")
                                 .setMessage("تشيل نوع \"" + c + "\" من القايمة؟ المصروفات المسجلة بيه مش هتتأثر.")
                                 .setPositiveButton("شيل", new DialogInterface.OnClickListener() {
@@ -249,7 +248,7 @@ public class ExpenseCats {
         add.setAllCaps(false);
         add.setTextSize(13);
         add.setBackgroundResource(R.drawable.bg_btn_soft);
-        add.setTextColor(0xFF0F766E);
+        add.setTextColor(Skin.PRIMARY_DARK);
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 U.dp(a, 42));
         alp.topMargin = U.dp(a, 12);
@@ -267,7 +266,7 @@ public class ExpenseCats {
 
         android.widget.ScrollView sc = new android.widget.ScrollView(a);
         sc.addView(box);
-        AlertDialog d = new AlertDialog.Builder(a)
+        Sheet d = new Sheet.Builder(a)
                 .setTitle("أنواع المصروفات")
                 .setView(sc)
                 .setNegativeButton("إغلاق", null)

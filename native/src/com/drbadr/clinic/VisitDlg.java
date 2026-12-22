@@ -1,7 +1,6 @@
 package com.drbadr.clinic;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.content.DialogInterface;
 import android.text.Editable;
@@ -43,7 +42,7 @@ public class VisitDlg {
         final String[] date = {U.todayISO()};
         final Button btnDate = new Button(a);
         btnDate.setBackgroundResource(R.drawable.bg_btn_ghost);
-        btnDate.setTextColor(0xFF0F1B24);
+        btnDate.setTextColor(Skin.TEXT);
         btnDate.setAllCaps(false);
         btnDate.setText("التاريخ: " + U.dmy(date[0]));
         btnDate.setOnClickListener(new View.OnClickListener() {
@@ -59,19 +58,19 @@ public class VisitDlg {
         });
         box.addView(btnDate);
 
-        box.addView(U.tv(a, "الخدمات", 13, 0xFF0F1B24, true));
+        box.addView(U.tv(a, "الخدمات", 13, Skin.TEXT, true));
         final LinearLayout lines = new LinearLayout(a);
         lines.setOrientation(LinearLayout.VERTICAL);
         box.addView(lines);
 
         Button addSvc = new Button(a);
         addSvc.setBackgroundResource(R.drawable.bg_btn_soft);
-        addSvc.setTextColor(0xFF0F766E);
+        addSvc.setTextColor(Skin.PRIMARY_DARK);
         addSvc.setAllCaps(false);
         addSvc.setText("+ ضيف خدمة");
         box.addView(addSvc);
 
-        final TextView total = U.tv(a, "", 15, 0xFF0F1B24, true);
+        final TextView total = U.tv(a, "", 15, Skin.TEXT, true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tlp.topMargin = U.dp(a, 8);
         box.addView(total, tlp);
@@ -86,7 +85,7 @@ public class VisitDlg {
 
         Spinner spTmp = null;
         if (money) {
-            box.addView(U.tv(a, "طريقة الدفع", 12, 0xFF5C6B77, false));
+            box.addView(U.tv(a, "طريقة الدفع", 12, Skin.MUTED, false));
             spTmp = new Spinner(a);
             ArrayAdapter<String> mAd = new ArrayAdapter<>(a, android.R.layout.simple_spinner_item, METHODS);
             mAd.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
@@ -95,7 +94,7 @@ public class VisitDlg {
             spTmp.setBackgroundResource(R.drawable.bg_field);
             box.addView(spTmp);
         } else {
-            TextView note = U.tv(a, "الحساب بيتسجل عند المدير", 13, 0xFF5C6B77, false);
+            TextView note = U.tv(a, "الحساب بيتسجل عند المدير", 13, Skin.MUTED, false);
             LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             nlp.topMargin = U.dp(a, 8);
             box.addView(note, nlp);
@@ -128,7 +127,7 @@ public class VisitDlg {
 
         recalc.run();
 
-        final AlertDialog d = new AlertDialog.Builder(a)
+        final Sheet d = new Sheet.Builder(a)
                 .setTitle("زيارة / خدمة")
                 .setView(scroll)
                 .setPositiveButton("حفظ", null)
@@ -138,7 +137,7 @@ public class VisitDlg {
         d.setOnShowListener(new DialogInterface.OnShowListener() {
             @Override public void onShow(DialogInterface dlg) {
                 d.getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-                d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                d.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         List<Map<String, Object>> items = new ArrayList<>();
                         List<String> names = new ArrayList<>();
@@ -236,7 +235,7 @@ public class VisitDlg {
         List<String> labels = new ArrayList<>();
         for (Map<String, Object> s : svcs) labels.add(money ? U.s(s, "name") + " · " + U.num0(U.n(s, "price")) + " ج.م" : U.s(s, "name"));
         labels.add("خدمة مخصصة (اكتب الاسم والسعر)");
-        new AlertDialog.Builder(a)
+        new Sheet.Builder(a)
                 .setTitle("اختار الخدمة")
                 .setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dlg, int which) {
@@ -258,7 +257,7 @@ public class VisitDlg {
         final EditText price = Dlg.field(a, "السعر", "", box);
         price.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
         if (!money) price.setVisibility(View.GONE);
-        new AlertDialog.Builder(a).setTitle("خدمة مخصصة").setView(box)
+        new Sheet.Builder(a).setTitle("خدمة مخصصة").setView(box)
                 .setPositiveButton("إضافة", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
                         String nm = name.getText().toString().trim();
@@ -304,7 +303,7 @@ public class VisitDlg {
         final String[] date = {U.todayISO()};
         final Button btnDate = new Button(a);
         btnDate.setBackgroundResource(R.drawable.bg_btn_ghost);
-        btnDate.setTextColor(0xFF0F1B24);
+        btnDate.setTextColor(Skin.TEXT);
         btnDate.setAllCaps(false);
         btnDate.setText("التاريخ: " + U.dmy(date[0]));
         btnDate.setOnClickListener(new View.OnClickListener() {
@@ -320,7 +319,7 @@ public class VisitDlg {
         });
         box.addView(btnDate);
 
-        new AlertDialog.Builder(a).setTitle("خصم على الحساب").setView(box)
+        new Sheet.Builder(a).setTitle("خصم على الحساب").setView(box)
                 .setPositiveButton("حفظ", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
                         double v = U.round2(U.num(amount.getText().toString()));
@@ -358,7 +357,7 @@ public class VisitDlg {
         amount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
         final EditText note = Dlg.field(a, "ملاحظة", U.s(rec, isVisit ? "notes" : "note"), box);
 
-        AlertDialog.Builder b = new AlertDialog.Builder(a).setTitle(title).setView(box)
+        Sheet.Builder b = new Sheet.Builder(a).setTitle(title).setView(box)
                 .setPositiveButton("حفظ", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
                         Map<String, Object> patch = new LinkedHashMap<>();
@@ -377,23 +376,43 @@ public class VisitDlg {
         if (Store.can("delete")) {
             b = b.setNeutralButton("مسح", new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) {
-                    new AlertDialog.Builder(a).setTitle("مسح الحركة")
+                    new Sheet.Builder(a).setTitle("مسح الحركة")
                             .setMessage("متأكد؟ المسح مش بيترجع.")
                             .setPositiveButton("امسح", new DialogInterface.OnClickListener() {
                                 @Override public void onClick(DialogInterface dd, int ww) {
-                                    Fb.run(new Runnable() {
-                                        @Override public void run() {
-                                            String error = null;
-                                            try { Fb.delete(coll, id); } catch (Exception e) { error = Fb.errMsg(e); }
-                                            final String fe = error;
-                                            Fb.MAIN.post(new Runnable() {
-                                                @Override public void run() {
-                                                    if (fe != null) { U.toast(a, "متمسحش: " + fe); return; }
-                                                    U.toast(a, "اتمسح");
-                                                    Store.refresh(null);
-                                                    if (after != null) after.run();
-                                                }
-                                            });
+                                    // من Store عشان يتطابور أوفلاين بدل «متمسحش»
+                                    Store.remove(coll, id, new Store.After() {
+                                        @Override public void done(boolean ok, String error) {
+                                            if (!ok) { U.toast(a, "متمسحش: " + error); return; }
+                                            // زيارة ليها دفعات؟ بنسأل قبل ما نسيبها معلّقة
+                                            List<Map<String, Object>> linked = new ArrayList<Map<String, Object>>();
+                                            for (Map<String, Object> p0 : Store.paymentsOf(U.s(rec, "patientId"))) {
+                                                if (id.equals(U.s(p0, "visitId"))) linked.add(p0);
+                                            }
+                                            if (!linked.isEmpty()) {
+                                                new Sheet.Builder(a)
+                                                        .setTitle("في " + linked.size() + " دفعة مربوطة بالزيارة")
+                                                        .setMessage("عايز تمسح الدفعات المرتبطة كمان؟ لو سبتها هتفضل على حساب المريض.")
+                                                        .setPositiveButton("امسحهم كمان", new DialogInterface.OnClickListener() {
+                                                            @Override public void onClick(DialogInterface ddd, int www) {
+                                                                for (Map<String, Object> p1 : linked) {
+                                                                    Store.remove("payments", U.s(p1, "id"), null);
+                                                                }
+                                                                U.toast(a, "الزيارة والدفعات اتمسحوا");
+                                                                if (after != null) after.run();
+                                                            }
+                                                        })
+                                                        .setNegativeButton("سيبهم", new DialogInterface.OnClickListener() {
+                                                            @Override public void onClick(DialogInterface ddd, int www) {
+                                                                U.toast(a, "الزيارة اتمسحت والدفعات فضلت");
+                                                                if (after != null) after.run();
+                                                            }
+                                                        })
+                                                        .show();
+                                            } else {
+                                                U.toast(a, "اتمسح");
+                                                if (after != null) after.run();
+                                            }
                                         }
                                     });
                                 }

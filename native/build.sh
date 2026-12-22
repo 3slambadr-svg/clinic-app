@@ -18,14 +18,38 @@ cd "$(dirname "$0")"
 rm -rf build
 mkdir -p build/gen build/classes build/dex
 
+# ---- درايف: مكان واحد للـclient id (drive-client-id.txt) بيغذّي المانيفست والكود ----
+CID="$(tr -d '[:space:]' < drive-client-id.txt 2>/dev/null || true)"
+if [ -z "$CID" ]; then
+  DRIVE_SCHEME="com.drbadr.clinic"
+else
+  # جوجل بتطلب الـprefix من غير لاحقة .apps.googleusercontent.com
+  DRIVE_ID="${CID%.apps.googleusercontent.com}"
+  DRIVE_SCHEME="com.googleusercontent.apps.$DRIVE_ID"
+fi
+sed "s|__DRIVE_SCHEME__|$DRIVE_SCHEME|g" AndroidManifest.template.xml > build/AndroidManifest.xml
+cat > build/gen/DriveConfig.java <<EOF
+package com.drbadr.clinic;
+
+/** مولَّد من build.sh — المصدر الوحيد هو drive-client-id.txt. */
+final class DriveConfig {
+    static final String CLIENT_ID = "$CID";
+    static final String CLIENT_BARE = "$DRIVE_ID";
+    static final String SCHEME = "$DRIVE_SCHEME";
+    static final String REDIRECT = SCHEME + ":/oauth2redirect";
+    private DriveConfig() { }
+}
+EOF
+
 echo "== aapt2 compile"
 "$BT/aapt2" compile --dir res -o build/res.zip
 
 echo "== aapt2 link"
 "$BT/aapt2" link -o build/app-unsigned.apk -I "$AJ" \
-  --manifest AndroidManifest.xml --java build/gen \
+  --manifest build/AndroidManifest.xml --java build/gen \
   --min-sdk-version 26 --target-sdk-version 34 \
   --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
+  -A assets \
   build/res.zip
 
 echo "== javac"

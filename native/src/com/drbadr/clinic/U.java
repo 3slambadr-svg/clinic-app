@@ -51,7 +51,30 @@ public class U {
     }
 
     public static String isoNow() {
-        return new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(new Date());
+        // UTC حقيقي: الفورمات كان بياخد وقت الجهاز ويحط وراه Z، فالوقت كان بيطلع
+        // متأخر ساعتين في العرض. القاعدة دلوقتي: اللي بنكتبه UTC، واللي بنعرضه محلي.
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        return f.format(new Date());
+    }
+
+    /** ISO (UTC) → مللي، ولو النص مش ISO بيرجع 0. */
+    /** عكس isoNow: من مللي إلى نص ISO بنفس الشكل اللي بنكتب بيه. */
+    public static String isoFromMillis(long ms) {
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        return f.format(new java.util.Date(ms));
+    }
+
+    public static long isoMillis(String iso) {
+        if (iso == null || iso.length() < 19) return 0L;
+        try {
+            SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
+            f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            return f.parse(iso.substring(0, 19)).getTime();
+        } catch (Exception e) {
+            return 0L;
+        }
     }
 
     public static String addDays(String iso, int days) {
@@ -103,9 +126,28 @@ public class U {
         if (Math.abs(r - Math.rint(r)) < 0.001) {
             num = String.format(Locale.US, "%,d", (long) Math.rint(r));
         } else {
+            // الصفحة بتطبع «1,250.5» مش «1,250.50» — toLocaleString بيسقط الأصفار الأخيرة
             num = String.format(Locale.US, "%,.2f", r);
+            while (num.endsWith("0")) num = num.substring(0, num.length() - 1);
+            if (num.endsWith(".")) num = num.substring(0, num.length() - 1);
         }
         return num + " ج.م";
+    }
+
+    /** زي الصفحة: الرقم لوحده LTR و«ج.م» أصغر وباهت جنبه. */
+    public static CharSequence moneySpan(Context c, double v, float sizeSp, int color, int unitColor) {
+        String full = money(v);
+        int cut = full.lastIndexOf(' ');
+        String num = cut < 0 ? full : full.substring(0, cut);
+        String unit = cut < 0 ? "" : full.substring(cut + 1);
+        android.text.SpannableString sb = new android.text.SpannableString(
+                '\u2066' + num + '\u2069' + " " + unit);
+        int u0 = num.length() + 3;
+        sb.setSpan(new android.text.style.RelativeSizeSpan(0.72f), u0, sb.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new android.text.style.ForegroundColorSpan(unitColor), u0, sb.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return sb;
     }
 
     public static String num0(double v) {
@@ -138,12 +180,43 @@ public class U {
     }
 
     /** TextView جاهز بشكل موحّد */
+    private static final java.util.HashMap<String, Typeface> TFS = new java.util.HashMap<>();
+
+    /** خط Cairo بتاع صفحة الويب، ولو مش موجود نرجع لخط النظام */
+    public static Typeface cairo(Context c, boolean bold) {
+        return cairo(c, bold ? 700 : 400);
+    }
+
+    /** نفس أوزان الصفحة: 400 / 600 / 700 / 800 (الصفحة بتحمّل الأربعة). */
+    public static Typeface cairo(Context c, int weight) {
+        String k;
+        if (weight >= 800) k = "Cairo-ExtraBold";
+        else if (weight >= 700) k = "Cairo-Bold";
+        else if (weight >= 600) k = "Cairo-SemiBold";
+        else k = "Cairo-Regular";
+        Typeface t = TFS.get(k);
+        if (t != null) return t;
+        try {
+            if (weight >= 800) {
+                // مفيش ملف ExtraBold: بنعمل تقيل صناعي فوق الـBold
+                t = Typeface.create(cairo(c, 700), Typeface.BOLD);
+            } else {
+                String file = weight >= 700 ? "cairo_bold" : weight >= 600 ? "cairo_semibold" : "cairo_regular";
+                t = Typeface.createFromAsset(c.getAssets(), "fonts/" + file + ".ttf");
+            }
+        } catch (Exception e) {
+            t = weight >= 600 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT;
+        }
+        TFS.put(k, t);
+        return t;
+    }
+
     public static TextView tv(Context c, String text, float size, int color, boolean bold) {
         TextView t = new TextView(c);
         t.setText(text);
         t.setTextSize(size);
         t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(cairo(c, bold));
         return t;
     }
 
@@ -160,9 +233,26 @@ public class U {
         android.text.SpannableString s = new android.text.SpannableString(a + "\n" + b);
         s.setSpan(new android.text.style.RelativeSizeSpan(0.78f), a.length() + 1, s.length(),
                 android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        s.setSpan(new android.text.style.ForegroundColorSpan(0xFF5C6B77), a.length() + 1, s.length(),
+        s.setSpan(new android.text.style.ForegroundColorSpan(Skin.MUTED), a.length() + 1, s.length(),
                 android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         t.setText(s);
+    }
+
+    /**
+     * Scrolls a page-style screen. BookingsPage and the other page-parity screens return a plain
+     * vertical LinearLayout with wrap_content height; put inside a MATCH_PARENT host that is taller
+     * than the viewport it gets measured with AT_MOST and the last card is squeezed flat.
+     */
+    public static View scroll(Context c, View inner) {
+        android.widget.ScrollView sv = new android.widget.ScrollView(c);
+        sv.setFillViewport(true);
+        sv.setClipToPadding(false);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        sv.addView(inner, new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT));
+        return sv;
     }
 
     public static View spacer(Context c, int dpHeight) {

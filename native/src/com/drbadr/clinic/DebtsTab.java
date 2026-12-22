@@ -46,13 +46,13 @@ import java.util.Map;
 public class DebtsTab extends Tab {
 
     // ألوان التطبيق (نفس قيم res/values/colors.xml)
-    static final int C_TEXT = 0xFF0F1B24;
-    static final int C_MUTED = 0xFF5C6B77;
-    static final int C_DANGER = 0xFFD92D20;
-    static final int C_OK = 0xFF15803D;
-    static final int C_WARN = 0xFFB45309;
-    static final int C_PRIMARY = 0xFF0F766E;
-    static final int C_LINE = 0xFFDDE5EA;
+    static final int C_TEXT = Skin.TEXT;
+    static final int C_MUTED = Skin.MUTED;
+    static final int C_DANGER = Skin.DANGER;
+    static final int C_OK = Skin.OK;
+    static final int C_WARN = Skin.WARN;
+    static final int C_PRIMARY = Skin.PRIMARY_DARK;
+    static final int C_LINE = Skin.LINE;
 
     static final int F_ALL = 0, F_OVERDUE = 1, F_FU = 2, F_CREDIT = 3;
     static final String[] FILTER_NAMES = {"الكل", "متأخرين", "متابعة", "لهم رصيد"};
@@ -474,7 +474,7 @@ public class DebtsTab extends Tab {
 
             // تقسيم الرصيد: القديم بيتسدد الأول، والباقي من الزيارة الحالية
             Map<String, Object> cv = curVisit.get(pid);
-            double curNet = cv == null ? 0 : U.round2(PatientActivity.gross(cv) - PatientActivity.disc(cv));
+            double curNet = cv == null ? 0 : U.round2(U.n(cv, "price")); // السعر في الزيارة صافي بعد الخصم
             double olderNet = U.round2(c1 - curNet);
             it.carried = Math.max(0, Math.min(bal, U.round2(olderNet - p1)));
             it.cur = U.round2(bal - it.carried);
@@ -519,7 +519,7 @@ public class DebtsTab extends Tab {
         boolean on = filter == f;
         b.setText(count > 0 ? FILTER_NAMES[idx] + " " + count : FILTER_NAMES[idx]);
         b.setBackgroundResource(on ? R.drawable.bg_btn_primary : R.drawable.bg_btn_soft);
-        b.setTextColor(on ? 0xFFFFFFFF : C_PRIMARY);
+        b.setTextColor(on ? Skin.SURFACE : C_PRIMARY);
     }
 
     // ------------------------------------------------------------ الأدابتر

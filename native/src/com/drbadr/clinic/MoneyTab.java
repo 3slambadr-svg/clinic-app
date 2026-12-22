@@ -71,16 +71,16 @@ public class MoneyTab extends Tab {
         b.setAllCaps(false);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setBackgroundResource(R.drawable.bg_btn_soft);
-        b.setTextColor(0xFF0F766E);
+        b.setTextColor(Skin.PRIMARY_DARK);
         return b;
     }
 
     void paintSeg() {
         boolean p = mode == PAY;
         segPay.setBackgroundResource(p ? R.drawable.bg_btn_primary : R.drawable.bg_btn_soft);
-        segPay.setTextColor(p ? 0xFFFFFFFF : 0xFF0F766E);
+        segPay.setTextColor(p ? Skin.SURFACE : Skin.PRIMARY_DARK);
         segDebt.setBackgroundResource(p ? R.drawable.bg_btn_soft : R.drawable.bg_btn_primary);
-        segDebt.setTextColor(p ? 0xFF0F766E : 0xFFFFFFFF);
+        segDebt.setTextColor(p ? Skin.PRIMARY_DARK : Skin.SURFACE);
     }
 
     void setMode(int m) {

@@ -11,96 +11,69 @@
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- ===== التوب بار ===== -->
-        <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
-            android:orientation="horizontal" android:gravity="center_vertical"
-            android:background="@drawable/bg_topbar" android:paddingStart="12dp" android:paddingEnd="6dp">
+        <!-- ===== التوب بار: TopBar (شكل الصفحة) ===== -->
+        <FrameLayout android:id="@+id/topBarHost" android:layout_width="match_parent"
+            android:layout_height="wrap_content"/>
 
-            <TextView android:id="@+id/tvClinic" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/app_name" android:textColor="@color/text" android:textSize="15sp"
-                android:textStyle="bold" android:singleLine="true" android:ellipsize="end" android:maxWidth="150dp"/>
+        <!-- تعديلات مستنية النت: بتظهر بس لما يبقى في الصندوق حاجة -->
+        <TextView android:id="@+id/tvPending" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:visibility="gone"
+            android:background="#FEF3C7" android:textColor="#B45309"
+            android:textSize="12sp" android:paddingStart="12dp" android:paddingEnd="12dp"
+            android:paddingTop="5dp" android:paddingBottom="5dp"
+            android:gravity="center" android:textDirection="rtl"/>
 
-            <FrameLayout android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1"
-                android:layout_marginStart="8dp" android:layout_marginEnd="8dp"
-                android:background="@drawable/bg_search">
-
-                <EditText android:id="@+id/etSearch" android:layout_width="match_parent"
-                    android:layout_height="match_parent" android:background="@null" android:singleLine="true"
-                    android:textSize="13sp" android:textColor="@color/text" android:hint="ابحث عن مريض، رقم، حجز، دين، دواء…"
-                    android:textColorHint="@color/muted" android:paddingStart="32dp" android:paddingEnd="8dp"
-                    android:imeOptions="actionSearch" android:inputType="text"/>
-
-                <ImageView android:layout_width="16dp" android:layout_height="16dp"
-                    android:layout_gravity="center_vertical|start" android:layout_marginStart="9dp"
-                    android:src="@drawable/ic_search2" android:contentDescription="بحث"/>
-            </FrameLayout>
-
-            <FrameLayout android:layout_width="36dp" android:layout_height="36dp">
-                <ImageView android:id="@+id/btnBell" android:layout_width="30dp" android:layout_height="30dp"
-                    android:layout_gravity="center" android:padding="5dp" android:src="@drawable/ic_bell"
-                    android:contentDescription="الإشعارات"/>
-                <TextView android:id="@+id/tvBellBadge" android:layout_width="wrap_content" android:layout_height="15dp"
-                    android:layout_gravity="top|end" android:minWidth="15dp" android:gravity="center"
-                    android:background="@drawable/bg_badge" android:textColor="#FFFFFF" android:textSize="9sp"
-                    android:textStyle="bold" android:paddingStart="4dp" android:paddingEnd="4dp"
-                    android:visibility="gone" android:includeFontPadding="false"/>
-            </FrameLayout>
-
-            <ImageView android:id="@+id/btnRefresh" android:layout_width="34dp" android:layout_height="34dp"
-                android:padding="7dp" android:src="@drawable/ic_refresh" android:tint="@color/text"
-                android:contentDescription="تحديث من السحابة"/>
-
-            <TextView android:id="@+id/btnAvatar" android:layout_width="30dp" android:layout_height="30dp"
-                android:layout_marginStart="2dp" android:background="@drawable/bg_avatar" android:gravity="center"
-                android:text="د" android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold"
-                android:includeFontPadding="false"/>
-        </LinearLayout>
+        <!-- نتايج البحث بتظهر تحت الشريط وانت بتكتب -->
+        <LinearLayout android:id="@+id/searchResults" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical"
+            android:visibility="gone" android:background="#FFFFFF"
+            android:elevation="6dp" android:paddingTop="4dp" android:paddingBottom="4dp"/>
 
         <FrameLayout android:id="@+id/content" android:layout_width="match_parent"
             android:layout_height="0dp" android:layout_weight="1"/>
 
         <!-- ===== الشريط السفلي: خمسة عناصر زي صفحة الويب ===== -->
-        <LinearLayout android:id="@+id/navBar" android:layout_width="match_parent" android:layout_height="58dp"
+        <LinearLayout android:id="@+id/navBar" android:layout_width="match_parent" android:layout_height="50dp"
             android:orientation="horizontal" android:background="@drawable/bg_navbar" android:baselineAligned="false">
 
             <LinearLayout android:id="@+id/navHome" android:layout_width="0dp" android:layout_height="match_parent"
                 android:layout_weight="1" android:orientation="vertical" android:gravity="center">
-                <ImageView android:id="@+id/icNavHome" android:layout_width="22dp" android:layout_height="22dp"
+                <ImageView android:id="@+id/icNavHome" android:layout_width="19dp" android:layout_height="19dp"
                     android:src="@drawable/ic_home" android:contentDescription="الرئيسية"/>
                 <TextView android:id="@+id/txNavHome" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="الرئيسية" android:textSize="11sp" android:textColor="@color/muted"/>
+                    android:text="الرئيسية" android:textSize="10.2sp" android:textColor="@color/muted"/>
             </LinearLayout>
 
             <LinearLayout android:id="@+id/navBookings" android:layout_width="0dp" android:layout_height="match_parent"
                 android:layout_weight="1" android:orientation="vertical" android:gravity="center">
-                <ImageView android:id="@+id/icNavBookings" android:layout_width="22dp" android:layout_height="22dp"
+                <ImageView android:id="@+id/icNavBookings" android:layout_width="19dp" android:layout_height="19dp"
                     android:src="@drawable/ic_bookings" android:contentDescription="الحجوزات"/>
                 <TextView android:id="@+id/txNavBookings" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="الحجوزات" android:textSize="11sp" android:textColor="@color/muted"/>
+                    android:text="الحجوزات" android:textSize="10.2sp" android:textColor="@color/muted"/>
             </LinearLayout>
 
             <LinearLayout android:id="@+id/navPatients" android:layout_width="0dp" android:layout_height="match_parent"
                 android:layout_weight="1" android:orientation="vertical" android:gravity="center">
-                <ImageView android:id="@+id/icNavPatients" android:layout_width="22dp" android:layout_height="22dp"
+                <ImageView android:id="@+id/icNavPatients" android:layout_width="19dp" android:layout_height="19dp"
                     android:src="@drawable/ic_patients" android:contentDescription="المرضى"/>
                 <TextView android:id="@+id/txNavPatients" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="المرضى" android:textSize="11sp" android:textColor="@color/muted"/>
+                    android:text="المرضى" android:textSize="10.2sp" android:textColor="@color/muted"/>
             </LinearLayout>
 
             <LinearLayout android:id="@+id/navReports" android:layout_width="0dp" android:layout_height="match_parent"
                 android:layout_weight="1" android:orientation="vertical" android:gravity="center">
-                <ImageView android:id="@+id/icNavReports" android:layout_width="22dp" android:layout_height="22dp"
+                <ImageView android:id="@+id/icNavReports" android:layout_width="19dp" android:layout_height="19dp"
                     android:src="@drawable/ic_chart" android:contentDescription="التقارير"/>
                 <TextView android:id="@+id/txNavReports" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="التقارير" android:textSize="11sp" android:textColor="@color/muted"/>
+                    android:text="التقارير" android:textSize="10.2sp" android:textColor="@color/muted"/>
             </LinearLayout>
 
             <LinearLayout android:id="@+id/navMore" android:layout_width="0dp" android:layout_height="match_parent"
                 android:layout_weight="1" android:orientation="vertical" android:gravity="center">
-                <ImageView android:id="@+id/icNavMore" android:layout_width="22dp" android:layout_height="22dp"
+                <ImageView android:id="@+id/icNavMore" android:layout_width="19dp" android:layout_height="19dp"
                     android:src="@drawable/ic_menu" android:contentDescription="المزيد"/>
                 <TextView android:id="@+id/txNavMore" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="المزيد" android:textSize="11sp" android:textColor="@color/muted"/>
+                    android:text="المزيد" android:textSize="10.2sp" android:textColor="@color/muted"/>
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>

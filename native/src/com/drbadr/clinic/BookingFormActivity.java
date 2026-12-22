@@ -1,7 +1,6 @@
 package com.drbadr.clinic;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.DialogInterface;
@@ -25,7 +24,7 @@ import java.util.Map;
  * خصم وإجمالي بيتحسب لوحده، العنوان، الميعاد، ومتابعة بمدة بتظبط التاريخ الجاي لوحدها.
  * نفس شكل مستند bookings في تطبيق الويب.
  */
-public class BookingFormActivity extends Activity {
+public class BookingFormActivity extends BaseActivity {
 
     /** مدد المتابعة: نفس أرقام الويب FU_EVERY_OPTS */
     static final int[] FU_OPTS = {1, 2, 7, 15, 30};
@@ -50,8 +49,11 @@ public class BookingFormActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle b) {
+        Skin.applySaved(this);   // الوضع الليلي قبل أي رسم
+        Skin.statusBar(this);
         super.onCreate(b);
         setContentView(R.layout.activity_booking_form);
+        ShellChrome.wrap(this, MainActivity.T_BOOKINGS);
 
         bookingId = getIntent().getStringExtra("bookingId");
         String d0 = getIntent().getStringExtra("date");
@@ -264,7 +266,7 @@ public class BookingFormActivity extends Activity {
             boolean on = e.getKey() == fuDays;
             Button bt = e.getValue();
             bt.setBackgroundResource(on ? R.drawable.bg_btn_primary : R.drawable.bg_btn_ghost);
-            bt.setTextColor(on ? 0xFFFFFFFF : 0xFF0F1B24);
+            bt.setTextColor(on ? Skin.SURFACE : Skin.TEXT);
             bt.setTypeface(android.graphics.Typeface.DEFAULT, on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
         }
         boolean has = fuDays > 0 || fuManual;
@@ -288,7 +290,7 @@ public class BookingFormActivity extends Activity {
         }
         labels.add("خدمة بسعر مخصص (اكتب الاسم)");
 
-        new AlertDialog.Builder(this)
+        new Sheet.Builder(this)
                 .setTitle("اختار الخدمة")
                 .setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int which) {
@@ -315,7 +317,7 @@ public class BookingFormActivity extends Activity {
         if (price != null) {
             price.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
         }
-        new AlertDialog.Builder(this)
+        new Sheet.Builder(this)
                 .setTitle("خدمة مخصصة")
                 .setView(box)
                 .setPositiveButton("إضافة", new DialogInterface.OnClickListener() {
@@ -401,6 +403,7 @@ public class BookingFormActivity extends Activity {
 
     void save() {
         if (saving) return;
+        if (!Store.can("book")) { U.toast(this, "مش ضمن صلاحياتك — الحجز صلاحية المدير"); return; }
 
         final List<Object> items = new ArrayList<>();
         List<String> names = new ArrayList<>();
@@ -421,7 +424,6 @@ public class BookingFormActivity extends Activity {
             g += pr;
             if (firstSid.isEmpty() && !sid.isEmpty()) firstSid = sid;
         }
-        if (items.isEmpty()) { U.toast(this, "ضيف خدمة الأول"); return; }
 
         final String newName = etNewName.getText().toString().trim();
         if (pickedPid == null && newName.isEmpty()) {

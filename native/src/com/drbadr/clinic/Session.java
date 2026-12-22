@@ -17,16 +17,29 @@ public class Session {
     public static void save(Context c) {
         SharedPreferences p = prefs(c);
         p.edit()
-                .putString("refresh", Fb.refreshToken)
                 .putString("uid", Fb.uid())
                 .putString("email", Fb.email())
                 .apply();
+        // التوكن بيتخزن مشفّر بمفتاح الكيستور — ومفيش نسخة نص عادي على الجهاز
+        if (TokenVault.put(c, "refresh", Fb.refreshToken)) p.edit().remove("refresh").apply();
+        else ErrLog.add("session", "التوكن ما اتشفرش — الجلسة هتتطلب كلمة السر بعد الإغلاق");
     }
 
-    public static String refresh(Context c) { return prefs(c).getString("refresh", ""); }
+    /** توكن التجديد. بيدوّر في الخزنة الأول، وبيرقّي أي نص عادي قديم مرة واحدة. */
+    public static String refresh(Context c) {
+        String v = TokenVault.get(c, "refresh");
+        if (v != null && !v.isEmpty()) return v;
+        String legacy = prefs(c).getString("refresh", "");
+        if (legacy != null && !legacy.isEmpty()) {
+            if (TokenVault.put(c, "refresh", legacy)) prefs(c).edit().remove("refresh").apply();
+            return legacy;
+        }
+        return "";
+    }
     public static String email(Context c) { return prefs(c).getString("email", ""); }
 
     public static void clear(Context c) {
+        TokenVault.remove(c, "refresh");
         prefs(c).edit().clear().apply();
     }
 

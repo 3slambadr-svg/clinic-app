@@ -9,16 +9,16 @@
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
         android:orientation="horizontal" android:gravity="center_vertical"
-        android:background="@color/primary" android:paddingStart="6dp" android:paddingEnd="6dp">
+        android:background="@color/surface" android:paddingStart="6dp" android:paddingEnd="6dp">
         <ImageView android:id="@+id/btnBack" android:layout_width="40dp" android:layout_height="40dp"
-            android:padding="9dp" android:src="@drawable/ic_back" android:tint="@color/white"
+            android:padding="9dp" android:src="@drawable/ic_back" android:tint="@color/text"
             android:contentDescription="رجوع" android:background="?android:attr/selectableItemBackground"/>
         <TextView android:id="@+id/tvTitle" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:layout_marginStart="6dp" android:text="روشتة جديدة"
-            android:textColor="@color/white" android:textSize="16sp" android:textStyle="bold"
+            android:textColor="@color/text" android:textSize="16sp" android:textStyle="bold"
             android:maxLines="1" android:ellipsize="end"/>
         <ImageView android:id="@+id/btnDel" android:layout_width="40dp" android:layout_height="40dp"
-            android:padding="11dp" android:src="@drawable/ic_close" android:tint="@color/white"
+            android:padding="11dp" android:src="@drawable/ic_close" android:tint="@color/text"
             android:visibility="gone" android:contentDescription="حذف الروشتة"
             android:background="?android:attr/selectableItemBackground"/>
     </LinearLayout>

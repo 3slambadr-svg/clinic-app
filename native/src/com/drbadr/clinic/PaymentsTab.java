@@ -1,7 +1,6 @@
 package com.drbadr.clinic;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.content.DialogInterface;
 import android.view.Gravity;
@@ -57,8 +56,8 @@ public class PaymentsTab extends Tab {
             card.setOrientation(LinearLayout.VERTICAL);
             card.setBackgroundResource(R.drawable.bg_card);
             card.setPadding(U.dp(host, 16), U.dp(host, 16), U.dp(host, 16), U.dp(host, 16));
-            card.addView(U.tv(host, "الفلوس دي صلاحية المدير", 16, 0xFF0F1B24, true));
-            card.addView(U.tv(host, "المدفوعات والمبالغ مش بتظهر للمساعدين — نفس قاعدة صفحة الويب.", 13, 0xFF5C6B77, false));
+            card.addView(U.tv(host, "الفلوس دي صلاحية المدير", 16, Skin.TEXT, true));
+            card.addView(U.tv(host, "المدفوعات والمبالغ مش بتظهر للمساعدين — نفس قاعدة صفحة الويب.", 13, Skin.MUTED, false));
             gate.addView(card);
             frame.addView(gate, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             root = frame;
@@ -82,15 +81,15 @@ public class PaymentsTab extends Tab {
 
         LinearLayout c1 = new LinearLayout(host);
         c1.setOrientation(LinearLayout.VERTICAL);
-        c1.addView(U.tv(host, "تحصيل النهاردة", 12, 0xFF5C6B77, false));
-        tvToday = U.tv(host, "0 ج.م", 17, 0xFF15803D, true);
+        c1.addView(U.tv(host, "تحصيل النهاردة", 12, Skin.MUTED, false));
+        tvToday = U.tv(host, "0 ج.م", 17, Skin.OK, true);
         tvToday.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         c1.addView(tvToday);
 
         LinearLayout c2 = new LinearLayout(host);
         c2.setOrientation(LinearLayout.VERTICAL);
-        c2.addView(U.tv(host, "تحصيل الشهر", 12, 0xFF5C6B77, false));
-        tvMonth = U.tv(host, "0 ج.م", 17, 0xFF0F1B24, true);
+        c2.addView(U.tv(host, "تحصيل الشهر", 12, Skin.MUTED, false));
+        tvMonth = U.tv(host, "0 ج.م", 17, Skin.TEXT, true);
         tvMonth.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         c2.addView(tvMonth);
 
@@ -106,7 +105,7 @@ public class PaymentsTab extends Tab {
         blp.topMargin = U.dp(host, 10);
         card.addView(bottom, blp);
 
-        tvCount = U.tv(host, "", 12, 0xFF5C6B77, false);
+        tvCount = U.tv(host, "", 12, Skin.MUTED, false);
         bottom.addView(tvCount, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         Button report = new Button(host);
@@ -114,7 +113,7 @@ public class PaymentsTab extends Tab {
         report.setAllCaps(false);
         report.setTextSize(13);
         report.setBackgroundResource(R.drawable.bg_btn_soft);
-        report.setTextColor(0xFF0F766E);
+        report.setTextColor(Skin.PRIMARY_DARK);
         report.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 try {
@@ -147,7 +146,7 @@ public class PaymentsTab extends Tab {
         Button fab = new Button(host);
         fab.setText("+ دفعة");
         fab.setBackgroundResource(R.drawable.bg_btn_primary);
-        fab.setTextColor(0xFFFFFFFF);
+        fab.setTextColor(Skin.SURFACE);
         fab.setAllCaps(false);
         fab.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -246,14 +245,14 @@ public class PaymentsTab extends Tab {
 
                 LinearLayout texts = new LinearLayout(host);
                 texts.setOrientation(LinearLayout.VERTICAL);
-                texts.addView(U.tv(host, r.label, 13, 0xFF0F766E, true));
-                if (r.count > 0) texts.addView(U.tv(host, r.count + " دفعة", 11, 0xFF5C6B77, false));
+                texts.addView(U.tv(host, r.label, 13, Skin.PRIMARY_DARK, true));
+                if (r.count > 0) texts.addView(U.tv(host, r.count + " دفعة", 11, Skin.MUTED, false));
                 box.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
-                TextView amount = U.tv(host, U.money(r.total), 14, 0xFF0F1B24, true);
+                TextView amount = U.tv(host, U.money(r.total), 14, Skin.TEXT, true);
                 amount.setGravity(android.view.Gravity.END);
                 amount.setMinWidth(U.dp(host, 96));
-                amount.setIncludeFontPadding(false);
+                amount.setIncludeFontPadding(true);
                 box.addView(amount);
                 return box;
             }
@@ -276,7 +275,7 @@ public class PaymentsTab extends Tab {
             ((TextView) row.findViewById(R.id.tvTitle)).setText(name);
             ((TextView) row.findViewById(R.id.tvSub)).setText(sub);
             TextView amount = row.findViewById(R.id.tvAmount);
-            amount.setTextColor(0xFF15803D);
+            amount.setTextColor(Skin.OK);
             amount.setText(U.money(U.n(p, "amount")));
             return row;
         }
@@ -314,8 +313,8 @@ public class PaymentsTab extends Tab {
             for (Map<String, Object> p : pays) {
                 if (U.s(v, "id").equals(U.s(p, "visitId"))) paid += U.n(p, "amount");
             }
-            double disc = Math.min(U.n(v, "discount"), U.n(v, "price"));
-            double rem = U.round2(U.n(v, "price") - paid - disc);
+            // price خالص بعد الخصم (sv.net) — خصم الزيارة ميتخصمش تاني، زي patientBalance في الصفحة
+            double rem = U.round2(U.n(v, "price") - paid);
             if (rem > 0.001) out.add(v);
         }
         return out;
@@ -388,9 +387,9 @@ public class PaymentsTab extends Tab {
                 boolean sm = serviceMode[0];
                 llVisit.setVisibility(sm ? View.VISIBLE : View.GONE);
                 btnService.setBackgroundResource(sm ? R.drawable.bg_btn_primary : R.drawable.bg_btn_ghost);
-                btnService.setTextColor(sm ? 0xFFFFFFFF : 0xFF0F1B24);
+                btnService.setTextColor(sm ? Skin.SURFACE : Skin.TEXT);
                 btnFu.setBackgroundResource(sm ? R.drawable.bg_btn_ghost : R.drawable.bg_btn_primary);
-                btnFu.setTextColor(sm ? 0xFF0F1B24 : 0xFFFFFFFF);
+                btnFu.setTextColor(sm ? Skin.TEXT : Skin.SURFACE);
                 if (sm) tvTypeHint.setText("الدفعة بتتربط بالزيارة اللي لسه عليها فلوس.");
                 else tvTypeHint.setText(fu
                         ? "المريض في متابعة — الدفعة بتتسجل على الحساب من غير خدمة جديدة."
@@ -408,7 +407,7 @@ public class PaymentsTab extends Tab {
         final EditText etNote = v.findViewById(R.id.etNote);
         if (fu) etNote.setText("متابعة");
 
-        final AlertDialog d = new AlertDialog.Builder(a)
+        final Sheet d = new Sheet.Builder(a)
                 .setTitle("دفعة جديدة")
                 .setView(v)
                 .setPositiveButton("حفظ", null)
@@ -416,7 +415,7 @@ public class PaymentsTab extends Tab {
                 .create();
         d.setOnShowListener(new DialogInterface.OnShowListener() {
             @Override public void onShow(DialogInterface dlg) {
-                d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                d.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View x) {
                         double amt = U.round2(U.num(etAmount.getText().toString()));
                         if (amt <= 0) { U.toast(a, "اكتب المبلغ"); return; }

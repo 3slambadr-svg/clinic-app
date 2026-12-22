@@ -240,9 +240,9 @@ public class Sup {
 
     public static int statusColor(Map<String, Object> it) {
         String k = statusKey(it);
-        if ("ordered".equals(k)) return 0xFFB45309;
-        if ("arrived".equals(k)) return 0xFF15803D;
-        return 0xFFD92D20;
+        if ("ordered".equals(k)) return Skin.WARN;
+        if ("arrived".equals(k)) return Skin.OK;
+        return Skin.DANGER;
     }
 
     // ------------------------------------------------------------ رسالة الطلب

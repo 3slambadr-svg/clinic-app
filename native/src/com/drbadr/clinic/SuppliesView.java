@@ -44,6 +44,15 @@ public class SuppliesView {
         sc.addView(col, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root = sc;
+        // شاشة المستلزمات كانت بتتعرض وSup.load عمره ما اتنادى من هنا (كان بينادى من المتابعات بس)،
+        // فكانت بتقول «مفيش بيانات لسه» والبيانات موجودة على السحابة. بنحمّل أول ما الشاشة تتبني.
+        if (!Sup.loaded && !Sup.loading) {
+            Sup.load(new Runnable() {
+                @Override public void run() {
+                    update();
+                }
+            });
+        }
         return root;
     }
 
@@ -53,11 +62,11 @@ public class SuppliesView {
 
         if (!Sup.loaded) {
             TextView t = U.tv(host, Sup.loading ? "بيجيب المستلزمات من السحابة…" : "مفيش بيانات لسه",
-                    13, 0xFF5C6B77, false);
+                    13, Skin.MUTED, false);
             t.setPadding(U.dp(host, 6), U.dp(host, 14), U.dp(host, 6), 0);
             col.addView(t);
             if (!Sup.loading && Sup.err != null && !Sup.err.isEmpty()) {
-                col.addView(U.tv(host, "مشكلة: " + Sup.err, 12, 0xFFD92D20, false));
+                col.addView(U.tv(host, "مشكلة: " + Sup.err, 12, Skin.DANGER, false));
             }
             return;
         }
@@ -66,9 +75,9 @@ public class SuppliesView {
         List<Map<String, Object>> stores = Sup.stores();
         if (stores.isEmpty()) {
             LinearLayout card = card();
-            card.addView(U.tv(host, "مفيش استورات لسه", 14, 0xFF0F1B24, true));
+            card.addView(U.tv(host, "مفيش استورات لسه", 14, Skin.TEXT, true));
             card.addView(U.tv(host, "ضيف استور (اسم + رقم واتساب) عشان الأصناف تتقسم عليه والطلب يتبعت له.",
-                    12, 0xFF5C6B77, false));
+                    12, Skin.MUTED, false));
             col.addView(card, cardLp());
         }
         for (Map<String, Object> s : stores) col.addView(storeCard(s), cardLp());
@@ -91,7 +100,7 @@ public class SuppliesView {
         stats.addView(stat("وصل", String.valueOf(arrived), arrived > 0 ? "في الآخر تحت" : "لسه"));
         card.addView(stats);
 
-        TextView next = U.tv(host, "التنبيه الجاي: " + nextDueText(), 11, 0xFF5C6B77, false);
+        TextView next = U.tv(host, "التنبيه الجاي: " + nextDueText(), 11, Skin.MUTED, false);
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         nlp.topMargin = U.dp(host, 8);
@@ -134,7 +143,7 @@ public class SuppliesView {
             btns.addView(addStore, new LinearLayout.LayoutParams(0, U.dp(host, 42), 1));
         } else {
             card.addView(U.tv(host, "تعديل المستلزمات محتاج صلاحية المصروفات — انت شايف القايمة بس.",
-                    12, 0xFF5C6B77, false));
+                    12, Skin.MUTED, false));
         }
 
         col.addView(card, cardLp());
@@ -146,11 +155,11 @@ public class SuppliesView {
         v.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         v.setLayoutParams(lp);
-        TextView val = U.tv(host, value, 20, 0xFF0F1B24, true);
+        TextView val = U.tv(host, value, 20, Skin.TEXT, true);
         val.setGravity(Gravity.CENTER);
-        TextView lbl = U.tv(host, label, 11, 0xFF5C6B77, false);
+        TextView lbl = U.tv(host, label, 11, Skin.MUTED, false);
         lbl.setGravity(Gravity.CENTER);
-        TextView h = U.tv(host, hint, 10, 0xFF5C6B77, false);
+        TextView h = U.tv(host, hint, 10, Skin.MUTED, false);
         h.setGravity(Gravity.CENTER);
         v.addView(val);
         v.addView(lbl);
@@ -167,9 +176,9 @@ public class SuppliesView {
         LinearLayout titleRow = new LinearLayout(host);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name = U.tv(host, U.s(s, "name"), 16, 0xFF0F1B24, true);
+        TextView name = U.tv(host, U.s(s, "name"), 16, Skin.TEXT, true);
         titleRow.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView phone = U.tv(host, U.s(s, "phone"), 12, 0xFF5C6B77, false);
+        TextView phone = U.tv(host, U.s(s, "phone"), 12, Skin.MUTED, false);
         phone.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         titleRow.addView(phone);
         card.addView(titleRow);
@@ -184,6 +193,22 @@ public class SuppliesView {
             money.addView(moneyBlock("دفعت", Sup.storePaid(sid), false));
             money.addView(moneyBlock("يتبقى", Sup.storeLeft(sid), Sup.storeLeft(sid) > 0.001));
             card.addView(money, mlp);
+            Button undoPay = btn("امسح آخر دفعة", false);
+            undoPay.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { deleteLastStorePay(s); }
+            });
+            LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, U.dp(host, 36));
+            ulp.topMargin = U.dp(host, 6);
+            card.addView(undoPay, ulp);
+            Button pay = btn("دفعة للاستور", false);
+            pay.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { storePayDialog(s); }
+            });
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, U.dp(host, 36));
+            plp.topMargin = U.dp(host, 6);
+            card.addView(pay, plp);
         }
 
         List<Map<String, Object>> pending = Sup.pendingOfStore(sid);
@@ -221,7 +246,7 @@ public class SuppliesView {
                 alp.topMargin = U.dp(host, 6);
                 card.addView(all, alp);
             } else {
-                TextView none = U.tv(host, "مفيش أصناف مطلوبة", 12, 0xFF5C6B77, false);
+                TextView none = U.tv(host, "مفيش أصناف مطلوبة", 12, Skin.MUTED, false);
                 LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 nlp.topMargin = U.dp(host, 8);
@@ -230,7 +255,7 @@ public class SuppliesView {
         }
 
         if (items.isEmpty()) {
-            TextView none = U.tv(host, "مفيش نواقص للاستور ده", 12, 0xFF5C6B77, false);
+            TextView none = U.tv(host, "مفيش نواقص للاستور ده", 12, Skin.MUTED, false);
             LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             nlp.topMargin = U.dp(host, 8);
@@ -244,8 +269,8 @@ public class SuppliesView {
         LinearLayout b = new LinearLayout(host);
         b.setOrientation(LinearLayout.VERTICAL);
         b.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView l = U.tv(host, label, 11, 0xFF5C6B77, false);
-        TextView val = U.tv(host, U.money(v), 13, danger ? 0xFFD92D20 : 0xFF0F1B24, true);
+        TextView l = U.tv(host, label, 11, Skin.MUTED, false);
+        TextView val = U.tv(host, U.money(v), 13, danger ? Skin.DANGER : Skin.TEXT, true);
         b.addView(l);
         b.addView(val);
         return b;
@@ -264,7 +289,7 @@ public class SuppliesView {
         String orderedAt = U.s(it, "orderedAt");
         if (orderedAt.length() >= 10) sub.append(" · اتبعت ").append(U.dmy(orderedAt.substring(0, 10)));
 
-        TextView name = U.tv(host, "", 14, 0xFF0F1B24, false);
+        TextView name = U.tv(host, "", 14, Skin.TEXT, false);
         U.twoLine(name, U.s(it, "name"), sub.toString());
         row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
@@ -298,8 +323,9 @@ public class SuppliesView {
         if (!"ordered".equals(st)) opts.add("اتطلب (اتبعت للاستور)");
         if ("ordered".equals(st)) opts.add("رجّعه مطلوب");
         if ("arrived".equals(st)) opts.add("رجّعه مطلوب");
+        if (!"arrived".equals(st) && Sup.stores().size() > 1) opts.add("حوّله للتاني");
 
-        new android.app.AlertDialog.Builder(host)
+        new Sheet.Builder(host)
                 .setTitle(U.s(it, "name"))
                 .setItems(opts.toArray(new String[0]), new android.content.DialogInterface.OnClickListener() {
                     @Override public void onClick(android.content.DialogInterface d, int which) {
@@ -307,6 +333,7 @@ public class SuppliesView {
                         if (c.equals("وصل")) setStatus(it, "arrived", "اتسجل إنه وصل");
                         else if (c.startsWith("اتطلب")) setStatus(it, "ordered", "اتسجل «اتطلب»");
                         else if (c.startsWith("رجّعه")) backToNeed(it);
+                        else if (c.startsWith("حوّله")) moveToOther(it);
                     }
                 })
                 .setNegativeButton("إغلاق", null)
@@ -327,10 +354,182 @@ public class SuppliesView {
         });
     }
 
+    /** «حوّله للتاني» — نفس supplyMoveTo في الصفحة: يروح مخزن تاني ويرجع «مطلوب». */
+    void moveToOther(final Map<String, Object> it) {
+        final List<Map<String, Object>> stores = Sup.stores();
+        final String cur = U.s(it, "storeId");
+        List<String> labels = new ArrayList<>();
+        final List<Map<String, Object>> targets = new ArrayList<>();
+        for (Map<String, Object> s : stores) {
+            if (cur.equals(U.s(s, "id"))) continue;
+            labels.add(U.s(s, "name"));
+            targets.add(s);
+        }
+        if (targets.isEmpty()) { U.toast(host, "مفيش مخزن تاني"); return; }
+        new Sheet.Builder(host)
+                .setTitle("حوّله لـ")
+                .setItems(labels.toArray(new String[0]), new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int which) {
+                        Map<String, Object> target = targets.get(which);
+                        Map<String, Object> p = new LinkedHashMap<>();
+                        p.put("storeId", U.s(target, "id"));
+                        p.put("status", "need");
+                        p.put("orderedAt", "");
+                        p.put("arrivedAt", "");
+                        p.put("movedFrom", cur);
+                        p.put("movedAt", U.isoNow());
+                        Sup.patch("supplies", U.s(it, "id"), p, new Sup.After() {
+                            @Override public void done(boolean ok, String error) {
+                                if (!ok) { U.toast(host, "متحولش: " + error); return; }
+                                U.toast(host, "اتحوّل لـ " + U.s(target, "name") + " — رجع مطلوب");
+                                update();
+                            }
+                        });
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    /** «دفعة للاستور» — نفس addStorePay في الصفحة: سجل في storePays + صف مصروف مربوطين. */
+    void storePayDialog(final Map<String, Object> store) {
+        final String sid = U.s(store, "id");
+        final String sname = U.s(store, "name");
+        LinearLayout box = new LinearLayout(host);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(U.dp(host, 18), U.dp(host, 8), U.dp(host, 18), 0);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+
+        final EditText amount = Dlg.field(host, "المبلغ", "", box);
+        amount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        final EditText note = Dlg.field(host, "ملاحظة (اختياري)", "", box);
+        final String[] date = {U.todayISO()};
+        final Button btnDate = new Button(host);
+        btnDate.setBackgroundResource(R.drawable.bg_btn_ghost);
+        btnDate.setTextColor(Skin.TEXT);
+        btnDate.setAllCaps(false);
+        btnDate.setText("التاريخ: " + U.dmy(date[0]));
+        btnDate.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                int[] y = Dlg.ymd(date[0]);
+                new android.app.DatePickerDialog(host, new android.app.DatePickerDialog.OnDateSetListener() {
+                    @Override public void onDateSet(android.widget.DatePicker dp, int yy, int mm, int dd) {
+                        date[0] = yy + "-" + U.two(mm + 1) + "-" + U.two(dd);
+                        btnDate.setText("التاريخ: " + U.dmy(date[0]));
+                    }
+                }, y[0], y[1], y[2]).show();
+            }
+        });
+        box.addView(btnDate);
+
+        new Sheet.Builder(host)
+                .setTitle("دفعة لـ " + sname)
+                .setView(box)
+                .setPositiveButton("حفظ", new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int w) {
+                        double amt = U.round2(U.num(amount.getText().toString()));
+                        if (amt <= 0) { U.toast(host, "اكتب المبلغ"); return; }
+                        saveStorePay(sid, sname, amt, date[0], note.getText().toString().trim());
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    /** مسح آخر دفعة لاستور: بيمسح سجل الدفعة ومصروفها مع بعض. */
+    void deleteLastStorePay(final Map<String, Object> store) {
+        final String sid = U.s(store, "id");
+        Map<String, Object> last = null;
+        for (Map<String, Object> p : Sup.get("storePays")) {
+            if (!sid.equals(U.s(p, "storeId"))) continue;
+            if (last == null || U.s(p, "createdAt").compareTo(U.s(last, "createdAt")) > 0) last = p;
+        }
+        if (last == null) { U.toast(host, "مفيش دفعات للاستور ده"); return; }
+        final Map<String, Object> pay = last;
+        final String expId = U.s(pay, "expenseId");
+        new Sheet.Builder(host)
+                .setTitle("مسح الدفعة")
+                .setMessage("هتمسح دفعة " + U.money(U.n(pay, "amount")) + " بتاريخ " + U.dmy(U.s(pay, "date"))
+                        + (expId.isEmpty() ? "" : " ومصروفها المرتبط") + ". مش هينفع ترجع.")
+                .setPositiveButton("امسح", new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int w) {
+                        Store.remove("storePays", U.s(pay, "id"), new Store.After() {
+                            @Override public void done(boolean ok, String error) {
+                                if (!ok) { U.toast(host, "ماتمسحتش: " + error); return; }
+                                // نفس الصف موجود في كاش المستلزمات كمان — لازم يتشال منه
+                                // Sup.get بيرجّع نسخة — لازم نشيل من القايمة الحقيقية في Sup.D
+                                synchronized (Sup.D) {
+                                    List<Map<String, Object>> l = Sup.D.get("storePays");
+                                    if (l != null) {
+                                        for (int i = l.size() - 1; i >= 0; i--) {
+                                            if (U.s(pay, "id").equals(U.s(l.get(i), "id"))) l.remove(i);
+                                        }
+                                    }
+                                }
+                                if (expId.isEmpty()) {
+                                    U.toast(host, "الدفعة اتمسحت");
+                                    update();
+                                    return;
+                                }
+                                Store.remove("expenses", expId, new Store.After() {
+                                    @Override public void done(boolean ok2, String error2) {
+                                        U.toast(host, ok2 ? "الدفعة ومصروفها اتمسحوا"
+                                                : "الدفعة اتمسحت بس المصروف ما اتمسحش: " + error2);
+                                        update();
+                                    }
+                                });
+                            }
+                        });
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    void saveStorePay(final String sid, final String sname, final double amount,
+                      final String date, final String note) {
+        final String payId = U.newId("sp");
+        Map<String, Object> pay = new LinkedHashMap<>();
+        pay.put("storeId", sid);
+        pay.put("amount", amount);
+        pay.put("date", date);
+        pay.put("note", note);
+        pay.put("createdAt", U.isoNow());
+        Sup.patch("storePays", payId, pay, new Sup.After() {
+            @Override public void done(boolean ok, String error) {
+                if (!ok) { U.toast(host, "الدفعة ماتسجلتش: " + error); return; }
+                // صف المصروف المرتبط — نفس اللي الصفحة بتعمله
+                Map<String, Object> exp = new LinkedHashMap<>();
+                exp.put("date", date);
+                exp.put("category", ExpenseCats.FIXED[0]);   // «خامات ومستلزمات» — نفس تصنيفات الصفحة
+                exp.put("amount", amount);
+                exp.put("note", "دفعة لاستور " + sname);
+                exp.put("supplyPayId", payId);
+                exp.put("createdAt", U.isoNow());
+                final String expId = U.newId("ex");
+                // create مش patch: applyLocal ما بيضيفش سجل مش موجود، فالمصروف كان بيغيب عن التاب
+                Store.create("expenses", expId, exp, new Store.After() {
+                    @Override public void done(boolean ok2, String error2) {
+                        if (ok2) {
+                            Map<String, Object> link = new LinkedHashMap<>();
+                            link.put("expenseId", expId);
+                            Sup.patch("storePays", payId, link, null);
+                            U.toast(host, "الدفعة اتسجلت ومصروفها كمان");
+                        } else {
+                            U.toast(host, "الدفعة اتسجلت بس المصروف فشل (" + error2 + ") — امسح الدفعة وسجّلها تاني");
+                        }
+                        update();
+                    }
+                });
+            }
+        });
+    }
+
     void backToNeed(final Map<String, Object> it) {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("status", "need");
         p.put("arrivedAt", "");
+        p.put("orderedAt", "");   // الصفحة بتمسحه، وإلا الصنف يفضل شايل تاريخ طلب قديم
         Sup.patch("supplies", U.s(it, "id"), p, new Sup.After() {
             @Override public void done(boolean ok, String error) {
                 if (!ok) { U.toast(host, "متحفظش: " + error); return; }
@@ -353,7 +552,7 @@ public class SuppliesView {
     void markSent(final Map<String, Object> s) {
         final List<Map<String, Object>> pending = Sup.pendingOfStore(U.s(s, "id"));
         if (pending.isEmpty()) { U.toast(host, "مفيش أصناف مطلوبة"); return; }
-        new android.app.AlertDialog.Builder(host)
+        new Sheet.Builder(host)
                 .setTitle("تم الإرسال")
                 .setMessage("تحوّل " + pending.size() + " صنف لـ «اتطلب»؟")
                 .setPositiveButton("أيوه", new android.content.DialogInterface.OnClickListener() {
@@ -371,7 +570,7 @@ public class SuppliesView {
     void allArrived(final Map<String, Object> s) {
         final List<Map<String, Object>> items = Sup.itemsOfStore(U.s(s, "id"), true);
         if (items.isEmpty()) return;
-        new android.app.AlertDialog.Builder(host)
+        new Sheet.Builder(host)
                 .setTitle("الكل وصل")
                 .setMessage("تعلّم " + items.size() + " صنف عند " + U.s(s, "name") + " إنهم وصلوا؟")
                 .setPositiveButton("أيوه", new android.content.DialogInterface.OnClickListener() {
@@ -421,14 +620,14 @@ public class SuppliesView {
         box.setPadding(U.dp(host, 18), U.dp(host, 8), U.dp(host, 18), 0);
         box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
-        box.addView(U.tv(host, "اسم الصنف", 12, 0xFF5C6B77, false));
+        box.addView(U.tv(host, "اسم الصنف", 12, Skin.MUTED, false));
         final EditText etName = new EditText(host);
         etName.setHint("مثال: قفازات مقاس M");
         etName.setBackgroundResource(R.drawable.bg_field);
         etName.setPadding(U.dp(host, 12), U.dp(host, 10), U.dp(host, 12), U.dp(host, 10));
         box.addView(etName);
 
-        box.addView(U.tv(host, "الكمية", 12, 0xFF5C6B77, false));
+        box.addView(U.tv(host, "الكمية", 12, Skin.MUTED, false));
         final EditText etQty = new EditText(host);
         etQty.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         etQty.setText("1");
@@ -438,7 +637,7 @@ public class SuppliesView {
         etQty.setPadding(U.dp(host, 12), U.dp(host, 10), U.dp(host, 12), U.dp(host, 10));
         box.addView(etQty);
 
-        box.addView(U.tv(host, "الاستور", 12, 0xFF5C6B77, false));
+        box.addView(U.tv(host, "الاستور", 12, Skin.MUTED, false));
         final android.widget.Spinner sp = new android.widget.Spinner(host);
         List<String> names = new ArrayList<>();
         for (Map<String, Object> s : stores) names.add(U.s(s, "name"));
@@ -446,13 +645,13 @@ public class SuppliesView {
                 android.R.layout.simple_spinner_dropdown_item, names));
         box.addView(sp);
 
-        box.addView(U.tv(host, "ملاحظات (اختياري)", 12, 0xFF5C6B77, false));
+        box.addView(U.tv(host, "ملاحظات (اختياري)", 12, Skin.MUTED, false));
         final EditText etNote = new EditText(host);
         etNote.setBackgroundResource(R.drawable.bg_field);
         etNote.setPadding(U.dp(host, 12), U.dp(host, 10), U.dp(host, 12), U.dp(host, 10));
         box.addView(etNote);
 
-        final android.app.AlertDialog d = new android.app.AlertDialog.Builder(host)
+        final Sheet d = new Sheet.Builder(host)
                 .setTitle("نقص جديد")
                 .setView(box)
                 .setPositiveButton("حفظ", null)
@@ -460,7 +659,7 @@ public class SuppliesView {
                 .create();
         d.setOnShowListener(new android.content.DialogInterface.OnShowListener() {
             @Override public void onShow(android.content.DialogInterface dlg) {
-                d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                d.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         String name = etName.getText().toString().trim();
                         if (name.isEmpty()) { U.toast(host, "اكتب اسم الصنف"); return; }
@@ -494,14 +693,14 @@ public class SuppliesView {
         box.setPadding(U.dp(host, 18), U.dp(host, 8), U.dp(host, 18), 0);
         box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
-        box.addView(U.tv(host, "اسم الاستور", 12, 0xFF5C6B77, false));
+        box.addView(U.tv(host, "اسم الاستور", 12, Skin.MUTED, false));
         final EditText etName = new EditText(host);
         etName.setHint("مثال: ديب دنت");
         etName.setBackgroundResource(R.drawable.bg_field);
         etName.setPadding(U.dp(host, 12), U.dp(host, 10), U.dp(host, 12), U.dp(host, 10));
         box.addView(etName);
 
-        box.addView(U.tv(host, "رقم واتساب", 12, 0xFF5C6B77, false));
+        box.addView(U.tv(host, "رقم واتساب", 12, Skin.MUTED, false));
         final EditText etPhone = new EditText(host);
         etPhone.setHint("01xxxxxxxxx");
         etPhone.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
@@ -512,7 +711,7 @@ public class SuppliesView {
 
         final EditText etOpening = new EditText(host);
         if (canMoney()) {
-            box.addView(U.tv(host, "كان عليا (ج.م)", 12, 0xFF5C6B77, false));
+            box.addView(U.tv(host, "كان عليا (ج.م)", 12, Skin.MUTED, false));
             etOpening.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
                     | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
             etOpening.setText("0");
@@ -523,7 +722,7 @@ public class SuppliesView {
             box.addView(etOpening);
         }
 
-        final android.app.AlertDialog d = new android.app.AlertDialog.Builder(host)
+        final Sheet d = new Sheet.Builder(host)
                 .setTitle("استور جديد")
                 .setView(box)
                 .setPositiveButton("حفظ", null)
@@ -531,7 +730,7 @@ public class SuppliesView {
                 .create();
         d.setOnShowListener(new android.content.DialogInterface.OnShowListener() {
             @Override public void onShow(android.content.DialogInterface dlg) {
-                d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                d.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         String name = etName.getText().toString().trim();
                         if (name.isEmpty()) { U.toast(host, "اكتب اسم الاستور"); return; }
@@ -561,7 +760,7 @@ public class SuppliesView {
         List<Map<String, Object>> arrived = Sup.arrived();
         if (arrived.isEmpty()) return;
         LinearLayout card = card();
-        card.addView(U.tv(host, "وصل خلاص (" + arrived.size() + ")", 15, 0xFF0F1B24, true));
+        card.addView(U.tv(host, "وصل خلاص (" + arrived.size() + ")", 15, Skin.TEXT, true));
         for (final Map<String, Object> it : arrived) {
             LinearLayout row = new LinearLayout(host);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -570,7 +769,7 @@ public class SuppliesView {
 
             Map<String, Object> s = Sup.store(U.s(it, "storeId"));
             String sub = "× " + (int) Math.max(1, U.n(it, "qty")) + (s == null ? "" : " · " + U.s(s, "name"));
-            TextView name = U.tv(host, "", 14, 0xFF0F1B24, false);
+            TextView name = U.tv(host, "", 14, Skin.TEXT, false);
             U.twoLine(name, U.s(it, "name"), sub);
             row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
@@ -615,7 +814,7 @@ public class SuppliesView {
         b.setMinimumWidth(0);
         b.setPadding(U.dp(host, 6), 0, U.dp(host, 6), 0);
         b.setBackgroundResource(primary ? R.drawable.bg_btn_primary : R.drawable.bg_btn_soft);
-        b.setTextColor(primary ? 0xFFFFFFFF : 0xFF0F766E);
+        b.setTextColor(primary ? Skin.SURFACE : Skin.PRIMARY_DARK);
         return b;
     }
 

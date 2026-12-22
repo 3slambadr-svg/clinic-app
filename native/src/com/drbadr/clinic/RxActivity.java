@@ -1,7 +1,6 @@
 package com.drbadr.clinic;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.content.Context;
 import android.content.DialogInterface;
@@ -31,7 +30,7 @@ import java.util.Map;
  * وإرسال على واتساب لرقم المريض اللي في ملفه — والاتنين بيطلعوا نفس الصورة اللي اترسمت.
  * الحفظ بيروح على نفس مجموعة الويب (prescriptions) فالصفحة والتطبيق بيشوفوا بعض.
  */
-public class RxActivity extends Activity {
+public class RxActivity extends BaseActivity {
 
     public static void openNew(Context c) {
         Intent i = new Intent(c, RxActivity.class);
@@ -63,8 +62,11 @@ public class RxActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle b) {
+        Skin.applySaved(this);   // الوضع الليلي قبل أي رسم
+        Skin.statusBar(this);
         super.onCreate(b);
         setContentView(R.layout.activity_rx);
+        ShellChrome.wrap(this, MainActivity.T_RX);
 
         tvTitle = findViewById(R.id.tvTitle);
         btnPatient = findViewById(R.id.btnPatient);
@@ -412,7 +414,29 @@ public class RxActivity extends Activity {
             box.addView(iv, lp);
         }
 
-        new AlertDialog.Builder(this)
+        // «نسخ» جوه المعاينة: بياخد الصفحة زي ما هي ويحطها في الحافظة
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        TextView copy = Skin.button(this, "انسخ الروشتة", Skin.BTN_GHOST);
+        copy.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                try {
+                    // نص مش صورة: الـURI من غير منح صلاحية قراءة كان هيتلصق فاضي
+                    String txt = RxPaper.plainText(current);
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                            getSystemService(CLIPBOARD_SERVICE);
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("روشتة", txt));
+                    U.toast(RxActivity.this, "الروشتة اتنسخت");
+                } catch (Exception e) {
+                    U.toast(RxActivity.this, "مش قادر أنسخ على الجهاز ده");
+                }
+            }
+        });
+        bar.addView(copy);
+        box.addView(bar);
+
+        new Sheet.Builder(this)
                 .setTitle("الروشتة جاهزة")
                 .setView(sv)
                 .setPositiveButton("واتساب", new DialogInterface.OnClickListener() {
@@ -429,7 +453,7 @@ public class RxActivity extends Activity {
 
     void confirmDelete() {
         if (id == null || id.isEmpty()) return;
-        new AlertDialog.Builder(this)
+        new Sheet.Builder(this)
                 .setTitle("حذف الروشتة")
                 .setMessage("تحذف الروشتة دي؟")
                 .setPositiveButton("حذف", new DialogInterface.OnClickListener() {

@@ -137,6 +137,38 @@ public class Fb {
         }
     }
 
+    /** نفس req بس بيرجّع مصفوفة (runQuery بيرجّع array). */
+    static JSONArray reqArray(String method, String url, String body, boolean auth, boolean retry) throws Exception {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setRequestMethod(method);
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(30000);
+            c.setRequestProperty("Accept", "application/json");
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            if (auth) c.setRequestProperty("Authorization", "Bearer " + token());
+            c.setDoOutput(true);
+            byte[] bytes = body.getBytes("UTF-8");
+            c.setFixedLengthStreamingMode(bytes.length);
+            OutputStream os = c.getOutputStream();
+            os.write(bytes);
+            os.flush();
+            os.close();
+            int code = c.getResponseCode();
+            InputStream is = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
+            String txt = readAll(is);
+            if (code == 401 && auth && retry) {
+                refreshNow();
+                return reqArray(method, url, body, true, false);
+            }
+            if (code >= 300) throw new Err(code, txt);
+            return txt == null || txt.trim().isEmpty() ? new JSONArray() : new JSONArray(txt);
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     static String readAll(InputStream is) throws Exception {
         if (is == null) return "";
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
@@ -234,6 +266,9 @@ public class Fb {
         String name = doc.optString("name", "");
         int i = name.lastIndexOf('/');
         m.put("id", i >= 0 ? name.substring(i + 1) : name);
+        // نسخة المستند على السيرفر — بنستخدمها كشرط عند التعديل
+        String ut = doc.optString("updateTime", "");
+        if (!ut.isEmpty()) m.put("_updateTime", ut);
         JSONObject f = doc.optJSONObject("fields");
         if (f != null) {
             Iterator<String> it = f.keys();
@@ -261,6 +296,48 @@ public class Fb {
             if (pageToken == null || pageToken.isEmpty()) pageToken = null;
             guard++;
         } while (pageToken != null && guard < 20);
+        // لسه فيه صفحات؟ يبقى فيه بيانات أكتر من اللي قريناه — نرمي بدل ما نحسب على جزء
+        if (pageToken != null) {
+            throw new Exception("«" + coll + "» أكتر من ٦٠٠٠ مستند — القراءة اتوقفت والأرقام مش هتتحسب على جزء");
+        }
+        return out;
+    }
+
+    /**
+     * المستندات الأحدث من وقت معيّن بس — بدل ما نقرا المجموعة كلها كل شوية.
+     * createdAt عندنا نص ISO، ومقارنته النصية = مقارنة زمنية.
+     */
+    public static List<Map<String, Object>> querySince(String coll, String sinceIso, int limit) throws Exception {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (sinceIso == null || sinceIso.isEmpty()) return out;
+        JSONObject field = new JSONObject().put("fieldPath", "createdAt");
+        JSONObject value = new JSONObject().put("stringValue", sinceIso);
+        JSONObject filter = new JSONObject().put("fieldFilter",
+                new JSONObject().put("field", field).put("op", "GREATER_THAN").put("value", value));
+        JSONObject query = new JSONObject()
+                .put("from", new JSONArray().put(new JSONObject().put("collectionId", coll)))
+                .put("where", filter)
+                .put("limit", limit <= 0 ? 100 : limit);
+        JSONObject body = new JSONObject().put("structuredQuery", query);
+        JSONArray rows = reqArray("POST", DOCS + "/clinics/" + CLINIC + ":runQuery", body.toString(), true, true);
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject r = rows.optJSONObject(i);
+            if (r == null) continue;
+            JSONObject doc = r.optJSONObject("document");
+            if (doc != null) out.add(toMap(doc));
+        }
+        return out;
+    }
+
+    /** أحدث N مستند (بدون فلتر) — للي بيكتب createdAt كطابع زمني مش نص. */
+    public static List<Map<String, Object>> listRecent(String coll, int limit) throws Exception {
+        List<Map<String, Object>> out = new ArrayList<>();
+        // orderBy مطلوب — من غيره فايرستور بيرجّع أول مستندات بترتيب المعرّف مش الأحدث
+        String url = DOCS + "/clinics/" + CLINIC + "/" + coll + "?pageSize=" + (limit <= 0 ? 20 : limit)
+                + "&orderBy=" + URLEncoder.encode("createdAt desc", "UTF-8");
+        JSONObject r = req("GET", url, null, true, true);
+        JSONArray docs = r.optJSONArray("documents");
+        if (docs != null) for (int i = 0; i < docs.length(); i++) out.add(toMap(docs.getJSONObject(i)));
         return out;
     }
 
@@ -279,7 +356,32 @@ public class Fb {
     }
 
     public static void patch(String coll, String id, Map<String, Object> data) throws Exception {
+        patch(coll, id, data, null);
+    }
+
+    /**
+     * تعديل مع شرط: لو المستند اتغيّر بعد النسخة اللي معانا (updateTime)، السحابة بترفض
+     * بـFAILED_PRECONDITION بدل ما نكتب فوق تعديل حد تاني بصمت.
+     */
+    public static void patch(String coll, String id, Map<String, Object> data, String expectUpdateTime) throws Exception {
         StringBuilder url = new StringBuilder(DOCS + "/clinics/" + CLINIC + "/" + coll + "/" + id);
+        boolean first = true;
+        for (String k : data.keySet()) {
+            url.append(first ? "?" : "&").append("updateMask.fieldPaths=").append(URLEncoder.encode(k, "UTF-8"));
+            first = false;
+        }
+        if (expectUpdateTime != null && !expectUpdateTime.isEmpty()) {
+            url.append(first ? "?" : "&").append("currentDocument.updateTime=")
+                    .append(URLEncoder.encode(expectUpdateTime, "UTF-8"));
+        }
+        JSONObject body = new JSONObject();
+        body.put("fields", fields(data));
+        req("PATCH", url.toString(), body.toString(), true, true);
+    }
+
+    /** تعديل على مستند العيادة نفسه (clinics/main2) — الاسم والمواعيد وإعدادات التنبيه. */
+    public static void patchDoc(String path, Map<String, Object> data) throws Exception {
+        StringBuilder url = new StringBuilder(DOCS + "/" + path);
         boolean first = true;
         for (String k : data.keySet()) {
             url.append(first ? "?" : "&").append("updateMask.fieldPaths=").append(URLEncoder.encode(k, "UTF-8"));
@@ -290,13 +392,60 @@ public class Fb {
         req("PATCH", url.toString(), body.toString(), true, true);
     }
 
+    /** كتابة مستند في مسار كامل (مستند جوه مستند، زي backups/{id}/parts) */
+    public static void createDoc(String path, Map<String, Object> data) throws Exception {
+        JSONObject body = new JSONObject();
+        body.put("fields", fields(data));
+        req("POST", DOCS + "/" + path, body.toString(), true, true);
+    }
+
+    /** قراءة كل مستندات مسار كامل */
+    public static List<Map<String, Object>> listDocsAt(String path) throws Exception {
+        List<Map<String, Object>> out = new ArrayList<>();
+        String pageToken = null;
+        int guard = 0;
+        do {
+            String url = DOCS + "/" + path + "?pageSize=300";
+            if (pageToken != null) url += "&pageToken=" + URLEncoder.encode(pageToken, "UTF-8");
+            JSONObject r = req("GET", url, null, true, true);
+            JSONArray docs = r.optJSONArray("documents");
+            if (docs != null) for (int i = 0; i < docs.length(); i++) out.add(toMap(docs.getJSONObject(i)));
+            pageToken = r.optString("nextPageToken", "");
+            if (pageToken == null || pageToken.isEmpty()) pageToken = null;
+            guard++;
+        } while (pageToken != null && guard < 20);
+        return out;
+    }
+
+    public static void deleteDoc(String path) throws Exception {
+        req("DELETE", DOCS + "/" + path, null, true, true);
+    }
+
     public static void delete(String coll, String id) throws Exception {
         req("DELETE", DOCS + "/clinics/" + CLINIC + "/" + coll + "/" + id, null, true, true);
     }
 
     public static void run(Runnable r) { EX.execute(r); }
 
+    /** تغيير كلمة السر — Firebase Auth accounts:update بالتوكن الحالي. */
+    public static void changePassword(String next) throws Exception {
+        if (idToken == null || idToken.isEmpty()) throw new Exception("الجلسة مش موجودة — ادخل تاني");
+        org.json.JSONObject b = new org.json.JSONObject();
+        b.put("idToken", idToken);
+        b.put("password", next);
+        b.put("returnSecureToken", true);
+        JSONObject r = req("POST", IDP + "accounts:update?key=" + API_KEY, b.toString(), true, true);
+        String t = r.optString("idToken", "");
+        if (!t.isEmpty()) idToken = t;
+    }
+
     public static String errMsg(Exception e) {
+        String logged = errText(e);
+        ErrLog.add(e instanceof Err ? "cloud" : "app", logged);
+        return logged;
+    }
+
+    private static String errText(Exception e) {
         if (e instanceof Err) {
             Err fe = (Err) e;
             String b = fe.body == null ? "" : fe.body;

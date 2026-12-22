@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- nav_back_in — ٢٦٠ مللي بنفس منحنى Motion.easeOut في التطبيق -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:anim/linear_interpolator"
+    android:shareInterpolator="false">
+    <pathInterpolator android:controlX1="0.22" android:controlY1="1" android:controlX2="0.36" android:controlY2="1" />
+    <translate android:fromXDelta="-4%p" android:toXDelta="0" android:duration="260" />
+    <alpha android:fromAlpha="0.92" android:toAlpha="1.0" android:duration="260" />
+</set>

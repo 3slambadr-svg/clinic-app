@@ -1,7 +1,6 @@
 package com.drbadr.clinic;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.content.DialogInterface;
 import android.graphics.Typeface;
@@ -112,16 +111,16 @@ public class FollowupsTab extends Tab {
         b.setAllCaps(false);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setBackgroundResource(R.drawable.bg_btn_soft);
-        b.setTextColor(0xFF0F766E);
+        b.setTextColor(Skin.PRIMARY_DARK);
         return b;
     }
 
     void paintSeg() {
         boolean f = mode == MODE_FOLLOW;
         segFollow.setBackgroundResource(f ? R.drawable.bg_btn_primary : R.drawable.bg_btn_soft);
-        segFollow.setTextColor(f ? 0xFFFFFFFF : 0xFF0F766E);
+        segFollow.setTextColor(f ? Skin.SURFACE : Skin.PRIMARY_DARK);
         segSup.setBackgroundResource(f ? R.drawable.bg_btn_soft : R.drawable.bg_btn_primary);
-        segSup.setTextColor(f ? 0xFF0F766E : 0xFFFFFFFF);
+        segSup.setTextColor(f ? Skin.PRIMARY_DARK : Skin.SURFACE);
     }
 
     void setMode(int m) {
@@ -158,7 +157,7 @@ public class FollowupsTab extends Tab {
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
 
-        tvSummary = U.tv(a, "", 12, 0xFF5C6B77, false);
+        tvSummary = U.tv(a, "", 12, Skin.MUTED, false);
         tvSummary.setPadding(U.dp(a, 16), U.dp(a, 2), U.dp(a, 16), U.dp(a, 6));
         col.addView(tvSummary);
 
@@ -178,14 +177,14 @@ public class FollowupsTab extends Tab {
             }
         });
 
-        tvEmpty = U.tv(a, "مفيش متابعات مسجلة", 13, 0xFF5C6B77, false);
+        tvEmpty = U.tv(a, "مفيش متابعات مسجلة", 13, Skin.MUTED, false);
         tvEmpty.setGravity(Gravity.CENTER);
         tvEmpty.setVisibility(View.GONE);
 
         Button fab = new Button(a);
         fab.setText("+ متابعة");
         fab.setBackgroundResource(R.drawable.bg_btn_primary);
-        fab.setTextColor(0xFFFFFFFF);
+        fab.setTextColor(Skin.SURFACE);
         fab.setTypeface(Typeface.DEFAULT_BOLD);
         fab.setAllCaps(false);
         fab.setOnClickListener(new View.OnClickListener() {
@@ -261,7 +260,7 @@ public class FollowupsTab extends Tab {
         String date = U.s(f, "date");
         TextView tvDue = row.findViewById(R.id.tvDue);
         tvDue.setText(dueLabel(date));
-        tvDue.setTextColor(date.compareTo(U.todayISO()) < 0 ? 0xFFD92D20 : 0xFF0F766E);
+        tvDue.setTextColor(date.compareTo(U.todayISO()) < 0 ? Skin.DANGER : Skin.PRIMARY_DARK);
         ((TextView) row.findViewById(R.id.tvDate)).setText(U.dmy(date));
 
         String pid = U.s(f, "patientId");
@@ -278,11 +277,11 @@ public class FollowupsTab extends Tab {
             if (bal > 0.001) {
                 tvMoney.setVisibility(View.VISIBLE);
                 tvMoney.setText(U.money(bal));
-                tvMoney.setTextColor(0xFFD92D20);
+                tvMoney.setTextColor(Skin.DANGER);
             } else if (bal < -0.001) {
                 tvMoney.setVisibility(View.VISIBLE);
                 tvMoney.setText(U.money(-bal));
-                tvMoney.setTextColor(0xFF15803D);
+                tvMoney.setTextColor(Skin.OK);
             } else {
                 tvMoney.setVisibility(View.GONE);
             }
@@ -304,7 +303,7 @@ public class FollowupsTab extends Tab {
         opts.add("فتح ملف المريض");
         opts.add("إلغاء المتابعة");
 
-        new AlertDialog.Builder(a)
+        new Sheet.Builder(a)
                 .setTitle(Store.patientName(pid) + " · " + U.dmy(U.s(f, "date")))
                 .setItems(opts.toArray(new String[0]), new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int which) {
@@ -345,7 +344,8 @@ public class FollowupsTab extends Tab {
                 Store.patch("followups", U.s(f, "id"), p, new Store.After() {
                     @Override public void done(boolean ok, String error) {
                         if (!ok) U.toast(a, "الميعاد متحدثش: " + error);
-                        else U.toast(a, "الميعاد الجاي " + everyLabel(every));
+                        else U.toast(a, "حضر — الميعاد الجاي " + U.dmy(U.addDays(today, every))
+                                + " (" + everyLabel(every) + ") · المتابعة في ملف المريض");
                         update();
                     }
                 });
@@ -359,7 +359,11 @@ public class FollowupsTab extends Tab {
                 p.put("status", "arrived");
                 p.put("arrivedAt", U.isoNow());
                 Store.patch("bookings", U.s(live, "id"), p, new Store.After() {
-                    @Override public void done(boolean ok, String error) { patchFu.run(); }
+                    @Override public void done(boolean ok, String error) {
+                        // لو حجز الطابور ما اتحدّثش، الميعاد ما بيتحركش: السجل يفضل مكانه
+                        if (!ok) { U.toast(a, "حجز الطابور ما اتحدّثش (" + error + ") — الميعاد زي ما هو"); update(); return; }
+                        patchFu.run();
+                    }
                 });
             } else {
                 patchFu.run();
@@ -368,8 +372,9 @@ public class FollowupsTab extends Tab {
         }
 
         if (!Store.can("book") && !Store.can("checkin")) {
-            U.toast(a, "مفيش صلاحية تسجيل حضور — الميعاد بس هيتنقل");
-            patchFu.run();
+            // مفيش صلاحية دخول الطابور: الميعاد ما بيتحركش، وبنقولها صريحة
+            U.toast(a, "مفيش صلاحية تسجيل حضور — الميعاد زي ما هو، اطلب من المدير يسجله");
+            update();
             return;
         }
 
@@ -420,7 +425,13 @@ public class FollowupsTab extends Tab {
     /** لم يحضر: الميعاد ينقل لبكره، وكل مرة يتأخر يوم — نفس الويب */
     void missed(final Map<String, Object> f) {
         String today = U.todayISO();
-        String base = U.s(f, "date").compareTo(today) > 0 ? U.s(f, "date") : today;
+        // ميعاد لسه ما جاءش: الغياب بيتسجل يوم الميعاد — قبل كده كان بيتنقل لبعد يومه
+        // والرسالة بتقول «اتنقل لبكره»، فالكلام ما كانش بيوصف اللي حصل.
+        if (U.s(f, "date").compareTo(today) > 0) {
+            U.toast(a, "الميعاد لسه " + U.dmy(U.s(f, "date")) + " — الغياب بيتسجل يوم الميعاد");
+            return;
+        }
+        String base = today;
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("date", U.addDays(base, 1));
         p.put("missedCount", U.n(f, "missedCount") + 1);
@@ -431,15 +442,17 @@ public class FollowupsTab extends Tab {
         Store.patch("followups", U.s(f, "id"), p, new Store.After() {
             @Override public void done(boolean ok, String error) {
                 if (!ok) { U.toast(a, "متحفظش: " + error); return; }
-                U.toast(a, "الميعاد اتنقل لبكره — لو حضر النهاردة دوس «رجّعه النهاردة»");
+                U.toast(a, "ما حضرش — الميعاد بقى " + U.dmy(U.addDays(base, 1))
+                        + " · في ملف المريض، ولو حضر النهاردة دوس «رجّعه النهاردة»");
                 update();
             }
         });
     }
 
     void undo(final Map<String, Object> f) {
-        String pv = U.s(f, "prevDate");
-        final String prev = pv.isEmpty() ? U.todayISO() : pv;
+        // «رجّعه النهاردة» معناها النهاردة: التاريخ القديم لو كان فايت كان بيخفي المريض
+        // في ميعاد الأسبوع اللي فات
+        final String prev = U.todayISO();
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("date", prev);
         p.put("missedCount", Math.max(0, U.n(f, "missedCount") - 1));
@@ -457,7 +470,7 @@ public class FollowupsTab extends Tab {
     }
 
     void cancel(final Map<String, Object> f) {
-        new AlertDialog.Builder(a)
+        new Sheet.Builder(a)
                 .setTitle("إلغاء المتابعة")
                 .setMessage("المتابعة مش هتظهر تاني في القايمة. متأكد؟")
                 .setPositiveButton("إلغاء المتابعة", new DialogInterface.OnClickListener() {
@@ -502,10 +515,10 @@ public class FollowupsTab extends Tab {
         box.setPadding(U.dp(a, 18), U.dp(a, 8), U.dp(a, 18), 0);
         box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
-        box.addView(U.tv(a, "الميعاد بيتكرر كل قد إيه بعد ما يحضر؟", 12, 0xFF5C6B77, false));
+        box.addView(U.tv(a, "الميعاد بيتكرر كل قد إيه بعد ما يحضر؟", 12, Skin.MUTED, false));
 
         // سطر التوضيح بيتعمل قبل أزرار المدة عشان الأزرار تحدّثه
-        final TextView hint = U.tv(a, "", 12, 0xFF5C6B77, false);
+        final TextView hint = U.tv(a, "", 12, Skin.MUTED, false);
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.topMargin = U.dp(a, 6);
@@ -540,7 +553,7 @@ public class FollowupsTab extends Tab {
             });
         }
 
-        TextView lblDate = U.tv(a, "تاريخ المتابعة", 12, 0xFF5C6B77, false);
+        TextView lblDate = U.tv(a, "تاريخ المتابعة", 12, Skin.MUTED, false);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         llp.topMargin = U.dp(a, 10);
@@ -551,7 +564,7 @@ public class FollowupsTab extends Tab {
         btnDate.setAllCaps(false);
         btnDate.setTextSize(14);
         btnDate.setBackgroundResource(R.drawable.bg_field);
-        btnDate.setTextColor(0xFF0F1B24);
+        btnDate.setTextColor(Skin.TEXT);
         box.addView(btnDate, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         btnDate.setOnClickListener(new View.OnClickListener() {
@@ -570,7 +583,7 @@ public class FollowupsTab extends Tab {
 
         box.addView(hint, hlp);
 
-        box.addView(U.tv(a, "ملاحظات", 12, 0xFF5C6B77, false));
+        box.addView(U.tv(a, "ملاحظات", 12, Skin.MUTED, false));
         final EditText etNote = new EditText(a);
         etNote.setText(isNew ? "" : U.s(fu, "note"));
         etNote.setHint("مثال: مراجعة حشو / فك خيوط");
@@ -580,7 +593,7 @@ public class FollowupsTab extends Tab {
 
         paintEvery(seg, every[0], date, hint);
 
-        final AlertDialog d = new AlertDialog.Builder(a)
+        final Sheet d = new Sheet.Builder(a)
                 .setTitle(isNew ? "متابعة جديدة — " + Store.patientName(pid)
                         : "تعديل المتابعة — " + Store.patientName(pid))
                 .setView(box)
@@ -589,7 +602,7 @@ public class FollowupsTab extends Tab {
                 .create();
         d.setOnShowListener(new DialogInterface.OnShowListener() {
             @Override public void onShow(DialogInterface dlg) {
-                d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                d.getButton(Sheet.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         String note = etNote.getText().toString().trim();
                         d.dismiss();
@@ -629,7 +642,7 @@ public class FollowupsTab extends Tab {
         for (int i = 0; i < seg.length; i++) {
             boolean on = EVERY_OPTS[i] == every;
             seg[i].setBackgroundResource(on ? R.drawable.bg_btn_primary : R.drawable.bg_btn_soft);
-            seg[i].setTextColor(on ? 0xFFFFFFFF : 0xFF0F766E);
+            seg[i].setTextColor(on ? Skin.SURFACE : Skin.PRIMARY_DARK);
         }
         hint.setText(everyLabel(every) + " · الميعاد الجاي " + U.dmy(date[0]));
     }
