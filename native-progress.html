@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>تطبيق العيادة — حالة الشغل</title>
+<style>
+:root{--bg:#f4f6f8;--surface:#fff;--line:#dde5ea;--text:#0f1b24;--muted:#5c6b77;--primary:#0d9488;--primary-2:#0f766e;--weak:#e2f5f2;--ok:#15803d;--okw:#e8f6ee;--warn:#b45309;--warnw:#fef3c7;--wait:#5c6b77;--waitw:#eef2f5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Cairo","Segoe UI",Tahoma,system-ui,sans-serif;font-size:15px;line-height:1.6}
+.wrap{max-width:520px;margin:0 auto;padding:14px 14px 26px}
+h1{font-size:1.15rem;margin:6px 0 2px}
+.sub{color:var(--muted);font-size:.82rem;margin:0 0 12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px}
+.now{background:var(--weak);border-color:#bfe6e1}
+.lbl{font-size:.76rem;color:var(--muted);margin:0}
+.big{font-size:1.02rem;font-weight:700;margin:2px 0 0}
+.bar{height:12px;border-radius:8px;background:#e6ecef;overflow:hidden;margin:8px 0 4px}
+.bar>i{display:block;height:100%;background:linear-gradient(90deg,#0d9488,#14b8a6);width:25%}
+.pct{font-size:.8rem;color:var(--muted)}
+ul.stages{list-style:none;margin:0;padding:0}
+ul.stages li{display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:.88rem}
+ul.stages li:last-child{border-bottom:0}
+.chip{flex:0 0 auto;font-size:.7rem;padding:2px 8px;border-radius:20px;margin-top:2px;font-weight:700}
+.done{background:var(--okw);color:var(--ok)}
+.work{background:var(--warnw);color:var(--warn)}
+.wait{background:var(--waitw);color:var(--wait)}
+a{color:var(--primary-2);word-break:break-all}
+.mono{font-size:.8rem;color:var(--muted)}
+.note{font-size:.78rem;color:var(--muted);margin:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>تطبيق العيادة — نسخة أندرويد نيتف</h1>
+  <p class="sub">صفحة الحالة. بتتحدث لما يحصل تغيير حقيقي في الشغل، مش تلقائي.</p>
+
+  <div class="card now">
+    <p class="lbl">شغال دلوقتي</p>
+    <p class="big">المرحلة 1: أول نسخة APK اتبنت واتوقّعت — بجرب أشغّلها وأشوف الشاشات بعيني</p>
+    <p class="mono">آخر تحديث: 22/12/2026 · 6:35 ص · القاهرة</p>
+    <p class="mono">التحديث الجاي المتوقع: 22/12/2026 · 8:00 ص</p>
+  </div>
+
+  <div class="card">
+    <p class="lbl">التقدم الكلي</p>
+    <div class="bar"><i></i></div>
+    <p class="pct">25% — مرحلة 1 من 7 (الدخول + المرضى + الحجز + المدفوعات)</p>
+  </div>
+
+  <div class="card">
+    <p class="lbl" style="margin-bottom:6px">المراحل</p>
+    <ul class="stages">
+      <li><span class="chip done">تم</span><span>تجهيز البناء (أدوات أندرويد + مفتاح التوقيع + أمر بناء واحد)</span></li>
+      <li><span class="chip work">شغال</span><span>المرحلة 1: دخول + مرضى + حجوزات + مدفوعات على نفس السحابة</span></li>
+      <li><span class="chip wait">مستني</span><span>التجربة على الموبايل وتصليح اللي يظهر</span></li>
+      <li><span class="chip wait">مستني</span><span>الزيارات والخدمات والحسابات الكاملة</span></li>
+      <li><span class="chip wait">مستني</span><span>التقارير والمصروفات</span></li>
+      <li><span class="chip wait">مستني</span><span>الروشتات والمتابعة والمستلزمات</span></li>
+      <li><span class="chip wait">مستني</span><span>النسخ الاحتياطي والإعدادات والمستخدمين</span></li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <p class="lbl">آخر نسخة اشتغلت</p>
+    <p class="big">v1.0.0-stage1 — 22/12/2026</p>
+    <p class="mono">APK: <a href="https://drive.google.com/file/d/1ARYF04IsyFkV613TDYc2WZBLDU_OIhUE/view">تنزيل النسخة</a></p>
+    <p class="mono">كود نفس النسخة: <a href="https://drive.google.com/file/d/1oYiVLCtqxzZqzKJTNnaF8Wn4owiz_9WP/view">الملف الكامل</a></p>
+  </div>
+
+  <div class="card">
+    <p class="lbl" style="margin-bottom:6px">قواعد ثابتة</p>
+    <p class="note">• صفحة الويب شغالة زي ما هي ومش بتتلمس.</p>
+    <p class="note">• التطبيق والصفحة بيقروا ويكتبوا في نفس البيانات (نفس المشروع، نفس المسار) — مش نسخة تانية.</p>
+    <p class="note">• كل نسخة APK بتتحفظ في درايف مع كودها، والقديمة مش بتتمسح.</p>
+    <p class="note">• لو مفيش تغيير من آخر وقت مكتوب فوق، يبقى مفيش جديد — الصفحة مش بتدّعي إنها لايف.</p>
+  </div>
+
+</div>
+</body>
+</html>
