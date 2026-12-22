@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.7 · 20261222GH';
+const APP_VERSION = '1.0.8 · 20261222GI';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -4101,13 +4101,50 @@ function wirePresence() {
   clearInterval(wirePresence.timer);
   wirePresence.timer = setInterval(paint, 20000);
 }
+// سجل الإشعارات: كل تنبيه اتقال على الجهاز ده بيتسجل هنا بحالة «مقروء»،
+// والجرس بيعرض السجل ده — مش قايمة مديونيات. العدّاد بتاعه من السجل نفسه.
+const NOTIF_LOG_KEY = 'clinic_notif_log_v1';
+function notifLogRead() {
+  try { const a = JSON.parse(localStorage.getItem(NOTIF_LOG_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+function notifLogWrite(list) {
+  try { localStorage.setItem(NOTIF_LOG_KEY, JSON.stringify((list || []).slice(0, 100))); } catch (e) {}
+}
+function notifLogAdd(it) {
+  if (!it || !it.title) return;
+  const list = notifLogRead();
+  const key = String(it.key || (Date.now() + '-' + Math.random()));
+  if (list.some(x => x.id === key)) return;   // نفس التنبيه ما يتكررش
+  list.unshift({ id: key, t: new Date().toISOString(), title: String(it.title), body: String(it.body || ''),
+                 pid: String(it.id || ''), route: String(it.route || ''), read: false });
+  notifLogWrite(list);
+  try { updateBell(); } catch (e) {}
+}
+function notifLogUnread() { return notifLogRead().filter(x => !x.read).length; }
+function notifLogMarkRead(id) {
+  const list = notifLogRead();
+  list.forEach(x => { if (!id || x.id === id) x.read = true; });
+  notifLogWrite(list);
+  try { updateBell(); } catch (e) {}
+}
+
 function bellModal() {
   const over = can('accounts') ? overdueList() : [];
   const today = todayISO();
   const fus = db.followups.filter(f => !f.done && !f.cancelled && f.date <= addDays(today, 3)).sort((a, b) => a.date.localeCompare(b.date));
   const perm = (typeof Notification !== 'undefined') ? Notification.permission : 'unsupported';
+  const log = notifLogRead();
+  const unread = log.filter(x => !x.read).length;
   openModal('التنبيهات', `
-    ${can('accounts') ? `<h3 style="margin-top:0">${icon('alert', 18)} مديونيات متأخرة (${over.length})</h3>
+    <div class="row"><h3 style="margin-top:0">الإشعارات (${log.length})${unread ? ' · ' + unread + ' جديد' : ''}</h3>
+      ${log.length ? `<button class="btn ghost sm right" data-act="notifReadAll">علّم الكل مقروء</button>` : ''}</div>
+    ${log.length ? log.map(x => `<div class="list-item list-row"${x.read ? ' style="opacity:.62"' : ''}>
+      <div class="who"><b>${esc(x.title)}</b><small>${esc(x.body || '')}</small>
+        <small class="muted">${esc(dmy(String(x.t || '').slice(0, 10)))} ${esc(fmtHM(x.t))}${x.read ? ' · اتقرأ' : ''}</small></div>
+      <div class="row-acts">${x.pid ? `<button class="btn sm" data-act="notifOpen" data-pid="${esc(x.pid)}" data-id="${esc(x.id)}">افتح</button>` : ''}</div>
+    </div>`).join('') : `<p class="muted small">مفيش إشعارات لسه — أول ما يحصل حجز أو دفعة، هتلاقيها هنا.</p>`}
+    <div class="divider"></div>
+    ${can('accounts') ? `<h3>${icon('alert', 18)} مديونيات متأخرة (${over.length})</h3>
     ${over.length ? over.map(o => `<div class="list-item list-row">
       <div class="who"><b>${esc(o.patient.name)}</b><small><span class="due-text">عليه ${money(o.balance)}</span> · متأخر ${o.days} يوم${o.since && o.closed && o.since === o.closed ? ' · قفل المتابعة ' + dmy(o.closed) : ''}</small></div>
       <div class="row-acts"><button class="btn sm" data-act="addPayment" data-id="${o.patient.id}">سداد</button></div></div>`).join('')
@@ -4153,8 +4190,8 @@ function setAppBadge(n) {
 function updateBell() {
   const dot = $('#bellDot');
   const btn = dot ? dot.closest('button') : null;
-  // الرقم للمدير بس — المساعد مبيشوفش مديونيات
-  const n = can('accounts') ? overdueList().length : 0;
+  // الرقم من سجل الإشعارات نفسه — مش من المديونيات، عشان يطابق اللي الجرس بيعرضه
+  const n = notifLogUnread();
   if (dot) {
     dot.hidden = n === 0;
     dot.classList.toggle('num', n > 0);
@@ -4758,6 +4795,8 @@ const ACTIONS = {
     render(); toast('الطلب اترفض');
   },
   bell: () => bellModal(),
+  notifReadAll: () => { notifLogMarkRead(); bellModal(); },
+  notifOpen: (el) => { notifLogMarkRead(el.dataset.id); closeModal(); nav('patient', el.dataset.pid); },
   askNotif: async () => {
     if (typeof Notification === 'undefined') return toast('المتصفح ده مش بيدعم التنبيهات');
     const p = await Notification.requestPermission();
@@ -6035,6 +6074,7 @@ function notifItems() {
 }
 
 async function showLocalNotif(it) {
+  try { notifLogAdd(it); } catch (e) {}
   try {
     const reg = await swReady(3000);
     if (!reg) {
@@ -6624,6 +6664,20 @@ function init() {
     const btn = document.getElementById('updateNowBtn');
     if (btn) btn.onclick = function () { try { autoUpdateNow(); } catch (e) { try { location.reload(); } catch (e2) {} } };
   };
+  // التنبيه اللي بيتفتح والتطبيق شغال: الـservice worker بيبعت «clinic-go» — بنسمعه ونفتح المريض
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', function (ev) {
+      const d = ev && ev.data ? ev.data : null;
+      if (!d) return;
+      if (d.type === 'clinic-go') {
+        try {
+          closeModal();
+          if (d.route && d.route !== 'patient') nav(String(d.route));
+          else if (d.id) nav('patient', String(d.id));
+        } catch (e) {}
+      }
+    });
+  }
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
     // التحديث لازم يوصل: نسأل السيرفر عن نسخة جديدة كل ما التطبيق يتفتح، ونعيد التحميل مرة واحدة
     // لما النسخة الجديدة تمسك السيطرة — عشان ميبقاش قاعد على نسخة قديمة ويبلّغ عن حاجات متصلحة.
