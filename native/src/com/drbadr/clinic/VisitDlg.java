@@ -76,39 +76,53 @@ public class VisitDlg {
         tlp.topMargin = U.dp(a, 8);
         box.addView(total, tlp);
 
-        final EditText etDisc = Dlg.field(a, "خصم على الزيارة", "", box);
-        etDisc.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        final EditText etPaid = Dlg.field(a, "المدفوع مع الزيارة", "", box);
-        etPaid.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        // المساعد من غير «الحسابات» ميشوفش ولا يسجّل أي مبلغ هنا — نفس الويب بالحرف
+        final boolean money = Store.can("accounts");
 
-        box.addView(U.tv(a, "طريقة الدفع", 12, 0xFF5C6B77, false));
-        final Spinner sp = new Spinner(a);
-        ArrayAdapter<String> mAd = new ArrayAdapter<>(a, android.R.layout.simple_spinner_item, METHODS);
-        mAd.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        sp.setAdapter(mAd);
-        sp.setPadding(U.dp(a, 10), U.dp(a, 8), U.dp(a, 10), U.dp(a, 8));
-        sp.setBackgroundResource(R.drawable.bg_field);
-        box.addView(sp);
+        final EditText etDisc = money ? Dlg.field(a, "خصم على الزيارة", "", box) : null;
+        if (etDisc != null) etDisc.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        final EditText etPaid = money ? Dlg.field(a, "المدفوع مع الزيارة", "", box) : null;
+        if (etPaid != null) etPaid.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+
+        Spinner spTmp = null;
+        if (money) {
+            box.addView(U.tv(a, "طريقة الدفع", 12, 0xFF5C6B77, false));
+            spTmp = new Spinner(a);
+            ArrayAdapter<String> mAd = new ArrayAdapter<>(a, android.R.layout.simple_spinner_item, METHODS);
+            mAd.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            spTmp.setAdapter(mAd);
+            spTmp.setPadding(U.dp(a, 10), U.dp(a, 8), U.dp(a, 10), U.dp(a, 8));
+            spTmp.setBackgroundResource(R.drawable.bg_field);
+            box.addView(spTmp);
+        } else {
+            TextView note = U.tv(a, "الحساب بيتسجل عند المدير", 13, 0xFF5C6B77, false);
+            LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            nlp.topMargin = U.dp(a, 8);
+            box.addView(note, nlp);
+        }
+        final Spinner sp = spTmp;
 
         final EditText etNotes = Dlg.field(a, "ملاحظات", "", box);
 
         final Runnable recalc = new Runnable() {
             @Override public void run() {
+                if (!money) { total.setText(""); return; }
                 double g = gross(lines);
                 double d = Math.max(0, U.num(etDisc.getText().toString()));
                 total.setText("الإجمالي " + U.money(g) + " · الصافي " + U.money(Math.max(0, g - d)));
             }
         };
-        TextWatcher w = new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a1, int b1, int c1) { }
-            @Override public void onTextChanged(CharSequence s, int a1, int b1, int c1) { }
-            @Override public void afterTextChanged(Editable s) { recalc.run(); }
-        };
-        etDisc.addTextChangedListener(w);
+        if (money) {
+            etDisc.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int a1, int b1, int c1) { }
+                @Override public void onTextChanged(CharSequence s, int a1, int b1, int c1) { }
+                @Override public void afterTextChanged(Editable s) { recalc.run(); }
+            });
+        }
 
         addSvc.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                pickService(a, lines, recalc);
+                pickService(a, lines, money, recalc);
             }
         });
 
@@ -148,11 +162,11 @@ public class VisitDlg {
                         if (items.isEmpty()) { U.toast(a, "ضيف خدمة الأول"); return; }
 
                         g = U.round2(g);
-                        double disc = Math.max(0, U.round2(U.num(etDisc.getText().toString())));
+                        double disc = money ? Math.max(0, U.round2(U.num(etDisc.getText().toString()))) : 0;
                         double visitDisc = Math.min(disc, g);
                         double extraDisc = U.round2(disc - visitDisc);
                         double net = U.round2(Math.max(0, g - visitDisc));
-                        double paid = U.round2(U.num(etPaid.getText().toString()));
+                        double paid = money ? U.round2(U.num(etPaid.getText().toString())) : 0;
                         String notes = etNotes.getText().toString().trim();
 
                         StringBuilder sn = new StringBuilder();
@@ -198,7 +212,7 @@ public class VisitDlg {
                                     dis.put("createdAt", U.isoNow());
                                     Store.create("discounts", U.newId("dsc"), dis, null);
                                 }
-                                U.toast(a, "الزيارة اتسجلت");
+                                U.toast(a, money ? "الزيارة اتسجلت" : "الزيارة اتسجلت — الحساب عند المدير");
                                 if (after != null) after.run();
                             }
                         });
@@ -217,25 +231,25 @@ public class VisitDlg {
         return U.round2(g);
     }
 
-    static void pickService(final Activity a, final LinearLayout lines, final Runnable recalc) {
+    static void pickService(final Activity a, final LinearLayout lines, final boolean money, final Runnable recalc) {
         final List<Map<String, Object>> svcs = Store.servicesActive();
         List<String> labels = new ArrayList<>();
-        for (Map<String, Object> s : svcs) labels.add(U.s(s, "name") + " · " + U.num0(U.n(s, "price")) + " ج.م");
+        for (Map<String, Object> s : svcs) labels.add(money ? U.s(s, "name") + " · " + U.num0(U.n(s, "price")) + " ج.م" : U.s(s, "name"));
         labels.add("خدمة مخصصة (اكتب الاسم والسعر)");
         new AlertDialog.Builder(a)
                 .setTitle("اختار الخدمة")
                 .setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dlg, int which) {
-                        if (which >= svcs.size()) { custom(a, lines, recalc); return; }
+                        if (which >= svcs.size()) { custom(a, lines, money, recalc); return; }
                         Map<String, Object> s = svcs.get(which);
-                        addLine(a, lines, U.s(s, "id"), U.s(s, "name"), U.n(s, "price"), recalc);
+                        addLine(a, lines, U.s(s, "id"), U.s(s, "name"), U.n(s, "price"), money, recalc);
                     }
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
     }
 
-    static void custom(final Activity a, final LinearLayout lines, final Runnable recalc) {
+    static void custom(final Activity a, final LinearLayout lines, final boolean money, final Runnable recalc) {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(U.dp(a, 18), U.dp(a, 8), U.dp(a, 18), 0);
@@ -243,21 +257,24 @@ public class VisitDlg {
         final EditText name = Dlg.field(a, "اسم الخدمة", "", box);
         final EditText price = Dlg.field(a, "السعر", "", box);
         price.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        if (!money) price.setVisibility(View.GONE);
         new AlertDialog.Builder(a).setTitle("خدمة مخصصة").setView(box)
                 .setPositiveButton("إضافة", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
                         String nm = name.getText().toString().trim();
-                        if (!nm.isEmpty()) addLine(a, lines, "", nm, U.num(price.getText().toString()), recalc);
+                        if (!nm.isEmpty()) addLine(a, lines, "", nm, U.num(price.getText().toString()), money, recalc);
                     }
                 })
                 .setNegativeButton("إلغاء", null).show();
     }
 
-    static void addLine(final Activity a, final LinearLayout lines, String sid, String name, double price, final Runnable recalc) {
+    static void addLine(final Activity a, final LinearLayout lines, String sid, String name, double price, final boolean money, final Runnable recalc) {
         final View row = a.getLayoutInflater().inflate(R.layout.item_service_line, lines, false);
         ((TextView) row.findViewById(R.id.tvName)).setText(name);
         EditText et = row.findViewById(R.id.etPrice);
         et.setText(String.valueOf((long) Math.round(price)));
+        // السعر مش بيتعرض للمساعد، لكن بيتسجل زي ما هو في الزيارة
+        if (!money) et.setVisibility(View.INVISIBLE);
         row.setTag(sid == null ? "" : sid);
         et.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int b, int c, int d) { }
