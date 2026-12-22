@@ -108,15 +108,22 @@ service cloud.firestore {
       }
 
       match /payments/{doc} {
-        // كل أعضاء العيادة بيقروا المدفوعات عشان أرصدة المرضى تطلع صح عند الكل،
-        // والتسجيل والتعديل والمسح بيد صلاحية «الحسابات» بس.
-        allow read: if isMember(cid);
+        // المدفوعات للمدير أو لصاحب صلاحية «الحسابات» أو «التقارير» بس.
+        // الشاشات اللي بتعرض المدفوعات (الحسابات والتقارير) هي نفسها اللي بتفتح بالصلاحيتين دول،
+        // وأي دور تاني مايقدرش يقراها حتى لو قرا قاعدة البيانات مباشرة.
+        // التسجيل والتعديل والمسح بيد صلاحية «الحسابات».
+        allow read: if isAdmin(cid) || can(cid, 'accounts') || can(cid, 'reports');
         allow create: if can(cid, 'accounts');
-        allow update, delete: if can(cid, 'accounts') && can(cid, 'delete');
+        // التعديل محتاج «الحسابات» بس: شاشة «تعديل الفلوس» بتعدّل مبلغ الدفعة (update)
+        // وبتظهر لأي حد عنده الحسابات، فلو طلبنا «المسح» كمان معاها كانت هتترفض عند السيرفر.
+        allow update: if can(cid, 'accounts');
+        // المسح بيد «الحسابات» + «المسح»، وزر «مسح» نفسه مخفي في التطبيق لأي حد من غير صلاحية المسح.
+        allow delete: if can(cid, 'accounts') && can(cid, 'delete');
       }
 
       match /expenses/{doc} {
-        allow read: if isMember(cid);
+        // المصروفات فلوس برضه: المدير أو «الحسابات» أو «التقارير» بس.
+        allow read: if isAdmin(cid) || can(cid, 'accounts') || can(cid, 'reports');
         allow write: if can(cid, 'expenses');
       }
 
@@ -146,17 +153,18 @@ service cloud.firestore {
         allow delete: if can(cid, 'accounts') && can(cid, 'delete');
       }
 
-      // مستلزمات العيادة: الاستورات والنواقص والدفعات — نفس صلاحية المصروفات
+      // مستلزمات العيادة: الاستورات والنواقص ودفعاتها — فيها أسعار وفلوس،
+      // فالقراءة للمدير أو «المصروفات» أو «الحسابات» بس (نفس اللي بيفتح شاشاتها).
       match /stores/{doc} {
-        allow read: if isMember(cid);
+        allow read: if isAdmin(cid) || can(cid, 'expenses') || can(cid, 'accounts');
         allow write: if can(cid, 'expenses');
       }
       match /supplies/{doc} {
-        allow read: if isMember(cid);
+        allow read: if isAdmin(cid) || can(cid, 'expenses') || can(cid, 'accounts');
         allow write: if can(cid, 'expenses');
       }
       match /storePays/{doc} {
-        allow read: if isMember(cid);
+        allow read: if isAdmin(cid) || can(cid, 'expenses') || can(cid, 'accounts');
         allow write: if can(cid, 'expenses');
       }
     }
