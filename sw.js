@@ -1,5 +1,5 @@
 /* Service worker: تشغيل أوفلاين + تحديث سريع */
-const CACHE = 'clinic-app-v175';
+const CACHE = 'clinic-app-v176';
 const CORE = ['./', './index.html', './styles.css', './app.js'];
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './drive.js', './oldbackup.js', './rx-canvas.js', './rx-letterhead.jpg', './backup.js', './firebase-config.js', './firebase-sync.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './notif-icon-192.png', './notif-icon-512.png', './badge-96.png', './icon-maskable-512.png', './apple-touch-icon.png', './logo-tile.png'];
 
@@ -15,6 +15,10 @@ self.addEventListener('install', (e) => {
       }
     }).then(() => self.skipWaiting()).catch(() => self.skipWaiting())
   );
+});
+
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {

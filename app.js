@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261222FA';
+const APP_VERSION = '1.0.3 · 20261222GD';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -6421,11 +6421,44 @@ function checkFreshVersion() {
     fetch('version.json?ts=' + Date.now(), { cache: 'no-store' }).then(function (r) {
       return r.ok ? r.json() : null;
     }).then(function (j) {
-      if (j && j.v && String(APP_VERSION).indexOf(String(j.v)) === -1) {
-        try { window.showUpdateBar(); } catch (e) {}
+      if (!j || !j.v) return;
+      if (String(APP_VERSION).indexOf(String(j.v)) !== -1) { clearUpdateBar(); return; } // مطابق — مفيش حاجة
+      // السيرفر بيقدّم نسخة غير اللي شغالة: بناخدها بنفسنا مرة واحدة من غير ما نسأله.
+      var KEY = 'clinic_auto_update_to', tried = '';
+      try { tried = sessionStorage.getItem(KEY) || ''; } catch (e) {}
+      if (tried === String(j.v)) {
+        // جرّبنا التحديث التلقائي في الجلسة دي وفضلنا على القديمة → الشريط بس هنا
+        try { window.showUpdateBar(j.v); } catch (e) {}
+        return;
       }
+      try { sessionStorage.setItem(KEY, String(j.v)); } catch (e) {}
+      autoUpdateNow();
     }).catch(function () {});
   } catch (e) {}
+}
+
+/** يمسح الكاش وتسجيل الخلفية ويعيد التحميل مرة واحدة — عشان النسخة الجديدة تمسك لوحدها. */
+function autoUpdateNow() {
+  var done = function () { setTimeout(function () { try { location.reload(); } catch (e) {} }, 250); };
+  try {
+    var jobs = [];
+    if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+      jobs.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+        return Promise.all(regs.map(function (r) { return r.unregister(); }));
+      }));
+    }
+    if (window.caches && caches.keys) {
+      jobs.push(caches.keys().then(function (ks) {
+        return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+      }));
+    }
+    Promise.all(jobs).then(done, done);
+  } catch (e) { done(); }
+}
+
+function clearUpdateBar() {
+  var b = document.getElementById('updateBar');
+  if (b && b.parentNode) b.parentNode.removeChild(b);
 }
 
 // شكل الحركة: أ / ب / ج — بيتغير من الإعدادات أو من ?m=
@@ -6497,14 +6530,15 @@ function init() {
   // الإشعارات: مسار الفتح + التعويض عن اللي فات
   try { setTimeout(notifBoot, 0); } catch (e) {}
   // شريط تحديث ظاهر: لو نسخة جديدة نزلت على الجهاز، بنقوله بدل ما يفضل على نسخة قديمة وهو مش حاسس
-  window.showUpdateBar = function () {
-    if (document.getElementById('updateBar')) return;
+  window.clearUpdateBar = clearUpdateBar;
+  window.showUpdateBar = function (served) {
+    clearUpdateBar();
     const bar = document.createElement('div');
     bar.id = 'updateBar';
-    bar.innerHTML = '<span>فيه تحديث جديد للتطبيق</span><button type="button" id="updateNowBtn">اقفل وافتح</button>';
+    bar.innerHTML = '<span>فيه تحديث جديد للتطبيق' + (served ? ' (' + esc(served) + ')' : '') + '</span><button type="button" id="updateNowBtn">حدّث دلوقتي</button>';
     document.body.appendChild(bar);
     const btn = document.getElementById('updateNowBtn');
-    if (btn) btn.onclick = function () { try { location.reload(); } catch (e) {} };
+    if (btn) btn.onclick = function () { try { autoUpdateNow(); } catch (e) { try { location.reload(); } catch (e2) {} } };
   };
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
     // التحديث لازم يوصل: نسأل السيرفر عن نسخة جديدة كل ما التطبيق يتفتح، ونعيد التحميل مرة واحدة
@@ -6556,7 +6590,8 @@ function init() {
         if (!nw) return;
         nw.addEventListener('statechange', function () {
           if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-            try { window.showUpdateBar(); } catch (e) {}
+            // بنخلّيها تاخد السيطرة على طول — الـcontrollerchange تحت بيعيد التحميل مرة واحدة
+            try { nw.postMessage({ type: 'SKIP_WAITING' }); } catch (e) {}
           }
           // نسخة جديدة باظت وهي بتتحمل: بنحاول تاني بعد شوية بدل ما نستنى الفتحة الجاية
           if (nw.state === 'redundant') { swTries++; setTimeout(check, 20000); }
