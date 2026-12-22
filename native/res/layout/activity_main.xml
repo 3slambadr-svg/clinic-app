@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  شل التطبيق: توب بار (اسم العيادة + تحديث + خروج) + مكان محتوى التاب + شريط تنقل سفلي.
+  التابات بتبني نفسها في ملفاتها (Tab.java) — الشل هنا بيديها المكان بس.
+  شريط التنقل فيه حاوية (navBar) عشان أي تاب جديد يتضاف من الكود من غير تعديل الشكل.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:layoutDirection="rtl" android:background="@color/bg">
@@ -14,23 +19,24 @@
             android:singleLine="true" android:ellipsize="end"/>
         <ImageView android:id="@+id/btnRefresh" android:layout_width="40dp" android:layout_height="40dp"
             android:padding="9dp" android:src="@drawable/ic_refresh" android:tint="@color/white"
-            android:contentDescription="تحديث" android:background="?android:attr/selectableItemBackground"/>
+            android:contentDescription="تحديث من السحابة" android:background="?android:attr/selectableItemBackground"/>
         <ImageView android:id="@+id/btnLogout" android:layout_width="40dp" android:layout_height="40dp"
             android:padding="9dp" android:src="@drawable/ic_logout" android:tint="@color/white"
-            android:contentDescription="خروج" android:background="?android:attr/selectableItemBackground"/>
+            android:contentDescription="خروج من الحساب" android:background="?android:attr/selectableItemBackground"/>
     </LinearLayout>
 
     <FrameLayout android:id="@+id/content" android:layout_width="match_parent"
         android:layout_height="0dp" android:layout_weight="1"/>
 
-    <LinearLayout android:layout_width="match_parent" android:layout_height="58dp"
-        android:orientation="horizontal" android:background="@color/surface">
+    <LinearLayout android:id="@+id/navBar" android:layout_width="match_parent" android:layout_height="58dp"
+        android:orientation="horizontal" android:background="@color/surface" android:baselineAligned="false">
 
         <LinearLayout android:id="@+id/navBookings" android:layout_width="0dp" android:layout_height="match_parent"
             android:layout_weight="1" android:orientation="vertical" android:gravity="center"
             android:background="?android:attr/selectableItemBackground">
             <ImageView android:id="@+id/icNavBookings" android:layout_width="22dp" android:layout_height="22dp"
-                android:src="@drawable/ic_bookings" android:tint="@color/muted"/>
+                android:src="@drawable/ic_bookings" android:tint="@color/muted"
+                android:contentDescription="الحجوزات"/>
             <TextView android:id="@+id/txNavBookings" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="الحجوزات" android:textSize="11sp" android:textColor="@color/muted"/>
         </LinearLayout>
@@ -39,7 +45,8 @@
             android:layout_weight="1" android:orientation="vertical" android:gravity="center"
             android:background="?android:attr/selectableItemBackground">
             <ImageView android:id="@+id/icNavPatients" android:layout_width="22dp" android:layout_height="22dp"
-                android:src="@drawable/ic_patients" android:tint="@color/muted"/>
+                android:src="@drawable/ic_patients" android:tint="@color/muted"
+                android:contentDescription="المرضى"/>
             <TextView android:id="@+id/txNavPatients" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="المرضى" android:textSize="11sp" android:textColor="@color/muted"/>
         </LinearLayout>
@@ -48,7 +55,8 @@
             android:layout_weight="1" android:orientation="vertical" android:gravity="center"
             android:background="?android:attr/selectableItemBackground">
             <ImageView android:id="@+id/icNavPayments" android:layout_width="22dp" android:layout_height="22dp"
-                android:src="@drawable/ic_payments" android:tint="@color/muted"/>
+                android:src="@drawable/ic_payments" android:tint="@color/muted"
+                android:contentDescription="المدفوعات"/>
             <TextView android:id="@+id/txNavPayments" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="المدفوعات" android:textSize="11sp" android:textColor="@color/muted"/>
         </LinearLayout>
@@ -57,7 +65,8 @@
             android:layout_weight="1" android:orientation="vertical" android:gravity="center"
             android:background="?android:attr/selectableItemBackground">
             <ImageView android:id="@+id/icNavAccount" android:layout_width="22dp" android:layout_height="22dp"
-                android:src="@drawable/ic_account" android:tint="@color/muted"/>
+                android:src="@drawable/ic_account" android:tint="@color/muted"
+                android:contentDescription="حسابي"/>
             <TextView android:id="@+id/txNavAccount" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="حسابي" android:textSize="11sp" android:textColor="@color/muted"/>
         </LinearLayout>

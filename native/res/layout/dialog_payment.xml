@@ -8,6 +8,34 @@
     <TextView android:id="@+id/tvBalance" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textSize="12sp" android:textColor="@color/muted" android:layout_marginBottom="6dp"/>
 
+    <!-- الدفعة دي على خدمة (زيارة مستحقة) ولا متابعة / على الحساب -->
+    <LinearLayout android:id="@+id/llType" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:visibility="gone">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="الدفعة دي على إيه؟" android:textSize="12sp" android:textColor="@color/muted"
+            android:layout_marginTop="6dp"/>
+        <LinearLayout android:id="@+id/rowType" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:layout_marginTop="6dp">
+            <Button android:id="@+id/btnTypeService" style="@style/BtnGhost"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:text="على خدمة"/>
+            <Button android:id="@+id/btnTypeFollowup" style="@style/BtnGhost"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:layout_marginStart="6dp" android:text="متابعة / على الحساب"/>
+        </LinearLayout>
+        <TextView android:id="@+id/tvTypeHint" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="11sp" android:textColor="@color/muted" android:layout_marginTop="4dp"/>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/llVisit" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:visibility="gone">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="الخدمة (زيارة لسه عليها فلوس)" android:textSize="12sp" android:textColor="@color/muted"
+            android:layout_marginTop="8dp"/>
+        <Spinner android:id="@+id/spVisit" android:layout_width="match_parent" android:layout_height="48dp"
+            android:background="@drawable/bg_field" android:layout_marginTop="6dp"/>
+    </LinearLayout>
+
     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:text="المبلغ" android:textSize="12sp" android:textColor="@color/muted" android:layout_marginTop="6dp"/>
     <EditText android:id="@+id/etAmount" style="@style/Field"

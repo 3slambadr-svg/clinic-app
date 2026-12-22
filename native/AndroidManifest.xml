@@ -27,5 +27,7 @@
             android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".BookingFormActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".ReportActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize"/>
     </application>
 </manifest>

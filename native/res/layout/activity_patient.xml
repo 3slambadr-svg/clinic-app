@@ -12,10 +12,21 @@
         <TextView android:id="@+id/tvTitle" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:layout_marginStart="6dp" android:text="ملف المريض"
             android:textColor="@color/white" android:textSize="16sp" android:textStyle="bold"
-            android:singleLine="true" android:ellipsize="end"/>
+            android:maxLines="1" android:ellipsize="end"/>
         <ImageView android:id="@+id/btnEdit" android:layout_width="40dp" android:layout_height="40dp"
             android:padding="9dp" android:src="@drawable/ic_edit" android:tint="@color/white"
             android:contentDescription="تعديل" android:background="?android:attr/selectableItemBackground"/>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/segRow" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:paddingStart="12dp" android:paddingEnd="12dp"
+        android:paddingTop="8dp" android:paddingBottom="2dp">
+        <Button android:id="@+id/btnTabVisits" style="@style/BtnSoft"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="الزيارات"/>
+        <Button android:id="@+id/btnTabPayments" style="@style/BtnSoft"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="8dp" android:text="المدفوعات"/>
     </LinearLayout>
 
     <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"

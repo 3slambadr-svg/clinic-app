@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  شاشة الدخول: حساب Firebase نفسه بتاع صفحة الويب.
+  لوحة (panelAuth) للدخول/إنشاء حساب مساعد، ولوحة (panelPending) للحساب اللي مستني موافقة الدكتور.
+-->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:fillViewport="true" android:layoutDirection="rtl" android:background="@color/bg">
@@ -14,40 +18,122 @@
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="إدارة العيادة" android:textColor="@color/muted" android:textSize="13sp"/>
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="vertical" android:background="@drawable/bg_card" android:padding="16dp"
-            android:layout_marginTop="18dp">
+        <!-- ============================ الدخول / إنشاء حساب -->
+        <LinearLayout android:id="@+id/panelAuth" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical">
 
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="الإيميل" android:textSize="12sp" android:textColor="@color/muted"/>
-            <EditText android:id="@+id/etEmail" style="@style/Field"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:inputType="textEmailAddress" android:hint="name@example.com"
-                android:layoutDirection="ltr" android:gravity="start" android:singleLine="true"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:background="@drawable/bg_card" android:padding="16dp"
+                android:layout_marginTop="18dp">
 
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="كلمة السر" android:textSize="12sp" android:textColor="@color/muted"
-                android:layout_marginTop="10dp"/>
-            <EditText android:id="@+id/etPass" style="@style/Field"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:inputType="textPassword" android:hint="••••••••"
-                android:layoutDirection="ltr" android:gravity="start" android:singleLine="true"/>
+                <!-- حقول إنشاء حساب مساعد (بتظهر في وضع التسجيل بس) -->
+                <LinearLayout android:id="@+id/boxSignup" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:orientation="vertical"
+                    android:visibility="gone">
 
-            <Button android:id="@+id/btnLogin" style="@style/BtnPrimary"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="دخول" android:layout_marginTop="14dp"/>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="اسمك" android:textSize="12sp" android:textColor="@color/muted"/>
+                    <EditText android:id="@+id/etName" style="@style/Field"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:inputType="textPersonName" android:hint="الاسم اللي الدكتور يعرفه"
+                        android:singleLine="true"/>
+                </LinearLayout>
 
-            <TextView android:id="@+id/tvErr" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textColor="@color/danger" android:textSize="13sp" android:layout_marginTop="10dp"
-                android:visibility="gone"/>
-            <TextView android:id="@+id/tvStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textColor="@color/muted" android:textSize="12sp" android:layout_marginTop="8dp"
-                android:visibility="gone"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="البريد الإلكتروني" android:textSize="12sp" android:textColor="@color/muted"/>
+                <EditText android:id="@+id/etEmail" style="@style/Field"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="textEmailAddress" android:hint="name@example.com"
+                    android:layoutDirection="ltr" android:gravity="start" android:singleLine="true"
+                    android:imeOptions="actionNext"/>
+
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="كلمة السر" android:textSize="12sp" android:textColor="@color/muted"
+                    android:layout_marginTop="10dp"/>
+                <EditText android:id="@+id/etPass" style="@style/Field"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:inputType="textPassword" android:hint="••••••••"
+                    android:layoutDirection="ltr" android:gravity="start" android:singleLine="true"
+                    android:imeOptions="actionDone"/>
+
+                <LinearLayout android:id="@+id/boxPass2" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:orientation="vertical"
+                    android:visibility="gone">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="تأكيد كلمة السر" android:textSize="12sp" android:textColor="@color/muted"
+                        android:layout_marginTop="10dp"/>
+                    <EditText android:id="@+id/etPass2" style="@style/Field"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:inputType="textPassword" android:hint="••••••••"
+                        android:layoutDirection="ltr" android:gravity="start" android:singleLine="true"
+                        android:imeOptions="actionDone"/>
+                </LinearLayout>
+
+                <Button android:id="@+id/btnLogin" style="@style/BtnPrimary"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="دخول" android:layout_marginTop="14dp"/>
+
+                <TextView android:id="@+id/tvErr" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="@color/danger" android:textSize="13sp" android:layout_marginTop="10dp"
+                    android:visibility="gone"/>
+                <TextView android:id="@+id/tvStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="@color/muted" android:textSize="12sp" android:layout_marginTop="8dp"
+                    android:visibility="gone"/>
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:layout_marginTop="10dp">
+
+                <Button android:id="@+id/btnForgot" style="@style/BtnGhost"
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:text="نسيت كلمة السر"/>
+
+                <Button android:id="@+id/btnSwitch" style="@style/BtnGhost"
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:layout_marginStart="8dp" android:text="مساعد جديد؟ اعمل حساب"/>
+            </LinearLayout>
+
+            <TextView android:id="@+id/tvHint" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="نفس حساب العيادة بتاع صفحة الويب — نفس البيانات"
+                android:textColor="@color/muted" android:textSize="12sp" android:gravity="center"
+                android:layout_marginTop="14dp"/>
         </LinearLayout>
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="نفس حساب العيادة بتاع صفحة الويب — نفس البيانات"
-            android:textColor="@color/muted" android:textSize="12sp" android:gravity="center"
-            android:layout_marginTop="14dp"/>
+        <!-- ============================ مستني موافقة الدكتور -->
+        <LinearLayout android:id="@+id/panelPending" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:gravity="center_horizontal"
+                android:background="@drawable/bg_card" android:padding="18dp" android:layout_marginTop="18dp">
+
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="⏳" android:textSize="34sp"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="حسابك مستني موافقة الدكتور" android:textSize="16sp" android:textStyle="bold"
+                    android:textColor="@color/text" android:gravity="center" android:layout_marginTop="4dp"/>
+                <TextView android:id="@+id/tvPendingName" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:textColor="@color/primary_dark"
+                    android:textSize="13sp" android:textStyle="bold" android:gravity="center"
+                    android:layout_marginTop="6dp" android:visibility="gone"/>
+                <TextView android:id="@+id/tvPendingMsg" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:textColor="@color/muted" android:textSize="13sp"
+                    android:gravity="center" android:layout_marginTop="6dp"
+                    android:text="الدكتور لازم يوافق على حسابك ويحدد صلاحياتك قبل ما تشوف بيانات العيادة."/>
+
+                <Button android:id="@+id/btnRecheck" style="@style/BtnSoft"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="تحقق تاني" android:layout_marginTop="14dp"/>
+                <Button android:id="@+id/btnPendingLogout" style="@style/BtnGhost"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="خروج" android:layout_marginTop="8dp"/>
+            </LinearLayout>
+
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="مفيش سحب تلقائي من السحابة — دوس «تحقق تاني» بعد ما الدكتور يوافق."
+                android:textColor="@color/muted" android:textSize="12sp" android:gravity="center"
+                android:layout_marginTop="12dp"/>
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

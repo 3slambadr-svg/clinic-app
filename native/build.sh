@@ -30,7 +30,11 @@ echo "== aapt2 link"
 
 echo "== javac"
 find src build/gen -name '*.java' > build/sources.txt
-javac -nowarn -encoding UTF-8 -source 11 -target 11 -cp "$AJ" -d build/classes @build/sources.txt 2>&1 | grep -v -E 'bootstrap class path|system modules path|^Note:' || true
+if ! javac -nowarn -encoding UTF-8 -source 11 -target 11 -cp "$AJ" -d build/classes @build/sources.txt 2> build/javac.log; then
+  grep -v -E 'bootstrap class path|system modules path' build/javac.log || true
+  echo "BUILD FAILED (javac)"
+  exit 1
+fi
 
 echo "== d8"
 "$BT/d8" --lib "$AJ" --min-api 26 --output build/dex $(find build/classes -name '*.class')

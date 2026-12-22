@@ -94,6 +94,33 @@ public class MainActivity extends Activity {
 
         if (!Store.can("accounts")) navs[T_PAYMENTS].setVisibility(View.GONE);
 
+        // لو أندرويد قتل العملية ورجع فتح الشل من غير جلسة في الذاكرة: نرجّع الجلسة من المحفوظ،
+        // ولو مفيش جلسة صالحة نروح لشاشة الدخول بدل ما المدير يقعد من غير تاب الفلوس.
+        if (Fb.uid() == null) {
+            if (Session.refresh(this).isEmpty()) {
+                goLogin();
+                return;
+            }
+            Fb.run(new Runnable() {
+                @Override public void run() {
+                    boolean restored;
+                    try {
+                        Session.restore(MainActivity.this);
+                        restored = Fb.uid() != null;
+                    } catch (Exception e) {
+                        restored = false;
+                    }
+                    final boolean okRestore = restored;
+                    Fb.MAIN.post(new Runnable() {
+                        @Override public void run() {
+                            if (!okRestore) { goLogin(); return; }
+                            Store.refresh(null);
+                        }
+                    });
+                }
+            });
+        }
+
         Store.addListener(onData);
         select(T_BOOKINGS);
         Store.refresh(null);
@@ -135,6 +162,11 @@ public class MainActivity extends Activity {
     void updateCurrent() {
         Tab t = tab == T_BOOKINGS ? bookingsTab : tab == T_PATIENTS ? patientsTab : tab == T_PAYMENTS ? paymentsTab : accountTab;
         if (t != null) t.update();
+    }
+
+    void goLogin() {
+        startActivity(new Intent(MainActivity.this, LoginActivity.class));
+        finish();
     }
 
     void logout() {
