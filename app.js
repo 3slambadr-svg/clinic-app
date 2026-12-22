@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.1 · 20261222GB';
+const APP_VERSION = '1.0.0 · 20261222FA';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -3101,7 +3101,7 @@ function viewSettings() {
     const pruned = errLogPruned();
     return `<div class="card">
       <div class="row"><h3 style="margin:0">سجل الأخطاء (${errs.length})</h3>
-        ${errs.length ? `<button class="btn ghost sm right" data-act="clearErrLog">مسح السجل</button>` : ''}</div>
+        ${errs.length ? `<span class="wrap right" style="gap:8px"><button class="btn ghost sm" data-act="copyErrLog">انسخ الأخطاء</button><button class="btn ghost sm" data-act="clearErrLog">مسح السجل</button></span>` : ''}</div>
       <p class="hint" style="margin:5px 0 0">آخر ٢٠ حاجة فشلت أو اتقفلت على الجهاز ده — لو حصلت مشكلة، صوّر الشاشة دي.</p>
       ${errs.length ? `<div class="errlog">${errs.map(e => {
         const ar = e.ar || ((errArabic(e.kind, e.msg) || {}).ar) || e.msg || '';
@@ -4767,6 +4767,22 @@ const ACTIONS = {
   bookToday: () => { state.bookingDate = todayISO(); render(); },
 
   reloadApp: () => { location.reload(); },
+  copyErrLog: () => {
+    const errs = readErrLog().slice().reverse();
+    if (!errs.length) return toast('مفيش أخطاء مسجلة');
+    const txt = errs.map(function (e, i) {
+      const ar = e.ar || ((errArabic(e.kind, e.msg) || {}).ar) || e.msg || '';
+      return (i + 1) + ') ' + (e.kind || '') + ' — ' + ar + (e.msg && e.msg !== ar ? ' [' + e.msg + ']' : '') + ' · ' + String(e.t || '');
+    }).join('\n');
+    const done = function () { toast('الأخطاء اتنسخت — الصقها في الشات'); };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(done, function () { fallback(); }); }
+      else fallback();
+    } catch (e) { fallback(); }
+    function fallback() {
+      openModal('الأخطاء (' + errs.length + ')', '<pre dir="rtl" style="white-space:pre-wrap;font-size:.8rem;line-height:1.6">' + esc(txt) + '</pre><div class="modal-foot"><button class="btn ghost" type="button" data-act="closeModal">قفل</button></div>');
+    }
+  },
   clearErrLog: () => { try { localStorage.removeItem('clinic_err_log'); localStorage.removeItem('clinic_err_log_pruned'); } catch (e) {} render(); toast('السجل اتمسح'); },
   flushOutbox: () => { flushOutbox().then(function (r) { outboxToast(r); render(); refreshOutboxBar(); }); },
   outboxRetryNow: () => { flushOutbox().then(function (r) { outboxToast(r); closeModal(); render(); refreshOutboxBar(); }); },
