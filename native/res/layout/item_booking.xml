@@ -1,26 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  صف الحجز: الوقت والحالة في عمود صغير، والاسم + الخدمة في TextView واحد (سطرين)، والمبلغ في الآخر.
+  ملاحظة: مفيش حاويات متداخلة جوه الصف — الشكل المسطح أضمن في الرسم على كل الأجهزة.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
     android:orientation="horizontal" android:gravity="center_vertical"
     android:background="@drawable/bg_card" android:padding="12dp"
     android:layout_marginBottom="8dp" android:layoutDirection="rtl">
+
     <LinearLayout android:layout_width="62dp" android:layout_height="wrap_content"
         android:orientation="vertical" android:gravity="center">
         <TextView android:id="@+id/tvTime" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:textSize="14sp" android:textStyle="bold" android:textColor="@color/primary_dark"/>
+            android:textSize="14sp" android:textStyle="bold" android:textColor="@color/primary_dark"
+            android:maxLines="1"/>
         <TextView android:id="@+id/tvStatus" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:textSize="11sp" android:textColor="@color/muted"/>
+            android:textSize="11sp" android:textColor="@color/muted" android:maxLines="1"/>
     </LinearLayout>
+
     <View android:layout_width="1dp" android:layout_height="34dp" android:background="@color/line"
         android:layout_marginHorizontal="8dp"/>
-    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-        android:layout_weight="1" android:orientation="vertical">
-        <TextView android:id="@+id/tvName" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textSize="15sp" android:textStyle="bold" android:textColor="@color/text"
-            android:singleLine="true" android:ellipsize="end"/>
-        <TextView android:id="@+id/tvService" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textSize="12sp" android:textColor="@color/muted" android:singleLine="true" android:ellipsize="end"/>
-    </LinearLayout>
+
+    <TextView android:id="@+id/tvName" android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:textSize="15sp" android:textStyle="bold"
+        android:textColor="@color/text" android:maxLines="3" android:ellipsize="end"
+        android:lineSpacingExtra="1dp"/>
+
+    <TextView android:id="@+id/tvService" android:layout_width="0dp" android:layout_height="0dp"
+        android:visibility="gone"/>
+    <TextView android:id="@+id/tvMeta" android:layout_width="0dp" android:layout_height="0dp"
+        android:visibility="gone"/>
+
     <TextView android:id="@+id/tvPrice" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:textSize="14sp" android:textStyle="bold" android:textColor="@color/text"
         android:layoutDirection="ltr" android:layout_marginStart="6dp"/>

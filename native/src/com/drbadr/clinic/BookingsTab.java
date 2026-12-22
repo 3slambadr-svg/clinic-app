@@ -1,26 +1,41 @@
 package com.drbadr.clinic;
 
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.Spinner;
 import android.widget.TextView;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** تاب الحجوزات: يوم بيوم + حجز جديد + إجراءات الحجز */
+/**
+ * تاب الحجوزات: حجوزات اليوم واحدة واحدة، مع الحضور (وصل)، دخول الكرسي، «خلص» بالحساب، والإلغاء.
+ * نفس منطق تطبيق الويب ونفس شكل مستندات bookings / visits / payments.
+ * الفلوس كلها ورا Store.can("accounts") — المساعد بيشوف الأسماء والمواعيد بس.
+ */
 public class BookingsTab extends Tab {
 
-    View root;
-    TextView tvDay;
+    static final String[] METHODS = {"كاش", "إنستاباي", "فودافون كاش", "تحويل بنكي"};
+
+    private final Activity a;
+    public View root;
+
+    TextView tvDay, tvSummary, tvEmpty;
     ListView lv;
     MapAdapter ad;
     final List<Map<String, Object>> shown = new ArrayList<>();
@@ -28,19 +43,24 @@ public class BookingsTab extends Tab {
 
     public BookingsTab(MainActivity host) {
         super(host);
+        a = host;
     }
 
+    /** بيتبني مرة واحدة، وبعد كده الشل بيرجع نفس الجذر */
     @Override
     public View build() {
-        FrameLayout frame = new FrameLayout(host);
+        if (root != null) return root;
 
-        LinearLayout col = new LinearLayout(host);
+        FrameLayout frame = new FrameLayout(a);
+
+        LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
 
-        LinearLayout bar = new LinearLayout(host);
+        // ---------- شريط اليوم
+        LinearLayout bar = new LinearLayout(a);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(U.dp(host, 10), U.dp(host, 8), U.dp(host, 10), U.dp(host, 4));
+        bar.setPadding(U.dp(a, 10), U.dp(a, 8), U.dp(a, 10), U.dp(a, 2));
 
         Button prev = navBtn("›");
         prev.setOnClickListener(new View.OnClickListener() {
@@ -50,50 +70,48 @@ public class BookingsTab extends Tab {
         next.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { day = U.addDays(day, 1); update(); }
         });
-        tvDay = U.tv(host, "", 16, 0xFF0F1B24, true);
+        tvDay = U.tv(a, "", 16, 0xFF0F1B24, true);
         tvDay.setGravity(Gravity.CENTER);
         tvDay.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { day = U.todayISO(); update(); }
         });
 
-        bar.addView(prev, new LinearLayout.LayoutParams(U.dp(host, 44), U.dp(host, 44)));
+        bar.addView(prev, new LinearLayout.LayoutParams(U.dp(a, 44), U.dp(a, 44)));
         bar.addView(tvDay, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        bar.addView(next, new LinearLayout.LayoutParams(U.dp(host, 44), U.dp(host, 44)));
+        bar.addView(next, new LinearLayout.LayoutParams(U.dp(a, 44), U.dp(a, 44)));
         col.addView(bar);
 
-        lv = new ListView(host);
+        // ---------- ملخص اليوم (من غير أي فلوس)
+        tvSummary = U.tv(a, "", 12, 0xFF5C6B77, false);
+        tvSummary.setPadding(U.dp(a, 16), 0, U.dp(a, 16), U.dp(a, 6));
+        col.addView(tvSummary);
+
+        // ---------- القايمة
+        lv = new ListView(a);
         lv.setDivider(null);
-        lv.setPadding(U.dp(host, 12), U.dp(host, 4), U.dp(host, 12), U.dp(host, 80));
+        lv.setPadding(U.dp(a, 12), U.dp(a, 4), U.dp(a, 12), U.dp(a, 80));
         lv.setClipToPadding(false);
         col.addView(lv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
-        ad = new MapAdapter(host, R.layout.item_booking, shown, new MapAdapter.Binder() {
+        ad = new MapAdapter(a, R.layout.item_booking, shown, new MapAdapter.Binder() {
             @Override public void bind(View row, Map<String, Object> item) {
-                ((TextView) row.findViewById(R.id.tvTime)).setText(U.time12(U.s(item, "time")));
-                TextView st = row.findViewById(R.id.tvStatus);
-                st.setText(Store.statusLabel(U.s(item, "status")));
-                st.setTextColor(Store.statusColor(U.s(item, "status")));
-                ((TextView) row.findViewById(R.id.tvName)).setText(U.s(item, "patientName"));
-                String svc = U.s(item, "serviceName");
-                String notes = U.s(item, "notes");
-                ((TextView) row.findViewById(R.id.tvService)).setText(svc.isEmpty() ? notes : svc);
-                TextView price = row.findViewById(R.id.tvPrice);
-                if (Store.can("accounts")) {
-                    price.setVisibility(View.VISIBLE);
-                    price.setText(U.money(U.n(item, "price")));
-                } else {
-                    price.setVisibility(View.GONE);
-                }
+                bindRow(row, item);
             }
         });
         lv.setAdapter(ad);
         lv.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
-                Dlg.bookingActions(host, shown.get(pos), null);
+                if (pos >= 0 && pos < shown.size()) actions(shown.get(pos));
             }
         });
 
-        Button fab = new Button(host);
+        // ---------- «مفيش حجوزات»
+        tvEmpty = U.tv(a, "مفيش حجوزات في اليوم ده", 13, 0xFF5C6B77, false);
+        tvEmpty.setGravity(Gravity.CENTER);
+        tvEmpty.setVisibility(View.GONE);
+
+        // ---------- زر حجز جديد
+        Button fab = new Button(a);
         fab.setText("+ حجز");
         fab.setBackgroundResource(R.drawable.bg_btn_primary);
         fab.setTextColor(0xFFFFFFFF);
@@ -101,21 +119,28 @@ public class BookingsTab extends Tab {
         fab.setAllCaps(false);
         fab.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                host.startActivity(new Intent(host, BookingFormActivity.class));
+                Intent i = new Intent(a, BookingFormActivity.class);
+                i.putExtra("date", day);
+                a.startActivity(i);
             }
         });
-        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, U.dp(host, 50));
+        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, U.dp(a, 50));
         flp.gravity = Gravity.BOTTOM | Gravity.START;
-        flp.setMargins(U.dp(host, 16), 0, U.dp(host, 16), U.dp(host, 16));
+        flp.setMargins(U.dp(a, 16), 0, U.dp(a, 16), U.dp(a, 16));
+
+        FrameLayout.LayoutParams emptyLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        emptyLp.topMargin = U.dp(a, 120);
 
         frame.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        frame.addView(tvEmpty, emptyLp);
         frame.addView(fab, flp);
         root = frame;
         return root;
     }
 
     Button navBtn(String txt) {
-        Button b = new Button(host);
+        Button b = new Button(a);
         b.setText(txt);
         b.setTextSize(20);
         b.setBackgroundResource(R.drawable.bg_btn_ghost);
@@ -124,11 +149,313 @@ public class BookingsTab extends Tab {
         return b;
     }
 
+    // ------------------------------------------------------------ التحديث
+
     @Override
     public void update() {
+        if (tvDay == null) return;   // لسه ما اتبناش
         tvDay.setText(U.dayLabel(day) + " · " + U.dmy(day));
+        List<Map<String, Object>> list = Store.bookingsOn(day);
         shown.clear();
-        shown.addAll(Store.bookingsOn(day));
+        shown.addAll(list);
+
+        int booked = 0, waiting = 0, done = 0, cancelled = 0;
+        for (Map<String, Object> b : list) {
+            String st = U.s(b, "status");
+            if ("done".equals(st)) done++;
+            else if ("cancelled".equals(st)) cancelled++;
+            else if ("arrived".equals(st) || "inchair".equals(st)) waiting++;
+            else booked++;
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append(list.size()).append(" حجز");
+        if (waiting > 0) sb.append(" · ").append(waiting).append(" مستني");
+        if (booked > 0) sb.append(" · ").append(booked).append(" لسه جاي");
+        if (done > 0) sb.append(" · ").append(done).append(" خلص");
+        if (cancelled > 0) sb.append(" · ").append(cancelled).append(" ملغي");
+        tvSummary.setText(list.isEmpty() ? "" : sb.toString());
+
+        tvEmpty.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
         ad.notifyDataSetChanged();
+    }
+
+    void bindRow(View row, Map<String, Object> b) {
+        String st = U.s(b, "status");
+        ((TextView) row.findViewById(R.id.tvTime)).setText(U.time12(U.s(b, "time")));
+        TextView tvSt = row.findViewById(R.id.tvStatus);
+        tvSt.setText(Store.statusLabel(st));
+        tvSt.setTextColor(Store.statusColor(st));
+        TextView tvName = row.findViewById(R.id.tvName);
+
+        String svc = U.s(b, "serviceName");
+        String notes = U.s(b, "notes");
+        String svcTxt = svc.isEmpty() ? notes : (notes.isEmpty() ? svc : svc + " · " + notes);
+
+        TextView tvMeta = row.findViewById(R.id.tvMeta);
+        StringBuilder meta = new StringBuilder();
+        int n = itemsOf(b).size();
+        if (n > 1) meta.append(n).append(" خدمات");
+        if (Store.can("accounts") && U.n(b, "discount") > 0.001) {
+            if (meta.length() > 0) meta.append(" · ");
+            meta.append("خصم ").append(U.num0(U.n(b, "discount")));
+        }
+        if ("cancelled".equals(st) && "noshow".equals(U.s(b, "cancelKind"))) {
+            if (meta.length() > 0) meta.append(" · ");
+            meta.append("لم يحضر");
+        }
+        // الاسم في سطر، والخدمة والتفاصيل في سطر أصغر تحته — نفس الـTextView
+        U.twoLine(tvName, U.s(b, "patientName"), meta.length() == 0 ? svcTxt : svcTxt + " · " + meta);
+
+        TextView price = row.findViewById(R.id.tvPrice);
+        if (Store.can("accounts")) {
+            price.setVisibility(View.VISIBLE);
+            price.setText(U.money(U.n(b, "price")));
+        } else {
+            price.setVisibility(View.GONE);
+        }
+
+        boolean dim = "done".equals(st) || "cancelled".equals(st);
+        row.setAlpha(dim ? 0.55f : 1f);
+    }
+
+    static List<Object> itemsOf(Map<String, Object> b) {
+        List<Object> out = new ArrayList<>();
+        Object it = b == null ? null : b.get("items");
+        if (it instanceof List) {
+            for (Object x : (List<?>) it) out.add(x);
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------ إجراءات الحجز
+
+    void actions(final Map<String, Object> b) {
+        final String id = U.s(b, "id");
+        final String st = U.s(b, "status");
+        final boolean open = !"done".equals(st) && !"cancelled".equals(st);
+
+        List<String> opts = new ArrayList<>();
+        if ("booked".equals(st)) opts.add("وصل (تسجيل حضور)");
+        if ("arrived".equals(st)) opts.add("دخل الكرسي");
+        if (open) opts.add("خلص" + (Store.can("accounts") ? " وحساب" : ""));
+        opts.add("تعديل الحجز");
+        opts.add("فتح ملف المريض");
+        if (open) opts.add("إلغاء الحجز");
+
+        new AlertDialog.Builder(a)
+                .setTitle(U.s(b, "patientName") + " · " + U.time12(U.s(b, "time")))
+                .setItems(opts.toArray(new String[0]), new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int which) {
+                        String choice = opts.get(which);
+                        if (choice.startsWith("وصل")) {
+                            Map<String, Object> p = new LinkedHashMap<>();
+                            p.put("status", "arrived");
+                            p.put("arrivedAt", U.isoNow());
+                            patch(id, p, "اتسجل حضوره");
+                        } else if (choice.startsWith("دخل الكرسي")) {
+                            Map<String, Object> p = new LinkedHashMap<>();
+                            p.put("status", "inchair");
+                            patch(id, p, "دخل الكرسي");
+                        } else if (choice.startsWith("خلص")) {
+                            checkout(b);
+                        } else if (choice.startsWith("تعديل")) {
+                            Intent i = new Intent(a, BookingFormActivity.class);
+                            i.putExtra("bookingId", id);
+                            a.startActivity(i);
+                        } else if (choice.startsWith("فتح ملف")) {
+                            PatientActivity.open(a, U.s(b, "patientId"));
+                        } else if (choice.startsWith("إلغاء")) {
+                            cancel(b);
+                        }
+                    }
+                })
+                .setNegativeButton("إغلاق", null)
+                .show();
+    }
+
+    void patch(String id, Map<String, Object> data, final String okMsg) {
+        Store.patch("bookings", id, data, new Store.After() {
+            @Override public void done(boolean success, String error) {
+                if (!success) { U.toast(a, "متحفظش: " + error); return; }
+                if (okMsg != null) U.toast(a, okMsg);
+                update();
+            }
+        });
+    }
+
+    /** إلغاء: «لم يحضر» أو «ملغي» — الحجز بيفضل في سجل اليوم زي الويب */
+    void cancel(final Map<String, Object> b) {
+        new AlertDialog.Builder(a)
+                .setTitle("إلغاء الحجز")
+                .setMessage("الحجز هيفضل في سجل اليوم، بس هيخرج من طابور النهاردة.")
+                .setPositiveButton("لم يحضر", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        Map<String, Object> p = new LinkedHashMap<>();
+                        p.put("status", "cancelled");
+                        p.put("cancelKind", "noshow");
+                        p.put("cancelledAt", U.isoNow());
+                        p.put("cancelledBy", Store.myName());
+                        patch(U.s(b, "id"), p, "اتسجل «لم يحضر»");
+                    }
+                })
+                .setNeutralButton("ملغي", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        Map<String, Object> p = new LinkedHashMap<>();
+                        p.put("status", "cancelled");
+                        p.put("cancelKind", "cancelled");
+                        p.put("cancelledAt", U.isoNow());
+                        p.put("cancelledBy", Store.myName());
+                        patch(U.s(b, "id"), p, "الحجز اتلغى");
+                    }
+                })
+                .setNegativeButton("رجوع", null)
+                .show();
+    }
+
+    // ------------------------------------------------------------ «خلص» والحساب
+
+    void checkout(final Map<String, Object> b) {
+        final String pid = U.s(b, "patientId");
+        final double price = U.round2(U.n(b, "price"));
+
+        // مساعد: مفيش أي فلوس على الشاشة — الزيارة بتتسجل والحساب عند المدير
+        if (!Store.can("accounts")) {
+            new AlertDialog.Builder(a)
+                    .setTitle("خلص الحجز")
+                    .setMessage("هيتسجل زيارة بالخدمات. الفلوس والحساب عند المدير.")
+                    .setPositiveButton("خلص", new DialogInterface.OnClickListener() {
+                        @Override public void onClick(DialogInterface d, int w) {
+                            saveVisit(b, 0, 0, "كاش", true);
+                        }
+                    })
+                    .setNegativeButton("إلغاء", null)
+                    .show();
+            return;
+        }
+
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(U.dp(a, 18), U.dp(a, 10), U.dp(a, 18), 0);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+
+        List<Object> items = itemsOf(b);
+        for (Object o : items) {
+            if (!(o instanceof Map)) continue;
+            @SuppressWarnings("unchecked") Map<String, Object> it = (Map<String, Object>) o;
+            box.addView(U.tv(a, "• " + U.s(it, "name") + " — " + U.money(U.n(it, "price")), 13, 0xFF0F1B24, false));
+        }
+        double disc = U.n(b, "discount");
+        if (disc > 0.001) box.addView(U.tv(a, "خصم " + U.money(disc), 12, 0xFF5C6B77, false));
+
+        TextView tvTotal = U.tv(a, "الإجمالي بعد الخصم: " + U.money(price), 15, 0xFF0F1B24, true);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = U.dp(a, 10);
+        box.addView(tvTotal, tlp);
+
+        box.addView(U.tv(a, "المبلغ المدفوع", 12, 0xFF5C6B77, false));
+        final EditText etPaid = new EditText(a);
+        etPaid.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        etPaid.setText(price > 0 ? String.valueOf((long) Math.round(price)) : "");
+        etPaid.setBackgroundResource(R.drawable.bg_field);
+        etPaid.setPadding(U.dp(a, 12), U.dp(a, 10), U.dp(a, 12), U.dp(a, 10));
+        etPaid.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        etPaid.setGravity(Gravity.CENTER);
+        box.addView(etPaid);
+
+        box.addView(U.tv(a, "طريقة الدفع", 12, 0xFF5C6B77, false));
+        final Spinner sp = new Spinner(a);
+        sp.setAdapter(new ArrayAdapter<>(a, android.R.layout.simple_spinner_dropdown_item, METHODS));
+        box.addView(sp);
+
+        final AlertDialog d = new AlertDialog.Builder(a)
+                .setTitle("خلص — " + U.s(b, "patientName"))
+                .setView(box)
+                .setPositiveButton("حفظ", null)
+                .setNegativeButton("إلغاء", null)
+                .create();
+        d.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override public void onShow(DialogInterface dlg) {
+                d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View x) {
+                        double paid = U.round2(U.num(etPaid.getText().toString()));
+                        if (paid < 0) paid = 0;
+                        // زي الويب: دفع أكتر من السعر مرفوض لو مفيش عليه فلوس قديمة
+                        if (price > 0 && paid > price && Store.balance(pid) <= 0.001) {
+                            U.toast(a, "المبلغ أكبر من السعر — راجع الرقم");
+                            return;
+                        }
+                        String method = sp.getSelectedItem() == null ? "كاش" : sp.getSelectedItem().toString();
+                        d.dismiss();
+                        saveVisit(b, price, paid, method, false);
+                    }
+                });
+            }
+        });
+        d.show();
+    }
+
+    /** بيعمل زيارة بالمبلغ، يقفل الحجز، ويسجل الدفعة لو فيه — نفس منطق الويب */
+    void saveVisit(final Map<String, Object> b, final double price, final double paid,
+                   final String method, final boolean hideMoney) {
+        final String pid = U.s(b, "patientId");
+        final String visitId = U.newId("v");
+
+        Map<String, Object> visit = new LinkedHashMap<>();
+        visit.put("patientId", pid);
+        visit.put("date", U.s(b, "date"));
+        visit.put("items", itemsForVisit(b, hideMoney));
+        visit.put("discount", hideMoney ? 0d : U.round2(U.n(b, "discount")));
+        visit.put("serviceId", U.s(b, "serviceId"));
+        visit.put("serviceName", U.s(b, "serviceName"));
+        visit.put("price", price);
+        visit.put("notes", U.s(b, "notes"));
+        visit.put("bookingId", U.s(b, "id"));
+        visit.put("createdAt", U.isoNow());
+
+        Store.create("visits", visitId, visit, new Store.After() {
+            @Override public void done(boolean ok, String error) {
+                if (!ok) { U.toast(a, "الزيارة متسجلتش: " + error); return; }
+                Map<String, Object> bp = new LinkedHashMap<>();
+                bp.put("status", "done");
+                bp.put("doneAt", U.isoNow());
+                Store.patch("bookings", U.s(b, "id"), bp, null);
+                update();
+                if (paid > 0 && !hideMoney) {
+                    Map<String, Object> pay = new LinkedHashMap<>();
+                    pay.put("patientId", pid);
+                    pay.put("amount", paid);
+                    pay.put("date", U.s(b, "date"));
+                    pay.put("method", method);
+                    pay.put("note", "حساب الحجز");
+                    pay.put("visitId", visitId);
+                    pay.put("by", Store.myName());
+                    pay.put("createdAt", U.isoNow());
+                    Store.create("payments", U.newId("pay"), pay, new Store.After() {
+                        @Override public void done(boolean ok2, String error2) {
+                            U.toast(a, ok2 ? "الحجز خلص والفلوس اتسجلت" : "الزيارة اتسجلت بس الدفعة فشلت: " + error2);
+                            update();
+                        }
+                    });
+                } else {
+                    U.toast(a, hideMoney ? "الحجز خلص — الحساب عند المدير" : "الحجز خلص — اتسجل زيارة");
+                }
+            }
+        });
+    }
+
+    /** سطور الزيارة: نفس خدمات الحجز. للمساعد من غير أي أسعار */
+    List<Object> itemsForVisit(Map<String, Object> b, boolean hideMoney) {
+        List<Object> out = new ArrayList<>();
+        for (Object o : itemsOf(b)) {
+            if (!(o instanceof Map)) continue;
+            @SuppressWarnings("unchecked") Map<String, Object> it = (Map<String, Object>) o;
+            Map<String, Object> copy = new LinkedHashMap<>();
+            copy.put("serviceId", U.s(it, "serviceId"));
+            copy.put("name", U.s(it, "name"));
+            copy.put("price", hideMoney ? 0d : U.round2(U.n(it, "price")));
+            out.add(copy);
+        }
+        return out;
     }
 }

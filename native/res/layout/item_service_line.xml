@@ -3,9 +3,15 @@
     android:layout_width="match_parent" android:layout_height="wrap_content"
     android:orientation="horizontal" android:gravity="center_vertical"
     android:paddingTop="6dp" android:paddingBottom="6dp" android:layoutDirection="rtl">
-    <TextView android:id="@+id/tvName" android:layout_width="0dp" android:layout_height="wrap_content"
-        android:layout_weight="1" android:textSize="14sp" android:textColor="@color/text"
-        android:singleLine="true" android:ellipsize="end"/>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:orientation="vertical">
+        <TextView android:id="@+id/tvName" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="14sp" android:textColor="@color/text"
+            android:singleLine="true" android:ellipsize="end"/>
+        <TextView android:id="@+id/tvNote" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="11sp" android:textColor="@color/warn" android:visibility="gone"
+            android:maxLines="2"/>
+    </LinearLayout>
     <EditText android:id="@+id/etPrice" style="@style/Field"
         android:layout_width="92dp" android:layout_height="wrap_content"
         android:inputType="numberDecimal" android:layout_marginTop="0dp" android:padding="8dp"

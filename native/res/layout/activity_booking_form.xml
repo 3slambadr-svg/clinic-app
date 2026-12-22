@@ -19,6 +19,7 @@
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical" android:padding="12dp">
 
+            <!-- المريض -->
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" android:background="@drawable/bg_card" android:padding="14dp">
 
@@ -30,6 +31,9 @@
                 <TextView android:id="@+id/tvPatient" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:textColor="@color/primary_dark" android:textSize="14sp" android:textStyle="bold"
                     android:layout_marginTop="6dp" android:visibility="gone"/>
+                <TextView android:id="@+id/tvPatientInfo" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="@color/muted" android:textSize="12sp"
+                    android:layout_marginTop="2dp" android:visibility="gone"/>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="أو مريض جديد" android:textSize="12sp" android:textColor="@color/muted"
                     android:layout_marginTop="10dp"/>
@@ -45,6 +49,7 @@
                     android:hint="العنوان (اختياري)" android:singleLine="true"/>
             </LinearLayout>
 
+            <!-- الخدمات -->
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" android:background="@drawable/bg_card" android:padding="14dp"
                 android:layout_marginTop="10dp">
@@ -57,24 +62,29 @@
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:text="+ ضيف خدمة" android:layout_marginTop="6dp"/>
 
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="8dp">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content"
-                        android:layout_weight="1" android:text="الإجمالي" android:textSize="13sp"
-                        android:textColor="@color/muted"/>
-                    <TextView android:id="@+id/tvTotal" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:textSize="17sp" android:textStyle="bold" android:textColor="@color/text"
-                        android:layoutDirection="ltr"/>
-                </LinearLayout>
+                <LinearLayout android:id="@+id/llTotals" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:orientation="vertical">
 
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="خصم" android:textSize="12sp" android:textColor="@color/muted"
-                    android:layout_marginTop="6dp"/>
-                <EditText android:id="@+id/etDiscount" style="@style/Field"
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:hint="0" android:inputType="numberDecimal" android:singleLine="true"/>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="8dp">
+                        <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                            android:layout_weight="1" android:text="الإجمالي بعد الخصم" android:textSize="13sp"
+                            android:textColor="@color/muted"/>
+                        <TextView android:id="@+id/tvTotal" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:textSize="17sp" android:textStyle="bold" android:textColor="@color/text"
+                            android:layoutDirection="ltr"/>
+                    </LinearLayout>
+
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="خصم (اختياري)" android:textSize="12sp" android:textColor="@color/muted"
+                        android:layout_marginTop="6dp"/>
+                    <EditText android:id="@+id/etDiscount" style="@style/Field"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:hint="0" android:inputType="numberDecimal" android:singleLine="true"/>
+                </LinearLayout>
             </LinearLayout>
 
+            <!-- الميعاد -->
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" android:background="@drawable/bg_card" android:padding="14dp"
                 android:layout_marginTop="10dp">
@@ -93,6 +103,56 @@
                 <EditText android:id="@+id/etNotes" style="@style/Field"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:hint="ملاحظات (اختياري)" android:minLines="2" android:gravity="top|start"/>
+            </LinearLayout>
+
+            <!-- المتابعة -->
+            <LinearLayout android:id="@+id/cardFollowup" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical"
+                android:background="@drawable/bg_card" android:padding="14dp" android:layout_marginTop="10dp">
+
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="متابعة بعد قد إيه؟" android:textSize="13sp" android:textStyle="bold"
+                    android:textColor="@color/text"/>
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="دوس على المدة وهو بيحسب الميعاد الجاي لوحده. مش لازم متابعة — سيبها على «بدون»."
+                    android:textSize="11sp" android:textColor="@color/muted" android:layout_marginTop="2dp"/>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:layout_marginTop="8dp">
+                    <Button android:id="@+id/btnFuNone" style="@style/BtnGhost"
+                        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                        android:text="بدون" android:textSize="13sp"/>
+                    <Button android:id="@+id/btnFu1" style="@style/BtnGhost"
+                        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                        android:text="كل يوم" android:textSize="13sp" android:layout_marginStart="6dp"/>
+                    <Button android:id="@+id/btnFu2" style="@style/BtnGhost"
+                        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                        android:text="يومين" android:textSize="13sp" android:layout_marginStart="6dp"/>
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:layout_marginTop="6dp">
+                    <Button android:id="@+id/btnFu7" style="@style/BtnGhost"
+                        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                        android:text="أسبوع" android:textSize="13sp"/>
+                    <Button android:id="@+id/btnFu15" style="@style/BtnGhost"
+                        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                        android:text="15 يوم" android:textSize="13sp" android:layout_marginStart="6dp"/>
+                    <Button android:id="@+id/btnFu30" style="@style/BtnGhost"
+                        android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                        android:text="شهر" android:textSize="13sp" android:layout_marginStart="6dp"/>
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/rowFuDate" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:orientation="horizontal"
+                    android:gravity="center_vertical" android:layout_marginTop="8dp" android:visibility="gone">
+                    <TextView android:id="@+id/tvFuDate" android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1" android:textSize="13sp" android:textStyle="bold"
+                        android:textColor="@color/primary_dark"/>
+                    <Button android:id="@+id/btnFuDate" style="@style/BtnSoft"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="غيّر التاريخ" android:textSize="12sp"/>
+                </LinearLayout>
             </LinearLayout>
 
             <Button android:id="@+id/btnSave" style="@style/BtnPrimary"
