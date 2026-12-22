@@ -50,7 +50,7 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
 <main>
   <section class="deadline" aria-label="التسليم النهائي بعد">
     <h2>التسليم النهائي بعد</h2>
-    <time class="deadline-time" id="deliveryCountdown" datetime="2026-12-23T12:00:00+02:00">٠ يوم · ٢٢ ساعة · ١٥ دقيقة · ٤١ ثانية</time>
+    <time class="deadline-time" id="deliveryCountdown" datetime="2026-12-22T22:20:56+02:00">٢٢/١٢/٢٠٢٦ · 22:20 م · القاهرة</time>
   </section>
 
   <h1>متابعة شغل تطبيق العيادة</h1>
@@ -163,7 +163,7 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
 
   <section>
     <h2>آخر تحديث</h2>
-    <time class="stamp" id="pageUpdated" datetime="2026-12-22T22:30:00+02:00">٢٢/١٢/٢٠٢٦ · ١٠:٣٠ م · القاهرة</time>
+    <time class="stamp" id="pageUpdated" datetime="2026-12-22T22:20:56+02:00">22/12/2026 · ١٠:٢٠ م · القاهرة</time>
   </section>
 </main>
 <script>
@@ -181,12 +181,7 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
   const currentTime = new Intl.DateTimeFormat('ar-EG-u-nu-arab', {...timeOptions, second:'2-digit'});
   const shortTime = new Intl.DateTimeFormat('ar-EG-u-nu-arab', timeOptions);
   const arabicDigits = value => String(value).replace(/[0-9]/g, digit => '٠١٢٣٤٥٦٧٨٩'[Number(digit)]);
-  function updateItemCounts() {
-    document.getElementById('appCount').textContent = arabicDigits(document.querySelectorAll('section#appItemsSection > ul.items > li.item').length);
-    document.getElementById('updatedCount').textContent = arabicDigits(document.querySelectorAll('section#updatedItemsSection > ul.items > li.item').length);
-    document.getElementById('workCount').textContent = arabicDigits(document.querySelectorAll('section#workItemsSection > ul.items > li.item').length);
-  }
-  updateItemCounts();
+  // الأرقام دي نتايج الفحص النهائي، مكتوبة هنا ومش بتتحسب من عدد الصفوف.
   const deliveryView = document.getElementById('deliveryCountdown');
   const deliveryAt = new Date(deliveryView.dateTime).getTime();
   let deliveryInterval = null;
