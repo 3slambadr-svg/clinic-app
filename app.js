@@ -6,7 +6,15 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.3 · 20261222GD';
+const APP_VERSION = '1.0.4 · 20261222GE';
+// علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
+// من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
+try {
+  var __vm = document.createElement('meta');
+  __vm.setAttribute('name', 'app-version');
+  __vm.setAttribute('content', APP_VERSION);
+  document.head.appendChild(__vm);
+} catch (e) {}
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
