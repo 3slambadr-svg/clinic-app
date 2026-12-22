@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:layoutDirection="rtl" android:background="@color/bg">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@color/primary" android:paddingStart="12dp" android:paddingEnd="6dp">
+        <ImageView android:layout_width="26dp" android:layout_height="26dp"
+            android:src="@mipmap/ic_launcher" android:contentDescription="@string/app_name"/>
+        <TextView android:id="@+id/tvClinic" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="8dp" android:text="@string/app_name"
+            android:textColor="@color/white" android:textSize="14sp" android:textStyle="bold"
+            android:singleLine="true" android:ellipsize="end"/>
+        <ImageView android:id="@+id/btnRefresh" android:layout_width="40dp" android:layout_height="40dp"
+            android:padding="9dp" android:src="@drawable/ic_refresh" android:tint="@color/white"
+            android:contentDescription="تحديث" android:background="?android:attr/selectableItemBackground"/>
+        <ImageView android:id="@+id/btnLogout" android:layout_width="40dp" android:layout_height="40dp"
+            android:padding="9dp" android:src="@drawable/ic_logout" android:tint="@color/white"
+            android:contentDescription="خروج" android:background="?android:attr/selectableItemBackground"/>
+    </LinearLayout>
+
+    <FrameLayout android:id="@+id/content" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1"/>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="58dp"
+        android:orientation="horizontal" android:background="@color/surface">
+
+        <LinearLayout android:id="@+id/navBookings" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:orientation="vertical" android:gravity="center"
+            android:background="?android:attr/selectableItemBackground">
+            <ImageView android:id="@+id/icNavBookings" android:layout_width="22dp" android:layout_height="22dp"
+                android:src="@drawable/ic_bookings" android:tint="@color/muted"/>
+            <TextView android:id="@+id/txNavBookings" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="الحجوزات" android:textSize="11sp" android:textColor="@color/muted"/>
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/navPatients" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:orientation="vertical" android:gravity="center"
+            android:background="?android:attr/selectableItemBackground">
+            <ImageView android:id="@+id/icNavPatients" android:layout_width="22dp" android:layout_height="22dp"
+                android:src="@drawable/ic_patients" android:tint="@color/muted"/>
+            <TextView android:id="@+id/txNavPatients" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="المرضى" android:textSize="11sp" android:textColor="@color/muted"/>
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/navPayments" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:orientation="vertical" android:gravity="center"
+            android:background="?android:attr/selectableItemBackground">
+            <ImageView android:id="@+id/icNavPayments" android:layout_width="22dp" android:layout_height="22dp"
+                android:src="@drawable/ic_payments" android:tint="@color/muted"/>
+            <TextView android:id="@+id/txNavPayments" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="المدفوعات" android:textSize="11sp" android:textColor="@color/muted"/>
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/navAccount" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:orientation="vertical" android:gravity="center"
+            android:background="?android:attr/selectableItemBackground">
+            <ImageView android:id="@+id/icNavAccount" android:layout_width="22dp" android:layout_height="22dp"
+                android:src="@drawable/ic_account" android:tint="@color/muted"/>
+            <TextView android:id="@+id/txNavAccount" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="حسابي" android:textSize="11sp" android:textColor="@color/muted"/>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

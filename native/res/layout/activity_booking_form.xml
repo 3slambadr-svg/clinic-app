@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:layoutDirection="rtl" android:background="@color/bg">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@color/primary" android:paddingStart="6dp" android:paddingEnd="12dp">
+        <ImageView android:id="@+id/btnBack" android:layout_width="40dp" android:layout_height="40dp"
+            android:padding="9dp" android:src="@drawable/ic_back" android:tint="@color/white"
+            android:contentDescription="رجوع" android:background="?android:attr/selectableItemBackground"/>
+        <TextView android:id="@+id/tvTitle" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="6dp" android:text="حجز جديد"
+            android:textColor="@color/white" android:textSize="16sp" android:textStyle="bold"/>
+    </LinearLayout>
+
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:padding="12dp">
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:background="@drawable/bg_card" android:padding="14dp">
+
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="المريض" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/text"/>
+                <Button android:id="@+id/btnPickPatient" style="@style/BtnSoft"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="اختار مريض موجود" android:layout_marginTop="8dp"/>
+                <TextView android:id="@+id/tvPatient" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="@color/primary_dark" android:textSize="14sp" android:textStyle="bold"
+                    android:layout_marginTop="6dp" android:visibility="gone"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="أو مريض جديد" android:textSize="12sp" android:textColor="@color/muted"
+                    android:layout_marginTop="10dp"/>
+                <EditText android:id="@+id/etNewName" style="@style/Field"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:hint="اسم المريض" android:singleLine="true"/>
+                <EditText android:id="@+id/etNewPhone" style="@style/Field"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:hint="الموبايل" android:inputType="phone" android:layoutDirection="ltr"
+                    android:gravity="start" android:singleLine="true"/>
+                <EditText android:id="@+id/etAddress" style="@style/Field"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:hint="العنوان (اختياري)" android:singleLine="true"/>
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:background="@drawable/bg_card" android:padding="14dp"
+                android:layout_marginTop="10dp">
+
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="الخدمات" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/text"/>
+                <LinearLayout android:id="@+id/llServices" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="6dp"/>
+                <Button android:id="@+id/btnAddService" style="@style/BtnSoft"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="+ ضيف خدمة" android:layout_marginTop="6dp"/>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="8dp">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1" android:text="الإجمالي" android:textSize="13sp"
+                        android:textColor="@color/muted"/>
+                    <TextView android:id="@+id/tvTotal" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:textSize="17sp" android:textStyle="bold" android:textColor="@color/text"
+                        android:layoutDirection="ltr"/>
+                </LinearLayout>
+
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="خصم" android:textSize="12sp" android:textColor="@color/muted"
+                    android:layout_marginTop="6dp"/>
+                <EditText android:id="@+id/etDiscount" style="@style/Field"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:hint="0" android:inputType="numberDecimal" android:singleLine="true"/>
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:background="@drawable/bg_card" android:padding="14dp"
+                android:layout_marginTop="10dp">
+
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="الميعاد" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/text"/>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:layout_marginTop="6dp">
+                    <Button android:id="@+id/btnDate" style="@style/BtnGhost"
+                        android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1" android:text="التاريخ"/>
+                    <Button android:id="@+id/btnTime" style="@style/BtnGhost"
+                        android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1" android:text="الوقت" android:layout_marginStart="8dp"/>
+                </LinearLayout>
+                <EditText android:id="@+id/etNotes" style="@style/Field"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:hint="ملاحظات (اختياري)" android:minLines="2" android:gravity="top|start"/>
+            </LinearLayout>
+
+            <Button android:id="@+id/btnSave" style="@style/BtnPrimary"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="حفظ الحجز" android:layout_marginTop="12dp" android:layout_marginBottom="18dp"/>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

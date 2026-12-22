@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:paddingTop="6dp" android:paddingBottom="6dp" android:layoutDirection="rtl">
+    <TextView android:id="@+id/tvName" android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:textSize="14sp" android:textColor="@color/text"
+        android:singleLine="true" android:ellipsize="end"/>
+    <EditText android:id="@+id/etPrice" style="@style/Field"
+        android:layout_width="92dp" android:layout_height="wrap_content"
+        android:inputType="numberDecimal" android:layout_marginTop="0dp" android:padding="8dp"
+        android:textSize="14sp" android:layoutDirection="ltr" android:gravity="center" android:singleLine="true"/>
+    <ImageView android:id="@+id/btnDel" android:layout_width="34dp" android:layout_height="34dp"
+        android:padding="8dp" android:src="@drawable/ic_close" android:tint="@color/danger"
+        android:contentDescription="مسح" android:layout_marginStart="4dp"/>
+</LinearLayout>
