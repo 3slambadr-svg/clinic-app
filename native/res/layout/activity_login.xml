@@ -94,7 +94,7 @@
             </LinearLayout>
 
             <TextView android:id="@+id/tvHint" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="نفس حساب العيادة بتاع صفحة الويب — نفس البيانات"
+                android:text="نفس حساب العيادة بتاع صفحة الويب · نفس البيانات"
                 android:textColor="@color/muted" android:textSize="12sp" android:gravity="center"
                 android:layout_marginTop="14dp"/>
         </LinearLayout>
