@@ -56,8 +56,8 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
   <h1>متابعة شغل تطبيق العيادة</h1>
 
   <section class="clock" aria-label="وقت الصفحة">
-    <div class="clock-row"><span class="clock-label">الساعة دلوقتي</span><time class="clock-value" id="clockNow">٥:٥٧:٢٩ م</time></div>
-    <div class="clock-row"><span class="clock-label">آخر تحديث</span><time class="clock-value" id="clockLast">٥:٥٧ م</time></div>
+    <div class="clock-row"><span class="clock-label">الساعة دلوقتي</span><time class="clock-value" id="clockNow">٦:١٦:٢٥ م</time></div>
+    <div class="clock-row"><span class="clock-label">آخر تحديث</span><time class="clock-value" id="clockLast">٦:١٦ م</time></div>
     <div class="clock-row"><span class="clock-label">التحديث الجاي بعد</span><time class="clock-value" id="refreshCountdown">١:٠٠</time></div>
     <p class="clock-note" id="refreshDue" hidden>التحديث مستني</p>
   </section>
@@ -65,7 +65,7 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
   <section class="now" aria-label="تجربتك النهاردة">
     <h2>تجربتك النهاردة</h2>
     <p>طلعت من تجربتك ٣٢ ملاحظة. واللي اتعدل هيوصلك في النسخة الجاية، والباقي لسه شغالين عليه.</p>
-    <p>آخر دفعة: كروت الرئيسية الليلية بقت ليلية فعلًا، وشريط الحالة بقى متماشي مع الوضع، والحجز بقى بيحفظ بالكشف لوحده من غير ما يجبرك تضيف خدمة.</p>
+    <p>آخر دفعة: الإشعارات بقت بتوصل لحظة الحجز والدفعة، والجرس بقى بيفتح قايمة الإشعارات نفسها، والبحث بقى عدسة بتتفتح بأنيميشن، والحركة بقت في التطبيق كله.</p>
     <ul class="items">
       <li class="item"><div class="item-head"><h3 class="item-name">الوضع الليلي كان شغال في الإعدادات بس</h3><span class="state work">شغال في التطبيق كله ما عدا شاشة الدخول والمستلزمات</span></div><p>الشاشات، والشريط اللي فوق، والشريط اللي تحت، والكروت، والنوافذ بقوا ليلي. فاضل شاشة الدخول وشاشات المستلزمات.</p></li>
       <li class="item"><div class="item-head"><h3 class="item-name">التحية كانت ثابتة «نهارك سعيد»</h3><span class="state ready">اتعدّلت</span></div><p>بقت صباح الخير قبل ١٢، ونهارك سعيد لحد ٥، ومساء الخير بعدها — وباسمك الأول صح.</p></li>
@@ -80,7 +80,7 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
 
   <section class="counts" aria-label="ملخص الشغل">
     <div class="count-row"><span class="count-num" id="appCount">١٢</span><span class="count-label">شغال في التطبيق</span></div>
-    <div class="count-row"><span class="count-num" id="updatedCount">٢٣</span><span class="count-label">اتعدّل بعد تجربتك</span></div>
+    <div class="count-row"><span class="count-num" id="updatedCount">٣٠</span><span class="count-label">اتعدّل بعد تجربتك</span></div>
     <div class="count-row"><span class="count-num" id="workCount">١٠</span><span class="count-label">شغالين عليه دلوقتي</span></div>
   </section>
 
@@ -126,7 +126,13 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
       <li class="item"><div class="item-head"><h3 class="item-name">شاشة الدخول</h3><span class="state ready">اتعدّل</span></div><p>السطر تحت بقى «بياناتك على السحابة، ونسخة بتتعمل من الإعدادات.»</p></li>
       <li class="item"><div class="item-head"><h3 class="item-name">كارت درايف</h3><span class="state ready">اتعدّل</span></div><p>بقى بيقول «مش مربوط» بصدق، بدل ما يوعد بحاجة مش شغالة.</p></li>      <li class="item"><div class="item-head"><h3 class="item-name">كروت الرئيسية في الوضع الليلي</h3><span class="state ready">اتعدّلت</span></div><p>«طابور النهاردة» و«متابعات قريبة» كانوا لسه فاتحين على صفحة ليلية. بقوا ليلية زي باقي الشاشة، وكل الكروت اللي كانت فاتحة اتظبطت.</p></li>
       <li class="item"><div class="item-head"><h3 class="item-name">شريط الحالة اللي فوق</h3><span class="state ready">اتعدّل</span></div><p>كان أخضر على طول. بقى أسود متماشي مع التطبيق في الليلي، وتيال في النهاري، وأيقونات الساعة والبطارية بقت فاتحة في الليلي عشان تبان.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الحجز كان بيجبرك تضيف خدمة</h3><span class="state ready">اتعدّل</span></div><p>بقى يحفظ بالكشف لوحده. الخدمات في الحجز بقت اختياري، وإضافة باقي الخدمات مكانها وقت الدفع بعد الكرسي.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الحجز كان بيجبرك تضيف خدمة</h3><span class="state ready">اتعدّل</span></div><p>بقى يحفظ بالكشف لوحده. الخدمات في الحجز بقت اختياري، وإضافة باقي الخدمات مكانها وقت الدفع بعد الكرسي.</p></li>      <li class="item"><div class="item-head"><h3 class="item-name">الإشعارات مكانتش بتوصل خالص</h3><span class="state ready">اتعدّلت</span></div><p>مكانش فيه أي حاجة بتراقب الحجز والدفعة. بقى فيه خدمة بتسأل السحابة كل دقيقة، وأول ما يجي حجز أو دفعة بيطلع إشعار على طول بنفس كلام الصفحة — حتى لو الحجز اتسجل من نفس الموبايل.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الجرس كان بيفتح شاشة الحالة</h3><span class="state ready">اتعدّل</span></div><p>بقى بيفتح قايمة الإشعارات نفسها، والدوس على أي إشعار بيفتح المريض، والرقم على الجرس هو عدد اللي في القايمة. شاشة الحالة بقت جوه القايمة تحت.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">البحث في الشريط</h3><span class="state ready">اتعدّل</span></div><p>بقى عدسة بدل خانة دائمة، وبيتفتح بأنيميشن، والمسافات بين الأيقونات اتظبطت. وبيدور على المرضى بس — الأدوية في بحث الروشتة.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الحركة في التطبيق</h3><span class="state ready">اتعدّلت</span></div><p>الكروت بتدخل واحد ورا التاني، والزرار بينضغط لـ٠٫٩٤، وأرقام الرئيسية بتطلع بالعد، وشارة الجرس بتنبض، والتاب بيتقلب بكروس فيد.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">وقت النسخة الاحتياطية كان متأخر ساعتين</h3><span class="state ready">اتعدّل</span></div><p>الوقت كان بيتكتب محلي ومتعلّم إنه UTC. بقى UTC حقيقي، والنسخ القديمة اتصلّح وقتها.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الحذف كان بيسيب صفوف معلّقة</h3><span class="state ready">اتعدّل</span></div><p>حذف المريض بقى بيمسح زياراته ودفعاته ومتابعاته وروشتاته، والتقارير بقت تتجاهل أي صف مالوش مريض، والأرقام بتتحسب من اللي موجود فعلًا.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">كارت المتابعة كان طويل وفاضي</h3><span class="state ready">اتعدّل</span></div><p>بقى زي الصفحة: الاسم والتاريخ والمبلغ على اليمين، وأزرار حضر/لم يحضر/إلغاء في عمود على الشمال، وسطر إجراءات تحت.</p></li>
     </ul>
   </section>
 
@@ -153,7 +159,7 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
 
   <section>
     <h2>آخر تحديث</h2>
-    <time class="stamp" id="pageUpdated" datetime="2026-12-22T17:57:29+02:00">٢٢/١٢/٢٠٢٦ · ٥:٥٧ م · القاهرة</time>
+    <time class="stamp" id="pageUpdated" datetime="2026-12-22T18:16:25+02:00">٢٢/١٢/٢٠٢٦ · ٦:١٦ م · القاهرة</time>
   </section>
 </main>
 <script>
