@@ -56,8 +56,8 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
   <h1>متابعة شغل تطبيق العيادة</h1>
 
   <section class="clock" aria-label="وقت الصفحة">
-    <div class="clock-row"><span class="clock-label">الساعة دلوقتي</span><time class="clock-value" id="clockNow">٥:٣٤:٤٦ م</time></div>
-    <div class="clock-row"><span class="clock-label">آخر تحديث</span><time class="clock-value" id="clockLast">٥:٣٤ م</time></div>
+    <div class="clock-row"><span class="clock-label">الساعة دلوقتي</span><time class="clock-value" id="clockNow">٥:٤٧:٥٥ م</time></div>
+    <div class="clock-row"><span class="clock-label">آخر تحديث</span><time class="clock-value" id="clockLast">٥:٤٧ م</time></div>
     <div class="clock-row"><span class="clock-label">التحديث الجاي بعد</span><time class="clock-value" id="refreshCountdown">١:٠٠</time></div>
     <p class="clock-note" id="refreshDue" hidden>التحديث مستني</p>
   </section>
@@ -65,7 +65,7 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
   <section class="now" aria-label="تجربتك النهاردة">
     <h2>تجربتك النهاردة</h2>
     <p>طلعت من تجربتك ٣٢ ملاحظة. واللي اتعدل هيوصلك في النسخة الجاية، والباقي لسه شغالين عليه.</p>
-    <p>آخر دفعة اشتغلت على الوضع الليلي في التطبيق كله ما عدا شاشة الدخول والمستلزمات، والتحية، وزرار «حجز جديد»، وبلكاتات الرئيسية، وصف المريض.</p>
+    <p>آخر دفعة: التقارير بقت زي صفحة الويب بالحرف، والنسخ الاحتياطي بقى شغال فعلًا في السحابة، والخدمات والأدوية بتتضاف وتتعدل وتتمسح من التطبيق، وسجل الأخطاء بقى بيسجل.</p>
     <ul class="items">
       <li class="item"><div class="item-head"><h3 class="item-name">الوضع الليلي كان شغال في الإعدادات بس</h3><span class="state work">شغال في التطبيق كله ما عدا شاشة الدخول والمستلزمات</span></div><p>الشاشات، والشريط اللي فوق، والشريط اللي تحت، والكروت، والنوافذ بقوا ليلي. فاضل شاشة الدخول وشاشات المستلزمات.</p></li>
       <li class="item"><div class="item-head"><h3 class="item-name">التحية كانت ثابتة «نهارك سعيد»</h3><span class="state ready">اتعدّلت</span></div><p>بقت صباح الخير قبل ١٢، ونهارك سعيد لحد ٥، ومساء الخير بعدها — وباسمك الأول صح.</p></li>
@@ -80,8 +80,8 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
 
   <section class="counts" aria-label="ملخص الشغل">
     <div class="count-row"><span class="count-num" id="appCount">١٢</span><span class="count-label">شغال في التطبيق</span></div>
-    <div class="count-row"><span class="count-num" id="updatedCount">١٢</span><span class="count-label">اتعدّل بعد تجربتك</span></div>
-    <div class="count-row"><span class="count-num" id="workCount">١٥</span><span class="count-label">شغالين عليه دلوقتي</span></div>
+    <div class="count-row"><span class="count-num" id="updatedCount">٢٠</span><span class="count-label">اتعدّل بعد تجربتك</span></div>
+    <div class="count-row"><span class="count-num" id="workCount">١٠</span><span class="count-label">شغالين عليه دلوقتي</span></div>
   </section>
 
   <section id="appItemsSection">
@@ -117,6 +117,14 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
       <li class="item"><div class="item-head"><h3 class="item-name">زرار الإشعارات</h3><span class="state ready">اتعدّل</span></div><p>ما بقاش يقفل التطبيق لما تضغط عليه.</p></li>
       <li class="item"><div class="item-head"><h3 class="item-name">الحسابات</h3><span class="state ready">اتعدّلت</span></div><p>سطر المتأخرين بقى مضبوط.</p></li>
       <li class="item"><div class="item-head"><h3 class="item-name">زرار الواتساب واسم المريض</h3><span class="state ready">اتعدّل</span></div><p>بيفتح محادثة المريض باسمه الصح.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">النسخ الاحتياطي</h3><span class="state ready">اتعدّل</span></div><p>«نسخة دلوقتي» بقى بيعمل نسخة كاملة بكل بيانات العيادة في نفس قاعدة البيانات السحابية، وآخر ١٥ نسخة بتتحفظ والأقدم بيتشال. وكمان نسخة بتتعمل لوحدها أول ما تفتح التطبيق لو آخر نسخة عدّت ١٢ ساعة.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الاسترجاع</h3><span class="state ready">اتعدّل</span></div><p>جنب كل نسخة زرار «استعادة»، وبيتأكد منك مرتين، والتاني بيقول بالحرف إن البيانات الحالية هتتستبدل ومش ممكن التراجع.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">نسخة على الجهاز</h3><span class="state ready">اتعدّلت</span></div><p>«تنزيل نسخة (JSON)» بينزّل ملف بكل البيانات في التنزيلات، و«استيراد نسخة» بيرجّعه من ملف بعد تأكيدين.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">الخدمات والأسعار</h3><span class="state ready">اتعدّلت</span></div><p>«+ خدمة» بيفتح نافذة الاسم والسعر، ودوس على أي خدمة تعدّلها أو تمسحها — كله محفوظ على السحابة.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">قائمة الأدوية</h3><span class="state ready">اتعدّلت</span></div><p>«+ دواء» بيفتح نافذة الاسم والجرعة المعتادة، ودوس على أي دوا تعدّله أو تمسحه.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">سجل الأخطاء</h3><span class="state ready">اتعدّل</span></div><p>كان بيفضل صفر لأنه مكانش بيسجل حاجة. بقى بيسجل آخر ٢٠ حاجة فشلت على الجهاز، و«مسح السجل» بيمسحهم فعلًا.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">شاشة الدخول</h3><span class="state ready">اتعدّل</span></div><p>السطر تحت بقى «بياناتك على السحابة، ونسخة بتتعمل من الإعدادات.»</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">كارت درايف</h3><span class="state ready">اتعدّل</span></div><p>بقى بيقول «مش مربوط» بصدق، بدل ما يوعد بحاجة مش شغالة.</p></li>
     </ul>
   </section>
 
@@ -130,25 +138,20 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
       <li class="item"><div class="item-head"><h3 class="item-name">جرس الإشعارات</h3><span class="state work">شغالين عليه</span></div><p>هيفتح قايمة تبين مين متأخر وعليه كام.</p></li>
       <li class="item"><div class="item-head"><h3 class="item-name">أيقونة الإشعارات في شريط الحالة</h3><span class="state work">شغالين عليها</span></div><p>بنكبرها لأكبر حجم ممكن يسمح بيه الموبايل.</p></li>
       <li class="item"><div class="item-head"><h3 class="item-name">التحكم في أيقونة الإشعارات</h3><span class="state work">شغالين عليه</span></div><p>بنتأكد إذا المشكلة في الجرس ولا الأيقونة اللي جنب الساعة.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">النسخ الاحتياطي على درايف</h3><span class="state work">شغالين عليه</span></div><p>الربط متصل، ولسه مفيش نسخة مرفوعة؛ بنظبط أول نسخة.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">نسخ بدون ربط</h3><span class="state work">شغالين عليه</span></div><p>هنشيل الجزء ده عشان درايف بقى متوصل جوه التطبيق.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الاسترجاع والرفع اليدوي من درايف</h3><span class="state work">شغالين عليه</span></div><p>هنضيف آخر ٣ نسخ بالتاريخ والوقت والحجم، عشان تقدر ترفع أو تسترجع النسخة اللي تختارها.</p></li>
+      <li class="item"><div class="item-head"><h3 class="item-name">النسخ الاحتياطي على درايف</h3><span class="state work">شغالين عليه</span></div><p>محتاج خطوة واحدة على حساب جوجل بتاعك (تفعيل الدخول بجوجل في Firebase، وإنشاء OAuth client، وتفعيل Drive API). لحد ما تتظبط، النسخ شغال في السحابة.</p></li>
       <li class="item"><div class="item-head"><h3 class="item-name">الإصدار</h3><span class="state work">شغالين عليه</span></div><p>هنظبط السطر اللي تحت عشان يظهر فيه رقم الإصدار بدل ما يبقى فاضي.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">تحديث التطبيق</h3><span class="state work">شغالين عليه</span></div><p>هنشيل البلوك، لأن التحديثات بتوصلك من عندنا مش من التطبيق.</p></li>
       <li class="item"><div class="item-head"><h3 class="item-name">حركة الأيقونات</h3><span class="state work">شغالين عليها</span></div><p>هنخليها زي حركة صفحة الويب بالظبط.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">المستلزمات</h3><span class="state work">شغالين عليها</span></div><p>بنعمل الشاشة الجديدة ببياناتها عشان تتابع الموجود والناقص.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">حضور المساعدين</h3><span class="state work">شغالين عليه</span></div><p>يوضحلك المساعد فاتح ولا قافل، وآخر ظهور له.</p></li>
     </ul>
   </section>
 
   <section class="wait">
     <h2>مستني منك</h2>
-    <p>مفيش حاجة عليك دلوقتي — النسخة الجديدة هتوصلك تركّبها.</p>
+    <p>حاجتين صغيرين: دوس «نسخة دلوقتي» مرة واحدة في الإعدادات وقول لنا الرسالة طلعت إيه، ولو عايز درايف يشتغل محتاجين الخطوة اللي على حساب جوجل بتاعك.</p>
   </section>
 
   <section>
     <h2>آخر تحديث</h2>
-    <time class="stamp" id="pageUpdated" datetime="2026-12-22T17:34:46+02:00">٢٢/١٢/٢٠٢٦ · ٥:٣٤ م · القاهرة</time>
+    <time class="stamp" id="pageUpdated" datetime="2026-12-22T17:47:55+02:00">٢٢/١٢/٢٠٢٦ · ٥:٤٧ م · القاهرة</time>
   </section>
 </main>
 <script>
