@@ -111,10 +111,22 @@
       by: opts.by || '',
       app: opts.app || ''
     };
+    // المستند بيتكتب الأول بحالة «ناقصة»: لو أي جزء فشل، النسخة تفضل متعلّمة ناقصة
+    // وما تتعرضش للاسترجاع، وما نمسحش نسخة قديمة سليمة عشانها.
+    meta.complete = false;
     await fs.setBackup(meta);
-    for (let i = 0; i < parts.length; i++) await fs.setPart(id, i, { data: parts[i] });
+    try {
+      for (let i = 0; i < parts.length; i++) await fs.setPart(id, i, { data: parts[i] });
+    } catch (e) {
+      try { await fs.setBackup(Object.assign({}, meta, { complete: false, failedAt: new Date().toISOString(), error: String((e && e.message) || e) })); } catch (e2) {}
+      return { failed: true, error: String((e && e.message) || e), meta: meta };
+    }
+    // اتأكدنا إن الأجزاء كلها اتكتبت — بعد كده بس نعلّمها كاملة ونسمح بالدوران
+    meta.complete = true;
+    meta.completedAt = new Date().toISOString();
+    await fs.setBackup(meta);
     const list = await fs.listBackups();
-    const old = toRotate(list);
+    const old = toRotate(list.filter(function (b) { return b && b.complete !== false; }));
     for (const oid of old) await fs.deleteBackup(oid);
     return { meta: meta, removed: old };
   }
@@ -123,6 +135,7 @@
   async function restore(fs, backupId) {
     const meta = await fs.getBackup(backupId);
     if (!meta) throw new Error('النسخة مش موجودة');
+    if (meta.complete === false) throw new Error('النسخة دي ما كملتش — ناقصة ومش بتنفع للاسترجاع');
     let payload = '';
     for (let i = 0; i < meta.parts; i++) {
       const p = await fs.getPart(backupId, i);

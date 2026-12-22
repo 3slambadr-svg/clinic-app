@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.11 · 20261222GL';
+const APP_VERSION = '1.0.12 · 20261222GM';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -1243,9 +1243,11 @@ async function loadBackupList() {
         '<div class="who" style="flex:1"><b>' + esc(when) + '</b><small>' +
         (b.records || 0) + ' سجل · ' + Math.max(1, Math.round((b.bytes || 0) / 1024)) + ' كيلوبايت' +
         (b.parts > 1 ? ' · ' + b.parts + ' أجزاء' : '') + '</small></div>' +
-        ((b.records || 0) > 0
-          ? '<button class="btn ghost sm" data-act="restoreBackup" data-id="' + esc(b.id) + '">استعادة</button>'
-          : '<span class="pill danger">فاضية</span>') +
+        (b.complete === false
+          ? '<span class="pill danger">ناقصة — مش بتنفع للاسترجاع</span>'
+          : ((b.records || 0) > 0
+            ? '<button class="btn ghost sm" data-act="restoreBackup" data-id="' + esc(b.id) + '">استعادة</button>'
+            : '<span class="pill danger">فاضية</span>')) +
         '</div>';
     }).join('');
   } catch (e) {
