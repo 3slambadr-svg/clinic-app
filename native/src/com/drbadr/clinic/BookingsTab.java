@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Typeface;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -13,18 +15,25 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.Spinner;
 import android.widget.TextView;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
  * تاب الحجوزات: حجوزات اليوم واحدة واحدة، مع الحضور (وصل)، دخول الكرسي، «خلص» بالحساب، والإلغاء.
+ * وفيه بحث بالاسم أو رقم الموبايل على كل الأيام (زي الويب): بيصفّي اللي في الذاكرة،
+ * مفيش أي قراءة زيادة من فايربيز، ولما يبقى فيه بحث شريط اليوم بيقف ومكانه بياخده عدد النتايج + «مسح البحث».
  * نفس منطق تطبيق الويب ونفس شكل مستندات bookings / visits / payments.
  * الفلوس كلها ورا Store.can("accounts") — المساعد بيشوف الأسماء والمواعيد بس.
  */
@@ -41,6 +50,13 @@ public class BookingsTab extends Tab {
     final List<Map<String, Object>> shown = new ArrayList<>();
     String day = U.todayISO();
 
+    // البحث: بيصفّي الحجوزات اللي في الذاكرة (كل الأيام) — مفيش أي قراءة زيادة من فايربيز
+    EditText search;
+    LinearLayout dayBar, resBar;
+    TextView tvSearchCount;
+    Button btnClearSearch;
+    boolean searching;
+
     public BookingsTab(MainActivity host) {
         super(host);
         a = host;
@@ -55,12 +71,92 @@ public class BookingsTab extends Tab {
 
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
+        // التركيز الأول على الحاوية نفسها مش على مربع البحث — عشان الكيبورد ميفتحش لوحده
+        // أول ما تاب الحجوزات يفتح (زي ما هو الحال في تاب المرضى)
+        col.setFocusableInTouchMode(true);
+
+        // ---------- مربع البحث (زي تاب المرضى: أيقونة + حقل + نص إرشادي كـTextView)
+        // البحث بيدور في الحجوزات اللي في الذاكرة على كل الأيام — نفس منطق الويب
+        FrameLayout searchBox = new FrameLayout(a);
+        searchBox.setBackgroundResource(R.drawable.bg_search);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.setMargins(U.dp(a, 10), U.dp(a, 8), U.dp(a, 10), 0);
+        col.addView(searchBox, slp);
+
+        search = new EditText(a);
+        search.setSingleLine(true);
+        search.setTextSize(15);
+        search.setBackground(null);
+        search.setPadding(U.dp(a, 44), U.dp(a, 10), U.dp(a, 14), U.dp(a, 10));
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        searchBox.addView(search, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final TextView hint = U.tv(a, "ابحث بالاسم أو رقم الموبايل — كل الأيام", 15, 0xFF5C6B77, false);
+        FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.gravity = Gravity.CENTER_VERTICAL | Gravity.START;
+        hlp.setMarginStart(U.dp(a, 44));
+        searchBox.addView(hint, hlp);
+
+        ImageView mag = new ImageView(a);
+        mag.setImageResource(R.drawable.ic_search);
+        mag.setColorFilter(0xFF5C6B77);
+        FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(U.dp(a, 18), U.dp(a, 18));
+        mlp.gravity = Gravity.CENTER_VERTICAL | Gravity.END;
+        mlp.setMarginEnd(U.dp(a, 14));
+        searchBox.addView(mag, mlp);
+
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a1, int b1, int c1) { }
+            @Override public void onTextChanged(CharSequence s, int a1, int b1, int c1) { }
+            @Override public void afterTextChanged(Editable s) {
+                hint.setVisibility(s.length() == 0 ? View.VISIBLE : View.GONE);
+                update();
+            }
+        });
+        // زرار «بحث» في الكيبورد بيقفل الكيبورد وبس — النتايج بتتحدث مع كل حرف
+        search.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent ev) {
+                hideKeyboard();
+                search.clearFocus();
+                return true;
+            }
+        });
+
+        // ---------- شريط نتايج البحث (بيظهر مكان شريط اليوم وقت البحث بس)
+        resBar = new LinearLayout(a);
+        resBar.setOrientation(LinearLayout.HORIZONTAL);
+        resBar.setGravity(Gravity.CENTER_VERTICAL);
+        resBar.setPadding(U.dp(a, 12), U.dp(a, 6), U.dp(a, 12), U.dp(a, 2));
+        resBar.setVisibility(View.GONE);
+
+        tvSearchCount = U.tv(a, "", 13, 0xFF0F1B24, true);
+        btnClearSearch = new Button(a);
+        btnClearSearch.setText("مسح البحث");
+        btnClearSearch.setTextSize(13);
+        btnClearSearch.setBackgroundResource(R.drawable.bg_btn_ghost);
+        btnClearSearch.setTextColor(0xFF0F1B24);
+        btnClearSearch.setAllCaps(false);
+        btnClearSearch.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                search.setText("");   // الـTextWatcher بينده update() ويرجّع شريط اليوم
+                hideKeyboard();
+                search.clearFocus();
+            }
+        });
+
+        resBar.addView(tvSearchCount, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        resBar.addView(btnClearSearch, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, U.dp(a, 40)));
+        col.addView(resBar);
 
         // ---------- شريط اليوم
-        LinearLayout bar = new LinearLayout(a);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(U.dp(a, 10), U.dp(a, 8), U.dp(a, 10), U.dp(a, 2));
+        dayBar = new LinearLayout(a);
+        dayBar.setOrientation(LinearLayout.HORIZONTAL);
+        dayBar.setGravity(Gravity.CENTER_VERTICAL);
+        dayBar.setPadding(U.dp(a, 10), U.dp(a, 8), U.dp(a, 10), U.dp(a, 2));
 
         Button prev = navBtn("›");
         prev.setOnClickListener(new View.OnClickListener() {
@@ -76,10 +172,10 @@ public class BookingsTab extends Tab {
             @Override public void onClick(View v) { day = U.todayISO(); update(); }
         });
 
-        bar.addView(prev, new LinearLayout.LayoutParams(U.dp(a, 44), U.dp(a, 44)));
-        bar.addView(tvDay, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        bar.addView(next, new LinearLayout.LayoutParams(U.dp(a, 44), U.dp(a, 44)));
-        col.addView(bar);
+        dayBar.addView(prev, new LinearLayout.LayoutParams(U.dp(a, 44), U.dp(a, 44)));
+        dayBar.addView(tvDay, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        dayBar.addView(next, new LinearLayout.LayoutParams(U.dp(a, 44), U.dp(a, 44)));
+        col.addView(dayBar);
 
         // ---------- ملخص اليوم (من غير أي فلوس)
         tvSummary = U.tv(a, "", 12, 0xFF5C6B77, false);
@@ -155,28 +251,110 @@ public class BookingsTab extends Tab {
     public void update() {
         if (tvDay == null) return;   // لسه ما اتبناش
         tvDay.setText(U.dayLabel(day) + " · " + U.dmy(day));
-        List<Map<String, Object>> list = Store.bookingsOn(day);
+
+        String q = query();
+        searching = !q.isEmpty();
+
+        // وقت البحث: شريط اليوم وملخصه بيقفوا، ومكانهم بياخده شريط النتايج بالعدد + «مسح البحث»
+        dayBar.setVisibility(searching ? View.GONE : View.VISIBLE);
+        tvSummary.setVisibility(searching ? View.GONE : View.VISIBLE);
+        resBar.setVisibility(searching ? View.VISIBLE : View.GONE);
+
+        List<Map<String, Object>> list = searching ? searchAll(q) : Store.bookingsOn(day);
         shown.clear();
         shown.addAll(list);
 
-        int booked = 0, waiting = 0, done = 0, cancelled = 0;
-        for (Map<String, Object> b : list) {
-            String st = U.s(b, "status");
-            if ("done".equals(st)) done++;
-            else if ("cancelled".equals(st)) cancelled++;
-            else if ("arrived".equals(st) || "inchair".equals(st)) waiting++;
-            else booked++;
+        if (searching) {
+            tvSearchCount.setText("نتايج البحث في كل الأيام (" + list.size() + ")");
+            tvSummary.setText("");
+            tvEmpty.setText("مفيش حجز بالاسم أو الرقم ده.");
+        } else {
+            int booked = 0, waiting = 0, done = 0, cancelled = 0;
+            for (Map<String, Object> b : list) {
+                String st = U.s(b, "status");
+                if ("done".equals(st)) done++;
+                else if ("cancelled".equals(st)) cancelled++;
+                else if ("arrived".equals(st) || "inchair".equals(st)) waiting++;
+                else booked++;
+            }
+            StringBuilder sb = new StringBuilder();
+            sb.append(list.size()).append(" حجز");
+            if (waiting > 0) sb.append(" · ").append(waiting).append(" مستني");
+            if (booked > 0) sb.append(" · ").append(booked).append(" لسه جاي");
+            if (done > 0) sb.append(" · ").append(done).append(" خلص");
+            if (cancelled > 0) sb.append(" · ").append(cancelled).append(" ملغي");
+            tvSummary.setText(list.isEmpty() ? "" : sb.toString());
+            tvEmpty.setText("مفيش حجوزات في اليوم ده");
         }
-        StringBuilder sb = new StringBuilder();
-        sb.append(list.size()).append(" حجز");
-        if (waiting > 0) sb.append(" · ").append(waiting).append(" مستني");
-        if (booked > 0) sb.append(" · ").append(booked).append(" لسه جاي");
-        if (done > 0) sb.append(" · ").append(done).append(" خلص");
-        if (cancelled > 0) sb.append(" · ").append(cancelled).append(" ملغي");
-        tvSummary.setText(list.isEmpty() ? "" : sb.toString());
 
         tvEmpty.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
         ad.notifyDataSetChanged();
+    }
+
+    // ------------------------------------------------------------ البحث
+
+    void hideKeyboard() {
+        if (search == null) return;
+        android.view.inputmethod.InputMethodManager imm =
+                (android.view.inputmethod.InputMethodManager) a.getSystemService(Activity.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(search.getWindowToken(), 0);
+    }
+
+    String query() {
+        if (search == null) return "";
+        CharSequence cs = search.getText();
+        return cs == null ? "" : cs.toString().trim();
+    }
+
+    /** أرقام عربية/فارسية → لاتينية، وبعدها الأرقام بس — عشان البحث بالموبايل يشتغل بأي كتابة */
+    static String digits(String s) {
+        StringBuilder sb = new StringBuilder();
+        if (s == null) return "";
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= '٠' && c <= '٩') c = (char) ('0' + (c - '٠'));
+            else if (c >= '۰' && c <= '۹') c = (char) ('0' + (c - '۰'));
+            if (c >= '0' && c <= '9') sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    /**
+     * نفس بحث الويب بالحرف: بالاسم أو رقم الموبايل، على كل الأيام (مش اليوم المعروض بس).
+     * بيصفّي اللي في ذاكرة Store — مفيش أي قراءة زيادة من فايربيز.
+     * الترتيب وقت البحث: الأحدث تاريخ أول، وبعدين بالوقت.
+     */
+    List<Map<String, Object>> searchAll(String raw) {
+        String q = raw.toLowerCase(Locale.US);
+        String qd = digits(q);
+        boolean phoneSearch = qd.length() >= 3;
+
+        Map<String, String[]> byId = new HashMap<>();
+        for (Map<String, Object> p : Store.get("patients")) {
+            byId.put(U.s(p, "id"), new String[]{U.s(p, "name"), U.s(p, "phone")});
+        }
+
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> b : Store.get("bookings")) {
+            String[] p = byId.get(U.s(b, "patientId"));
+            String nm = U.s(b, "patientName");
+            if (nm.isEmpty() && p != null) nm = p[0];
+            String ph = p == null ? "" : p[1];
+            if (ph.isEmpty()) ph = U.s(b, "phone");
+
+            boolean hit = nm.toLowerCase(Locale.US).contains(q);
+            if (!hit && phoneSearch) hit = digits(ph).contains(qd);
+            if (hit) out.add(b);
+        }
+
+        Collections.sort(out, new Comparator<Map<String, Object>>() {
+            @Override public int compare(Map<String, Object> a, Map<String, Object> b) {
+                int d = U.s(b, "date").compareTo(U.s(a, "date"));
+                if (d != 0) return d;
+                return U.s(a, "time").compareTo(U.s(b, "time"));
+            }
+        });
+        return out;
     }
 
     void bindRow(View row, Map<String, Object> b) {
@@ -193,8 +371,21 @@ public class BookingsTab extends Tab {
 
         TextView tvMeta = row.findViewById(R.id.tvMeta);
         StringBuilder meta = new StringBuilder();
+        // في نتايج البحث الصف بيورّي التاريخ والموبايل — عشان تعرف الحجز من أنهي يوم
+        if (searching) {
+            meta.append(U.dmy(U.s(b, "date")));
+            String ph = U.s(b, "phone");
+            if (ph.isEmpty()) {
+                Map<String, Object> pp = Store.patient(U.s(b, "patientId"));
+                if (pp != null) ph = U.s(pp, "phone");
+            }
+            if (!ph.isEmpty()) meta.append(" · ").append(ph);
+        }
         int n = itemsOf(b).size();
-        if (n > 1) meta.append(n).append(" خدمات");
+        if (n > 1) {
+            if (meta.length() > 0) meta.append(" · ");
+            meta.append(n).append(" خدمات");
+        }
         if (Store.can("accounts") && U.n(b, "discount") > 0.001) {
             if (meta.length() > 0) meta.append(" · ");
             meta.append("خصم ").append(U.num0(U.n(b, "discount")));
@@ -405,7 +596,7 @@ public class BookingsTab extends Tab {
         visit.put("patientId", pid);
         visit.put("date", U.s(b, "date"));
         visit.put("items", itemsForVisit(b, hideMoney));
-        visit.put("discount", hideMoney ? 0d : U.round2(U.n(b, "discount")));
+        visit.put("discount", hideMoney ? 0d : U.round2(Math.min(U.n(b, "discount"), price)));
         visit.put("serviceId", U.s(b, "serviceId"));
         visit.put("serviceName", U.s(b, "serviceName"));
         visit.put("price", price);
