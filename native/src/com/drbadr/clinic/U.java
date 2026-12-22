@@ -149,6 +149,22 @@ public class U {
 
     public static int px(Context c, float dp) { return dp(c, dp); }
 
+    /** سطرين في TextView واحد: الاسم بخط كبير، والتفاصيل بخط أصغر رمادي */
+    public static void twoLine(TextView t, String main, String sub) {
+        String a = main == null ? "" : main;
+        String b = sub == null ? "" : sub;
+        if (b.isEmpty()) {
+            t.setText(a);
+            return;
+        }
+        android.text.SpannableString s = new android.text.SpannableString(a + "\n" + b);
+        s.setSpan(new android.text.style.RelativeSizeSpan(0.78f), a.length() + 1, s.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.setSpan(new android.text.style.ForegroundColorSpan(0xFF5C6B77), a.length() + 1, s.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        t.setText(s);
+    }
+
     public static View spacer(Context c, int dpHeight) {
         View v = new View(c);
         v.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
