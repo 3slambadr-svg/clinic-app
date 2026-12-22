@@ -38,8 +38,8 @@ a{color:var(--primary-2);word-break:break-all}
 
   <div class="card now">
     <p class="lbl">شغال دلوقتي</p>
-    <p class="big">شغال على المرحلة 2: زيارة/خدمة من ملف المريض + خصم على الحساب + تعديل ومسح أي حركة فلوس. الثلاثة خلصوا وبيترندروا</p>
-    <p class="mono">آخر تحديث: 22/12/2026 · 6:47 ص · القاهرة</p>
+    <p class="big">المرحلة 1 اتنزلت على موبايله. شغال دلوقتي على المرحلة 2: زيارة/خدمة من ملف المريض + خصم + تعديل ومسح أي حركة فلوس (خلصوا واتأكدوا بالرندر)</p>
+    <p class="mono">آخر تحديث: 22/12/2026 · 6:50 ص · القاهرة</p>
     <p class="mono">التحديث الجاي المتوقع: 22/12/2026 · 9:00 ص</p>
   </div>
 
@@ -47,6 +47,12 @@ a{color:var(--primary-2);word-break:break-all}
     <p class="lbl">التقدم الكلي</p>
     <div class="bar"><i style="width:55%"></i></div>
     <p class="pct">55% — مرحلة 1 خلصت، ومرحلة 2 بدأت (الفلوس الكاملة في ملف المريض) (الدخول + المرضى + الحجز + المدفوعات)</p>
+  </div>
+
+  <div class="card" id="etaCard">
+    <p class="lbl">الهدف: التطبيق جاهز للعيادة (كل حاجة ما عدا الروشتات) يوم 25/12</p>
+    <p class="big" id="eta" style="font-size:1.35rem;direction:ltr;text-align:right">…</p>
+    <p class="mono" id="etaNote">العدّاد لهدف، مش وعد. لو حصلت مشكلة الهدف بيتحرك وأنا بكتب السبب هنا.</p>
   </div>
 
   <div class="card">
@@ -78,5 +84,30 @@ a{color:var(--primary-2);word-break:break-all}
   </div>
 
 </div>
+<script>
+(function () {
+  // الهدف: 25/12/2026 الساعة 00:00 بتوقيت القاهرة
+  var target = new Date('2026-12-25T00:00:00+02:00').getTime();
+  var el = document.getElementById('eta');
+  var note = document.getElementById('etaNote');
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function tick() {
+    var now = Date.now();
+    var d = target - now;
+    if (d <= 0) {
+      el.textContent = 'الهدف عدّى';
+      note.textContent = 'الهدف اللي كان محدد عدّى. الحالة الحقيقية دلوقتي هي المكتوبة فوق في «شغال دلوقتي» — مش هخترع هدف جديد من غير ما أقوله.';
+      return;
+    }
+    var s = Math.floor(d / 1000);
+    var days = Math.floor(s / 86400); s -= days * 86400;
+    var h = Math.floor(s / 3600); s -= h * 3600;
+    var m = Math.floor(s / 60); s -= m * 60;
+    el.textContent = days + ' يوم · ' + pad(h) + ' ساعة · ' + pad(m) + ' دقيقة · ' + pad(s) + ' ثانية';
+    setTimeout(tick, 1000);
+  }
+  tick();
+})();
+</script>
 </body>
 </html>
