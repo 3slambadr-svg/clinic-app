@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.12 · 20261222GM';
+const APP_VERSION = '1.0.13 · 20261222GN';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -4869,6 +4869,7 @@ const ACTIONS = {
         <li>${c.bookings} حجز</li>
         <li>${c.prescriptions} روشتة</li>
         <li>${c.followups} متابعة</li>
+        <li>${c.discounts} خصم</li>
         <li>والرصيد والمديونية بتاعته</li>
       </ul>
       <p class="small" style="color:var(--danger);font-weight:700">ده نهائي ومش بيترجع — مفيش استرجاع بعد كده.</p>
