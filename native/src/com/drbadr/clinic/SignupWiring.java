@@ -47,6 +47,7 @@ final class SignupWiring implements AssistantSignupActivity.Host {
             @Override public void run() {
                 String error = null;
                 String uid = null;
+                boolean taken = false;   // الإيميل ليه حساب ومستنده لسه موجود — يروح يسجّل دخول
                 try {
                     JSONObject body = new JSONObject();
                     body.put("email", email == null ? "" : email);
@@ -57,22 +58,31 @@ final class SignupWiring implements AssistantSignupActivity.Host {
                     Fb.applyAuth(r);
                     uid = Fb.uid();
                     if (uid == null || uid.isEmpty()) throw new Exception("مفيش معرّف حساب");
-                    Map<String, Object> doc = new LinkedHashMap<>();
-                    doc.put("name", name == null ? "" : name.trim());
-                    doc.put("email", email == null ? "" : email.trim().toLowerCase());
-                    doc.put("role", "assistant");
-                    doc.put("perms", new LinkedHashMap<String, Object>());
-                    doc.put("active", Boolean.FALSE);
-                    doc.put("createdAt", U.isoNow());
-                    Fb.create("users", uid, doc);
+                    Fb.create("users", uid, pendingDoc(name, email));
                 } catch (Exception e) {
-                    error = Fb.errMsg(e);
+                    if (isEmailExists(e)) {
+                        // الإيميل ليه حساب في Firebase Auth. مسح المساعد بيمسح مستند users/{uid} بس
+                        // (مش حساب الدخول)، فبنتبنّى الحساب ده لو مستنده متمسوح وصاحب الإيميل عارف كلمة السر،
+                        // بدل ما نرفضه للأبد.
+                        if (adoptOrphan(name, email, password)) {
+                            uid = Fb.uid();
+                        } else {
+                            taken = true;   // كلمة سر غلط أو المستند موجود — مسار الصفحة
+                        }
+                    } else {
+                        error = Fb.errMsg(e);
+                    }
                 }
                 final String fe = error;
                 final String fuid = uid;
+                final boolean ftaken = taken;
                 Fb.MAIN.post(new Runnable() {
                     @Override public void run() {
                         if (screen != null) screen.setBusy(false);
+                        if (ftaken) {
+                            if (screen != null) screen.emailAlreadyUsed();   // توست الصفحة + رجوع للدخول
+                            return;
+                        }
                         if (fe != null) {
                             if (screen != null) screen.showToast(fe);
                             return;
@@ -84,6 +94,61 @@ final class SignupWiring implements AssistantSignupActivity.Host {
                 });
             }
         });
+    }
+
+    /** مستند طلب الانضمام زي ما الصفحة بتكتبه (firebase-sync.js:106-111) — نفس الشكل من المسارين. */
+    private static Map<String, Object> pendingDoc(String name, String email) {
+        Map<String, Object> doc = new LinkedHashMap<>();
+        doc.put("name", name == null ? "" : name.trim());
+        doc.put("email", email == null ? "" : email.trim().toLowerCase());
+        doc.put("role", "assistant");
+        doc.put("perms", new LinkedHashMap<String, Object>());
+        doc.put("active", Boolean.FALSE);
+        doc.put("createdAt", U.isoNow());
+        return doc;
+    }
+
+    /** Firebase Auth بيرجّع EMAIL_EXISTS (400) لما الإيميل يكون معمول له حساب قبل كده. */
+    private static boolean isEmailExists(Exception e) {
+        return e instanceof Fb.Err && ((Fb.Err) e).body != null
+                && ((Fb.Err) e).body.contains("EMAIL_EXISTS");
+    }
+
+    /**
+     * تبنّي حساب Auth مستنده اتمسح: بيسجّل دخول بكلمة السر المكتوبة، ولو المستند
+     * مش موجود بيعمل طلب انضمام جديد (active:false) لنفس المعرّف. بترجع false في كل
+     * الحالات اللي مش تبنّي: كلمة سر غلط، أو فيه مستند (مفعّل أو موقوف) — والمستند
+     * عمره ما بيتكتب فوقه.
+     */
+    private static boolean adoptOrphan(String name, String email, String password) {
+        try {
+            Fb.signIn(email == null ? "" : email, password == null ? "" : password);
+        } catch (Exception e) {
+            return false;                       // كلمة السر مش بتاعة صاحب الحساب
+        }
+        String uid = Fb.uid();
+        if (uid == null || uid.isEmpty()) {
+            Fb.signOut();
+            return false;
+        }
+        try {
+            if (Fb.getDoc("clinics/" + Fb.CLINIC + "/users/" + uid) != null) {
+                Fb.signOut();                   // مفعّل أو موقوف: مش بنلمس مستنده
+                return false;
+            }
+        } catch (Exception e) {
+            if (!(e instanceof Fb.Err) || ((Fb.Err) e).code != 404) {
+                Fb.signOut();                   // مش عارفين حالة المستند — مفيش تبنّي
+                return false;
+            }
+        }
+        try {
+            Fb.create("users", uid, pendingDoc(name, email));
+            return true;
+        } catch (Exception e) {
+            Fb.signOut();
+            return false;
+        }
     }
 
     /** «رجوع لتسجيل الدخول» — نقفل الشاشة وبنرجع للدخول. */

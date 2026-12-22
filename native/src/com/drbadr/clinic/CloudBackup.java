@@ -272,16 +272,28 @@ final class CloudBackup {
     }
 
     /**
-     * يقرا أي شكل نسخة اتشاف: نسخة التطبيق (فيها records رقم)، ونسخة الصفحة القديمة
-     * (كولكشنات على المستوى الأول ومفيش records)، والملف المضغوط gzip+base64 اللي
-     * الصفحة بتنزّله من درايف. بيرجع كائن فيه الكولكشنات + clinic + records (عدد).
+     * يقرا أي شكل نسخة اتشاف، وكل شكل ليه مساره الصريح:
+     *   1) نسخة التطبيق / نسخة الصفحة على درايف: {collections..., clinic, records?, takenAt?}
+     *   2) تصدير الصفحة «تنزيل نسخة (JSON)»: JSON.stringify(db) — نفس المجموعات + settings/users
+     *      ونسخة، ومفيش records.
+     *   3) ملف الصفحة على درايف: gzip+base64 (مش JSON خام).
+     *   4) نسخة الصفحة القديمة (ClinicBackup-*.txt): «CLINICBACKUP1 {app,data:{appts,services,drugs,expenses}}»
+     *      — بتتحوّل بمجموعاتها القديمة عن طريق OldBackup (نفس oldbackup.js في الصفحة).
+     * بيرجع كائن فيه الكولكشنات + clinic (لو موجود) + records (عدد السجلات اللي هتتكتب فعلاً).
+     * لو الشكل مش معروف بيرمي استثناء قبل أي كتابة.
      */
     static JSONObject normalize(String raw) throws Exception {
         String text = raw == null ? "" : raw.trim();
+        if (text.startsWith("\uFEFF")) text = text.substring(1).trim();
+        if (text.startsWith(OldBackup.PREFIX)) text = text.substring(OldBackup.PREFIX.length()).trim();
         if (text.isEmpty()) throw new Exception("الملف فاضي");
         JSONObject obj = null;
         if (text.startsWith("{")) {
-            obj = new JSONObject(text);
+            try {
+                obj = new JSONObject(text);
+            } catch (Exception e) {
+                throw new Exception("الملف مش JSON سليم");
+            }
         } else {
             // gzip + base64 (شكل نسخ الصفحة على درايف)
             try {
@@ -298,21 +310,27 @@ final class CloudBackup {
                 throw new Exception("الملف مش JSON ولا نسخة مضغوطة");
             }
         }
-        // لفّات شائعة: data / snapshot / records (لو كان كائن)
-        for (String wrap : new String[]{"data", "snapshot", "backup"}) {
-            JSONObject inner = obj.optJSONObject(wrap);
-            if (inner != null && !hasCollections(obj)) obj = inner;
-        }
-        JSONObject recObj = obj.optJSONObject("records");
-        if (recObj != null && hasCollections(recObj)) obj = recObj;
-
-        int total = obj.optInt("records", -1);
-        if (total < 0) {
-            total = 0;
-            for (String c : COLLS) {
-                JSONArray arr = obj.optJSONArray(c);
-                if (arr != null) total += arr.length();
+        // شكل الصفحة القديمة: {app:"clinic-backup", data:{appts,...}} — بيتحوّل لمجموعات التطبيق
+        JSONObject oldData = obj.optJSONObject("data");
+        if ("clinic-backup".equals(obj.optString("app", ""))
+                || (oldData != null && oldData.optJSONArray("appts") != null)) {
+            obj = OldBackup.convert(obj);
+        } else {
+            // لفّات شائعة: data / snapshot / records (لو كان كائن)
+            for (String wrap : new String[]{"data", "snapshot", "backup"}) {
+                JSONObject inner = obj.optJSONObject(wrap);
+                if (inner != null && !hasCollections(obj)) obj = inner;
             }
+            JSONObject recObj = obj.optJSONObject("records");
+            if (recObj != null && hasCollections(recObj)) obj = recObj;
+        }
+        // مفيش ولا مجموعة معروفة؟ الملف مش نسخة — بنقول كده بدل ما نكتب صفر سجلات
+        if (!hasCollections(obj)) throw new Exception("الملف مش نسخة من التطبيق ولا من الصفحة");
+        // العدد بيتحسب من اللي هنكتبه فعلاً، مش من رقم مكتوب في الملف
+        int total = 0;
+        for (String c : COLLS) {
+            JSONArray arr = obj.optJSONArray(c);
+            if (arr != null) total += arr.length();
         }
         obj.put("records", total);
         return obj;
@@ -324,38 +342,58 @@ final class CloudBackup {
         return false;
     }
 
-    /** نفس الاسترجاع لكن من نص JSON مباشرة (ملف مستورد). */
+    /**
+     * نفس الاسترجاع لكن من نص JSON مباشرة (ملف مستورد).
+     * القراءة والتحقق بيخلصوا قبل أول كتابة: ملف مش مفهوم = مفيش أي تغيير.
+     * ولو الكتابة نفسها فشلت في النص، كل اللي اتغيّر بيترجع زي ما كان (rollback).
+     */
     static int[] restoreFromJson(String json) throws Exception {
         JSONObject data = normalize(json);
-        // مستند العيادة (الاسم والمواعيد والإعدادات) جزء من النسخة — من غيره الاسترجاع
-        // بيمسح إعداداته. بناخد نسخة منه الأول، ولو أي حاجة فشلت بنرجّعه زي ما كان.
+        // خطة كاملة: المجموعات اللي في الملف + تحقق من كل سطر
+        List<String> colls = new ArrayList<>();
+        Map<String, List<Map<String, Object>>> plan = new LinkedHashMap<>();
+        for (String coll : COLLS) {
+            JSONArray arr = data.optJSONArray(coll);
+            if (arr == null) continue;
+            List<Map<String, Object>> rows = new ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) throw new Exception("سطر مش مفهوم في «" + coll + "»");
+                Map<String, Object> row = new LinkedHashMap<>();
+                java.util.Iterator<String> it = o.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    row.put(k, o.get(k));
+                }
+                if (U.s(row, "id").isEmpty()) throw new Exception("سطر من غير معرّف في «" + coll + "» — الملف ناقص");
+                rows.add(row);
+            }
+            colls.add(coll);
+            plan.put(coll, rows);
+        }
+        if (colls.isEmpty()) throw new Exception("الملف مفيهوش أي مجموعة بيانات معروفة");
+
+        // الوضع الحالي بيتقرا قبل أي كتابة — عشان الرجوع يبقى ممكن
+        Map<String, List<Map<String, Object>>> before = new LinkedHashMap<>();
+        for (String coll : colls) before.put(coll, Fb.listAll(coll));
         Map<String, Object> prevClinic = null;
         try { prevClinic = Fb.getDoc("clinics/" + Fb.CLINIC); } catch (Exception ignore) { }
+
         int written = 0, deleted = 0;
         try {
             // الترتيب: كل الجديد الأول، والحذف في الآخر — فلو فشل حاجة، القديم لسه موجود
             List<String[]> toDelete = new ArrayList<>();
-            for (String coll : COLLS) {
-                JSONArray arr = data.optJSONArray(coll);
-                if (arr == null) continue;
-                List<Map<String, Object>> current = Fb.listAll(coll);
+            for (String coll : colls) {
                 List<String> keep = new ArrayList<>();
-                for (int i = 0; i < arr.length(); i++) {
-                    JSONObject o = arr.getJSONObject(i);
-                    Map<String, Object> row = new LinkedHashMap<>();
-                    java.util.Iterator<String> it = o.keys();
-                    while (it.hasNext()) {
-                        String k = it.next();
-                        if ("id".equals(k)) continue;
-                        row.put(k, o.get(k));
-                    }
-                    String did = o.optString("id", "");
-                    if (did.isEmpty()) continue;
-                    keep.add(did);
-                    Fb.patch(coll, did, row);
+                for (Map<String, Object> row : plan.get(coll)) {
+                    String id = U.s(row, "id");
+                    keep.add(id);
+                    Map<String, Object> fields = new LinkedHashMap<>(row);
+                    fields.remove("id");
+                    Fb.patch(coll, id, fields);
                     written++;
                 }
-                for (Map<String, Object> cur : current) {
+                for (Map<String, Object> cur : before.get(coll)) {
                     String cid = U.s(cur, "id");
                     if (cid.isEmpty() || keep.contains(cid)) continue;
                     toDelete.add(new String[]{coll, cid});
@@ -379,15 +417,57 @@ final class CloudBackup {
         }
         return new int[]{written, deleted};
         } catch (Exception e) {
-            // rollback: بنرجّع مستند العيادة زي ما كان، والخطأ بيطلع للمستخدم
-            if (prevClinic != null && !prevClinic.isEmpty()) {
-                try {
-                    Map<String, Object> back = new LinkedHashMap<>(prevClinic);
-                    back.remove("id");
-                    Fb.patchDoc("clinics/" + Fb.CLINIC, back);
-                } catch (Exception ignore) { }
-            }
-            throw e;
+            // فشل في النص: بنرجّع كل حاجة زي ما كانت بدل ما نسيب الداتا نص-متغيّرة
+            String back = rollback(before, prevClinic);
+            String why = e.getMessage() == null ? "الاستيراد فشل" : e.getMessage();
+            throw new Exception(why + back);
         }
+    }
+
+    /**
+     * رجوع بعد فشل في نص الاستيراد: كل مستند كان موجود بيرجع ببياناته القديمة،
+     * وأي مستند اتكتب جديد بيتشال. بيرجع نص يتضاف لرسالة الخطأ.
+     */
+    private static String rollback(Map<String, List<Map<String, Object>>> before, Map<String, Object> prevClinic) {
+        int bad = 0;
+        for (String coll : before.keySet()) {
+            List<Map<String, Object>> keep = before.get(coll);
+            List<String> ids = new ArrayList<>();
+            for (Map<String, Object> row : keep) ids.add(U.s(row, "id"));
+            for (Map<String, Object> row : keep) {
+                String id = U.s(row, "id");
+                if (id.isEmpty()) continue;
+                Map<String, Object> fields = new LinkedHashMap<>(row);
+                fields.remove("id");
+                if (fields.isEmpty()) continue;
+                // مسح + كتابة: كده أي حقل زاد في المحاولة الفاشلة يختفي كمان
+                try {
+                    Fb.delete(coll, id);
+                    Fb.patch(coll, id, fields);
+                } catch (Exception e) {
+                    bad++;
+                }
+            }
+            try {
+                for (Map<String, Object> cur : Fb.listAll(coll)) {
+                    String cid = U.s(cur, "id");
+                    if (!cid.isEmpty() && !ids.contains(cid)) Fb.delete(coll, cid);
+                }
+            } catch (Exception e) {
+                bad++;
+            }
+        }
+        if (prevClinic != null && !prevClinic.isEmpty()) {
+            try {
+                Map<String, Object> back = new LinkedHashMap<>(prevClinic);
+                back.remove("id");
+                if (!back.isEmpty()) Fb.patchDoc("clinics/" + Fb.CLINIC, back);
+            } catch (Exception e) {
+                bad++;
+            }
+        }
+        // الرجوع نفسه ممكن يفشل لو الشبكة واقعة — بنقول كده بصراحة بدل ما نوهم حد
+        if (bad > 0) return " — ومحاولة الرجوع فشلت في " + bad + " حاجة، راجع البيانات";
+        return " — والبيانات رجعت زي ما كانت";
     }
 }

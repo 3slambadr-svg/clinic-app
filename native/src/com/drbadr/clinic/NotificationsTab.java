@@ -223,7 +223,11 @@ public final class NotificationsTab {
     // والتطبيق مقفول لسه مش في البيلد ده. قبل كده كان بيقول «شغالة» وفيه صفّين أحمر تحته.
     // التطبيق فعلاً بيظبط منبّه يومي (AlarmManager + Receiver في المانيفست)، فالجملة اللي
     // كانت بتقول «مش في البيلد» كانت غلط وأنا اللي كتبتها. رجعنا لكلام الصفحة.
-    static final String T_ON_PARA = "الإشعارات شغالة على الجهاز ده. هتوصلك لوحدها: مواعيد اتحولت لوحدها، يوم المستلزمات (الأربع والسبت 9 بالليل)، تذكير الديون (7 / 15 / 30 يوم وبعد كده كل 15)، وتقارير اليوم والأسبوع والشهر والسنة.";
+    // [22/12/2026] النص القديم كان بيوعد بحاجتين مفيش لهم كود: «مواعيد اتحولت لوحدها» (مفيش أي
+    // حاجة بتأجّل متابعة فايتة لبكره لوحدها — التأجيل يدوي: «لم يحضر» أو «تعديل الميعاد» في
+    // FollowupsTab) و«تقارير الأسبوع والشهر والسنة» (المنبّه اليومي بيبعت «تقرير اليوم» بس —
+    // Alerts.Receiver → dailySummary). اللي تحت بقى وصف للحاجات اللي بتوصل فعلاً.
+    static final String T_ON_PARA = "الإشعارات شغالة على الجهاز ده. هتوصلك لوحدها: حجز جديد ودفعة جديدة، يوم المستلزمات (الأربع والسبت 9 بالليل)، تذكير الديون (7 / 15 / 30 يوم وبعد كده كل 15)، وتقرير اليوم.";
     static final String T_OFF_PARA = "دوسة واحدة بس على الزرار اللي تحت، وبعدها كل التنبيهات بتيجي لوحدها على شاشة الموبايل حتى لو التطبيق مقفول.";
     static final String T_OFF_HINT = "كل واحد بيفعّلها على جهازه هو — المدير والمساعدين كلهم.";
     static final String T_SYNC_NEVER = "لسه ما اتزامنتش";
@@ -296,8 +300,9 @@ public final class NotificationsTab {
     }
 
     /**
-     * قايمة الإشعارات الحقيقية: كل صف إشعار فعلي، والدوس عليه بيفتح المريض بتاعه.
-     * عدد الصفوف هو نفسه رقم الجرس (نفس overdueList).
+     * قايمة الإشعارات: الصفوف اللي لسه محتاجة انتباه، والدوس على الصف بيفتح المريض بتاعه.
+     * عدد الصفوف = رقم الجرس بالحرف: أحداث لسه ما اتقريتش + متأخرات الديون (للمدير بس).
+     * الحدث اللي اتقرا بيخرج من القايمة زي ما رقم الجرس بيقل — عشان الاتنين يقولوا نفس الحاجة.
      */
     public static View listCard(Context ctx, final Data d, final Host host, Pal p) {
         LinearLayout card = new LinearLayout(ctx);
@@ -306,21 +311,20 @@ public final class NotificationsTab {
         card.setPadding(dp(ctx, 16), dp(ctx, 16), dp(ctx, 16), dp(ctx, 10));
         card.setBackground(roundRectPx(p.surface, p.line, dp(ctx, 16), Math.max(1, dp(ctx, 1))));
 
-        List<Overdue> late = d.overdue();
+        List<Overdue> late = d.canSeeAccounts() ? d.overdue() : null;
         if (late == null) late = new ArrayList<Overdue>();
-        final List<EventWatch.Event> events = EventWatch.recent(ctx);
+        List<EventWatch.Event> events = new ArrayList<EventWatch.Event>();
+        for (EventWatch.Event e : EventWatch.recent(ctx)) if (!e.read) events.add(e);
         int total = late.size() + events.size();
 
         LinearLayout head = new LinearLayout(ctx);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        int unread = 0;
-        for (EventWatch.Event e : events) if (!e.read) unread++;
-        String headTxt = T_TITLE + (total > 0 ? " (" + total + ")" : "") + (unread > 0 ? " · " + unread + " جديد" : "");
+        String headTxt = T_TITLE + (total > 0 ? " (" + total + ")" : "");
         TextView title = text(ctx, headTxt, SP_H3, p.text, 700);
         head.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        if (!events.isEmpty() && unread > 0) {
+        if (!events.isEmpty()) {
             TextView all = text(ctx, "علّم الكل مقروء", SP_HINT, p.accent, 700);
             all.setPadding(dp(ctx, 8), dp(ctx, 4), dp(ctx, 8), dp(ctx, 4));
             all.setBackground(roundRectPx(p.surface, p.line, dp(ctx, 10), Math.max(1, dp(ctx, 1))));
@@ -1374,12 +1378,6 @@ public final class NotificationsTab {
         /** وقت آخر إشعار وصله الجهاز — Data.lastNotificationAt() بيرجّعه. */
         public static long lastPostedAt(Context ctx) {
             return prefs(ctx).getLong("last_at", 0L);
-        }
-
-        /** زرار الجرس في الشريط: رقمه = عدد المتأخرات، وللمدير بس (زي updateBell). */
-        public static int bellCount(Data d) {
-            if (d == null || !d.canSeeAccounts()) return 0;
-            return d.overdue().size();
         }
 
         /** بيتنده من المنبّه اليومي. */

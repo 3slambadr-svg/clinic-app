@@ -504,12 +504,13 @@ public final class ExpensesTab {
 
     static final class SvgIcon extends View {
 
-        private final Path path = new Path();
+        private final Path path;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         SvgIcon(Context c, String svgFragment, int color) {
             super(c);
-            Svg.parse(svgFragment, path);
+            // المسار بيتحلّل مرة واحدة لكل شكل — مش مرة لكل أيقونة في كل صف
+            path = Svg.cached(svgFragment);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1.7f);
             paint.setStrokeCap(Paint.Cap.ROUND);
@@ -555,6 +556,20 @@ public final class ExpensesTab {
         private static final Pattern CY = Pattern.compile("(?:^|\\s)cy=\"([^\"]*)\"");
         private static final Pattern R = Pattern.compile("(?:^|\\s)r=\"([^\"]*)\"");
         private static final Pattern D = Pattern.compile("(?:^|\\s)d=\"([^\"]*)\"");
+
+        private static final java.util.Map<String, Path> PATHS = new java.util.HashMap<>();
+
+        /** مسار متحلّل ومحفوظ — الأيقونات بتتكرر في كل صف، وتحليلها كل مرة كان بياكل الوقت. */
+        static Path cached(String frag) {
+            synchronized (PATHS) {
+                Path p = PATHS.get(frag);
+                if (p != null) return p;
+                p = new Path();
+                parse(frag, p);
+                PATHS.put(frag, p);
+                return p;
+            }
+        }
 
         static void parse(String frag, Path out) {
             int i = 0;

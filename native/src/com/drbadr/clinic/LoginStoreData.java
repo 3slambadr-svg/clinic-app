@@ -422,6 +422,9 @@ public final class LoginStoreData implements LoginActivity.LoginData, LoginActiv
     private void open(LoginActivity screen) {
         stopPendingWatch();
         Session.save(screen);
+        // الدخول بكلمة السر معناه إن الجلسة دي مفتوحة ومأكدة — البوّابة ما تسألش بصمة،
+        // وما ترجعش لجلسة قديمة محفوظة (اللي ممكن تكون لحساب تاني على نفس الموبايل).
+        BioGate.markUnlocked();
         // أول دخول بكلمة السر: بنعرض عليه البصمة مرة واحدة بعد ما التطبيق يفتح
         BioGate.offerAfterLogin(screen);
         screen.startActivity(new Intent(screen, MainActivity.class));

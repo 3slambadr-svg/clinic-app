@@ -17,6 +17,8 @@ public class Store {
     };
 
     static final Map<String, List<Map<String, Object>>> D = new HashMap<>();
+    /** بيتزوّد مع أي تعديل — الفهارس بتتبني عليه بدل ما تتفحص كل مرة. */
+    static final java.util.concurrent.atomic.AtomicInteger version = new java.util.concurrent.atomic.AtomicInteger();
     public static Map<String, Object> clinic = new LinkedHashMap<>();
     public static Map<String, Object> me = new LinkedHashMap<>();
 
@@ -120,7 +122,7 @@ public class Store {
     }
 
     static void outboxAdd(String op, String coll, String id, Map<String, Object> data) {
-        outboxAdd(op, coll, id, data, null);
+        outboxAdd(op, coll, id, data, null, null);
     }
 
     /**
@@ -128,6 +130,16 @@ public class Store {
      * اللي كان معاه، فلما يطلع للسحابة بيقدر يعرف إن الصفحة عدّلت السجل في الوقت ده.
      */
     static void outboxAdd(String op, String coll, String id, Map<String, Object> data, String updateTime) {
+        outboxAdd(op, coll, id, data, updateTime, null);
+    }
+
+    /**
+     * ولما النسخة نفسها مش معروفة (السجل ده اتكتب من الجهاز ده قبل كده، فـupdateTime اللي
+     * في الذاكرة بقى قديم وبنشيله): بنسجّل قيم الحقول اللي بنكتبها قبل التعديل. وقت الخروج
+     * من الطابور بنقارن بيها الحالي — تعديل الصفحة يبان ومايتغطاش بالسكوت.
+     */
+    static void outboxAdd(String op, String coll, String id, Map<String, Object> data,
+                          String updateTime, Map<String, Object> base) {
         if (appCtx == null) return;
         try {
             org.json.JSONObject o = new org.json.JSONObject();
@@ -135,6 +147,7 @@ public class Store {
             o.put("coll", coll);
             o.put("id", id);
             if (updateTime != null && !updateTime.isEmpty()) o.put("ut", updateTime);
+            else if (base != null && !base.isEmpty()) o.put("base", new org.json.JSONObject(base));
             if (data != null) o.put("data", new org.json.JSONObject(data));
             org.json.JSONArray arr = outbox();
             arr.put(o);
@@ -162,7 +175,18 @@ public class Store {
                         else if ("patch".equals(op)) {
                             String ut = o.optString("ut", "");
                             if (ut.isEmpty()) {
-                                Fb.patch(coll, id, data);
+                                // مفيش نسخة معانا: بنقرا الحالي — السجل اللي اتشال بيبان فشل،
+                                // وبنكتب بشرط النسخة اللي قريانها دلوقتي، مش كتابة عميا
+                                Map<String, Object> fresh = Fb.getDoc(
+                                        "clinics/" + Fb.CLINIC + "/" + coll + "/" + id);
+                                if (fresh == null) {
+                                    failedAdd(o, "السجل اتشال من جهاز تاني قبل ما التعديل يطلع");
+                                    arr = removeAt(arr, i);
+                                    i--;
+                                    continue;
+                                }
+                                Fb.patch(coll, id, data, U.s(fresh, "_updateTime"));
+                                if (baseTouched(o.optJSONObject("base"), fresh)) merged++;
                             } else {
                                 try {
                                     Fb.patch(coll, id, data, ut);
@@ -251,6 +275,44 @@ public class Store {
         return false;
     }
 
+    /** هل الصفحة غيّرت قيمة حقل من الحقول اللي بنكتبها؟ (بيتسأل لما النسخة مش معروفة بس) */
+    static boolean baseTouched(org.json.JSONObject base, Map<String, Object> fresh) {
+        if (base == null || base.length() == 0 || fresh == null) return false;
+        java.util.Iterator<String> it = base.keys();
+        while (it.hasNext()) {
+            String k = it.next();
+            Object was = plain(base.opt(k));
+            Object now = fresh.get(k);
+            boolean same;
+            if (was instanceof Number && now instanceof Number) {
+                same = ((Number) was).doubleValue() == ((Number) now).doubleValue();
+            } else {
+                same = String.valueOf(was).equals(String.valueOf(now));
+            }
+            if (!same) return true;
+        }
+        return false;
+    }
+
+    /** قيم الحقول اللي هنكتبها زي ما هي في الذاكرة قبل التعديل. */
+    static Map<String, Object> baseOf(String coll, String id, Map<String, Object> data) {
+        Map<String, Object> base = new LinkedHashMap<>();
+        if (data == null) return base;
+        synchronized (D) {
+            List<Map<String, Object>> rows = D.get(coll);
+            if (rows == null) return base;
+            for (Map<String, Object> r : rows) {
+                if (id.equals(U.s(r, "id"))) {
+                    for (String k : data.keySet()) {
+                        if (!k.startsWith("_")) base.put(k, r.get(k));
+                    }
+                    return base;
+                }
+            }
+        }
+        return base;
+    }
+
     static org.json.JSONArray removeAt(org.json.JSONArray arr, int idx) {
         org.json.JSONArray out = new org.json.JSONArray();
         for (int i = 0; i < arr.length(); i++) if (i != idx) out.put(arr.opt(i));
@@ -301,6 +363,7 @@ public class Store {
                 try {
                     List<Map<String, Object>> l = Fb.listAll("users");
                     synchronized (D) { D.put("users", l); LOADED.add("users"); }
+                    touch();
                     usersAt = System.currentTimeMillis();
                 } catch (Exception e) {
                     error = Fb.errMsg(e);
@@ -363,6 +426,8 @@ public class Store {
         });
     }
 
+    static volatile boolean fireQueued = false;
+
     public static void addListener(Runnable r) {
         synchronized (listeners) { if (!listeners.contains(r)) listeners.add(r); }
     }
@@ -371,7 +436,28 @@ public class Store {
         synchronized (listeners) { listeners.remove(r); }
     }
 
+    /**
+     * إبلاغ الشاشات إن البيانات اتغيرت.
+     *
+     * <p>قبل كده كان بيجري كل المستمعين على الثريد اللي ناداه، وكل مستمع بيعيد بناء
+     * شاشته من الصفر (removeAllViews + بناء كامل). فدفعة كتابة فيها عشرين تعديل كانت
+     * بتبني الشاشات عشرين مرة، ولو النداء جه من ثريد الشغل كانت الشاشات بتتبني بره
+     * الثريد الرئيسي. ده اللي كان بيخلي التطبيق يقف.
+     *
+     * <p>دلوقتي: نداء واحد مجمّع على الثريد الرئيسي — كل الدفعة بتعمل تحديث واحد.
+     */
     static void fire() {
+        if (fireQueued) return;
+        fireQueued = true;
+        Fb.MAIN.post(new Runnable() {
+            @Override public void run() {
+                fireQueued = false;
+                runListeners();
+            }
+        });
+    }
+
+    private static void runListeners() {
         List<Runnable> copy;
         synchronized (listeners) { copy = new ArrayList<>(listeners); }
         for (Runnable r : copy) {
@@ -432,6 +518,7 @@ public class Store {
                     List<Map<String, Object>> l = Fb.listAll(coll);
                     synchronized (D) {
                         D.put(coll, l);
+                        touch();
                         LOADED.add(coll);
                     }
                 } catch (Exception e) {
@@ -458,6 +545,7 @@ public class Store {
                     for (String c : collsToLoad()) {
                         List<Map<String, Object>> l = Fb.listAll(c);
                         synchronized (D) { D.put(c, l); LOADED.add(c); }
+                        touch();
                     }
                     Map<String, Object> cl = Fb.getDoc("clinics/" + Fb.CLINIC);
                     if (cl != null) clinic = cl;
@@ -490,6 +578,7 @@ public class Store {
 
     /** بعد أي كتابة ناجحة: بنحدّث الذاكرة على طول من غير إعادة تحميل كاملة (توفير قراءات) */
     static void applyLocal(String coll, String id, Map<String, Object> data, boolean replace) {
+        touch();
         synchronized (D) {
             List<Map<String, Object>> l = D.get(coll);
             if (l == null) { l = new ArrayList<>(); D.put(coll, l); }
@@ -510,12 +599,17 @@ public class Store {
         Fb.run(new Runnable() {
             @Override public void run() {
                 String error = null;
-                try { Fb.create(coll, id, data); } catch (Exception e) { error = Fb.errMsg(e); }
+                Map<String, Object> made = null;
+                try { made = Fb.create(coll, id, data); } catch (Exception e) { error = Fb.errMsg(e); }
                 final String fe = error;
+                // النسخة اللي السحابة رجّعتها — من غيرها تعديل أوفلاين على السجل الجديد
+                // كان هيطلع للطابور من غير شرط نسخة ويكتب فوق تعديل الصفحة
+                final String madeUt = made == null ? "" : U.s(made, "_updateTime");
                 Fb.MAIN.post(new Runnable() {
                     @Override public void run() {
                         Map<String, Object> local = new LinkedHashMap<>(data);
                         local.put("id", id);
+                        if (!madeUt.isEmpty()) local.put("_updateTime", madeUt);
                         applyLocal(coll, id, local, true);
                         boolean exists = fe != null && (fe.contains("ALREADY_EXISTS") || fe.contains("409"));
                         if (fe == null) {
@@ -590,6 +684,9 @@ public class Store {
                             return;
                         }
                         // ٢) بعد كده بنطبّق محليًا (الكتابة اتقبلت أو رايحة الطابور)
+                        // قيم الحقول قبل التعديل — بتتسجل في الطابور لو النسخة مش معانا
+                        Map<String, Object> base = null;
+                        if (expectUt == null || expectUt.isEmpty()) base = baseOf(coll, id, data);
                         applyLocal(coll, id, data, false);
                         if (fe == null) {
                             // النسخة القديمة بقت قديمة — منخليهاش تمنع التعديل اللي بعده
@@ -604,7 +701,7 @@ public class Store {
                         }
                         boolean permPatch = fe != null && permanentFailure(fEx, fe);
                         if (fe != null && !permPatch) {
-                            outboxAdd("patch", coll, id, data, expectUt);
+                            outboxAdd("patch", coll, id, data, expectUt, base);
                             pendingToast();
                         }
                         fire();
@@ -637,6 +734,7 @@ public class Store {
                                 }
                             }
                         }
+                        touch();   // الحذف بيغيّر الأرصدة — الفهارس لازم تعرف
                         boolean permDel = fe != null && permanentFailure(fEx, fe);
                         if (fe != null && !permDel) {
                             outboxAdd("delete", coll, id, null);
@@ -777,11 +875,39 @@ public class Store {
 
     // ------------------------------------------------------------ مرضى
 
-    public static Map<String, Object> patient(String id) {
-        for (Map<String, Object> p : get("patients")) {
-            if (id.equals(U.s(p, "id"))) return p;
+    /** فهرس id → مريض. البحث الخطي ده كان بيتنادى لكل صف في التقارير = O(صفوف × مرضى). */
+    private static final Map<String, Map<String, Object>> PATIENT_IX = new HashMap<>();
+    private static int patientIxSize = -1;
+    private static int patientIxVersion = -1;
+
+    /** أي تغيير في D: نسخة جديدة + فهارس مبطّلة. من غيرها القراءة بترجع بيانات قديمة. */
+    static void touch() {
+        version.incrementAndGet();
+        invalidateIndex();
+    }
+
+    static void invalidateIndex() {
+        synchronized (PATIENT_IX) {
+            patientIxSize = -1;
+            patientIxVersion = -1;
+            PATIENT_IX.clear();
         }
-        return null;
+    }
+
+    public static Map<String, Object> patient(String id) {
+        if (id == null) return null;
+        synchronized (PATIENT_IX) {
+            List<Map<String, Object>> list;
+            synchronized (D) { list = D.get("patients"); }
+            int size = list == null ? 0 : list.size();
+            if (size != patientIxSize || patientIxVersion != version.get()) {
+                PATIENT_IX.clear();
+                if (list != null) for (Map<String, Object> p : list) PATIENT_IX.put(U.s(p, "id"), p);
+                patientIxSize = size;
+                patientIxVersion = version.get();
+            }
+            return PATIENT_IX.get(id);
+        }
     }
 
     public static String patientName(String id) {
@@ -799,11 +925,60 @@ public class Store {
         return l;
     }
 
-    public static List<Map<String, Object>> of(String coll, String pid) {
-        List<Map<String, Object>> out = new ArrayList<>();
-        for (Map<String, Object> r : get(coll)) {
-            if (pid.equals(U.s(r, "patientId"))) out.add(r);
+    /* ── فهارس القراءة ────────────────────────────────────────────────────────────
+     * of()/charges()/paid()/discountTotal() كانت بتنسخ الكولكشن كله وبتلف عليه
+     * وبتفرز لكل مريض على حدة — والتقارير والحسابات بتناديها لكل مريض. النتيجة
+     * O(مرضى × سجلات) على ثريد الواجهة، وده اللي كان بيوقف التطبيق.
+     * الفهارس بتتبني مرة واحدة لكل نسخة من البيانات، والقراءة بعدها O(1).
+     */
+    private static final class CollIx {
+        int version = -1;
+        final Map<String, List<Map<String, Object>>> byPatient = new HashMap<>();
+        final Map<String, Double> sums = new HashMap<>();   // "field" -> مجموع لكل مريض
+    }
+
+    private static final Map<String, CollIx> IX = new HashMap<>();
+
+    private static CollIx ix(String coll) {
+        synchronized (IX) {
+            CollIx c = IX.get(coll);
+            int v = version.get();
+            if (c != null && c.version == v) return c;
+            c = new CollIx();
+            c.version = v;
+            List<Map<String, Object>> rows;
+            synchronized (D) { rows = D.get(coll); }
+            if (rows != null) {
+                for (Map<String, Object> r : rows) {
+                    String pid = U.s(r, "patientId");
+                    List<Map<String, Object>> l = c.byPatient.get(pid);
+                    if (l == null) { l = new ArrayList<>(); c.byPatient.put(pid, l); }
+                    l.add(r);
+                    addSum(c, "price", pid, U.n(r, "price"));
+                    addSum(c, "amount", pid, U.n(r, "amount"));
+                }
+            }
+            IX.put(coll, c);
+            return c;
         }
+    }
+
+    private static void addSum(CollIx c, String field, String pid, double v) {
+        if (v == 0) return;
+        Double cur = c.sums.get(field + "|" + pid);
+        c.sums.put(field + "|" + pid, cur == null ? v : cur + v);
+    }
+
+    static double sumOf(String coll, String field, String pid) {
+        Double v = ix(coll).sums.get(field + "|" + pid);
+        return v == null ? 0 : v;
+    }
+
+    public static List<Map<String, Object>> of(String coll, String pid) {
+        List<Map<String, Object>> hit = ix(coll).byPatient.get(pid);
+        List<Map<String, Object>> out = hit == null
+                ? new ArrayList<Map<String, Object>>() : new ArrayList<>(hit);
+        if (out.isEmpty()) return out;
         Collections.sort(out, new Comparator<Map<String, Object>>() {
             @Override public int compare(Map<String, Object> a, Map<String, Object> b) {
                 int d = U.s(b, "date").compareTo(U.s(a, "date"));
@@ -824,21 +999,15 @@ public class Store {
      * فالرصيد = صافي الزيارات − المدفوع − خصومات الملف (المجموعة discounts).
      */
     public static double charges(String pid) {
-        double s = 0;
-        for (Map<String, Object> v : of("visits", pid)) s += U.n(v, "price");
-        return U.round2(s);
+        return U.round2(sumOf("visits", "price", pid));
     }
 
     public static double paid(String pid) {
-        double s = 0;
-        for (Map<String, Object> p : of("payments", pid)) s += U.n(p, "amount");
-        return U.round2(s);
+        return U.round2(sumOf("payments", "amount", pid));
     }
 
     public static double discountTotal(String pid) {
-        double s = 0;
-        for (Map<String, Object> d : of("discounts", pid)) s += U.n(d, "amount");
-        return U.round2(s);
+        return U.round2(sumOf("discounts", "amount", pid));
     }
 
     public static double balance(String pid) {

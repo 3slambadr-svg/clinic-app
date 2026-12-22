@@ -28,6 +28,12 @@ public class SettingsRoute extends Tab {
         if (root != null) return root;
         // قايمة الموظفين للمدير بس — كل حساب كان بينزّل أسماء وإيميلات وصلاحيات زمايله
         if (Store.isAdmin()) Store.loadUsers(null);
+        // الأدوية بتيجي من كاش تاني — لو لسه ما وصلتش بنطلبها، والكارت بيتعاد بناه لما توصل
+        if (!RxRepo.loaded() && !RxRepo.loading) {
+            RxRepo.load(false, new Runnable() {
+                @Override public void run() { Store.fire(); }
+            });
+        }
         root = U.scroll(a, SettingsPage.build(a, bridge(), bridge()));
         return root;
     }

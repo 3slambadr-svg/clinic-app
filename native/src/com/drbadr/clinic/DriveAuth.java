@@ -69,7 +69,10 @@ final class DriveAuth {
         return "";
     }
 
-    static String accessToken(Context c) { return prefs(c).getString("access", ""); }
+    static String accessToken(Context c) {
+        String v = TokenVault.get(c, "drive_access");
+        return v == null ? "" : v;
+    }
     static long expiresAt(Context c) { return prefs(c).getLong("expires", 0L); }
 
     /** بداية الدخول: بنجهّز verifier ونفتح المتصفح. */
@@ -142,8 +145,9 @@ final class DriveAuth {
         String access = t.optString("access_token", "");
         String refresh = t.optString("refresh_token", "");
         long exp = System.currentTimeMillis() + (t.optLong("expires_in", 3600) - 60) * 1000L;
-        SharedPreferences.Editor e = prefs(c).edit().putString("access", access).putLong("expires", exp);
-        e.apply();
+        // توكن الوصول عمره ساعة، بس هو كمان سر: بيتخزن مشفّر مش نص عادي
+        TokenVault.put(c, "drive_access", access);
+        prefs(c).edit().putLong("expires", exp).remove("access").apply();
         if (!refresh.isEmpty()) TokenVault.put(c, "drive_refresh", refresh);
     }
 
@@ -173,6 +177,8 @@ final class DriveAuth {
     }
 
     static void disconnect(Context c) {
+        TokenVault.remove(c, "drive_refresh");
+        TokenVault.remove(c, "drive_access");
         prefs(c).edit().clear().apply();
     }
 
@@ -208,12 +214,12 @@ final class DriveAuth {
     static String random() {
         byte[] b = new byte[32];
         new SecureRandom().nextBytes(b);
-        return android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP | android.util.Base64.URL_SAFE);
+        return android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP | android.util.Base64.URL_SAFE | android.util.Base64.NO_PADDING);
     }
 
     static String challenge(String verifier) throws Exception {
         MessageDigest md = MessageDigest.getInstance("SHA-256");
         byte[] d = md.digest(verifier.getBytes("US-ASCII"));
-        return android.util.Base64.encodeToString(d, android.util.Base64.NO_WRAP | android.util.Base64.URL_SAFE);
+        return android.util.Base64.encodeToString(d, android.util.Base64.NO_WRAP | android.util.Base64.URL_SAFE | android.util.Base64.NO_PADDING);
     }
 }

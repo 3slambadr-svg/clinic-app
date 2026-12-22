@@ -20,8 +20,14 @@ public class WatchService extends Service {
 
     static final int NOTIF_ID = 8801;
     static final String CHANNEL_WATCH = "clinic-watch";
-    // كل دقيقة كانت بتقرا كل المجموعات من فايرستور — بقت كل ٥ دقايق عشان الكوتة
-    static final long INTERVAL_MS = 5L * 60L * 1000L;
+    // إسلام طلب دقيقة، مرتين. الرقم ده مقاس مش تقدير (22/12/2026 — 392 مستند في قاعدته):
+    // التكت كان ≈ ٤٤ قراءة، و٤٠ منها كانت listRecent(20) × مجموعتين. الفولباك ده مكانش
+    // بيلقط حاجة أصلًا (كل createdAt عنده ISO و querySince بتفلتره)، فبقى listRecent(3).
+    //   التكت دلوقتي ≈ ٤ قراءات.
+    //   دقيقة = 1,440 تكت/يوم ≈ 5,760 قراءة/يوم، والحد المجاني 50,000 قراءة/يوم
+    //   (Firestore Spark، بيتصفّر 12 بالليل بتوقيت المحيط الهادي = 10 الصبح عندنا) — يعني
+    //   فيه مساحة كبيرة، والدقيقة مش هتخلص الكوتة.
+    static final long INTERVAL_MS = 60L * 1000L;
 
     private Handler handler;
     private Runnable tick;

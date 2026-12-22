@@ -1095,7 +1095,25 @@ public final class SettingsPage {
 
         List<Medicine> meds = data.medicines();
         if (meds == null || meds.isEmpty()) {
-            kids.add(hint("ضيف الأدوية والجرعات اللي بتستخدمها كتير عشان تختارها بسرعة في الروشتة."));
+            // قايمة فاضية مش معناها إن مفيش أدوية: لازم نقول بنحمّل، أو إن التحميل فشل
+            if (!RxRepo.loaded()) {
+                if (RxRepo.err != null && !RxRepo.err.isEmpty() && !RxRepo.loading) {
+                    kids.add(hint("الأدوية ما اتحمّلتش من السحابة: " + RxRepo.err));
+                } else {
+                    kids.add(hint("بيتم تحميل الأدوية من السحابة…"));
+                }
+                View again = soft("جرّب تاني");
+                again.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        RxRepo.load(true, new Runnable() {
+                            @Override public void run() { Store.fire(); }
+                        });
+                    }
+                });
+                kids.add(again);
+            } else {
+                kids.add(hint("ضيف الأدوية والجرعات اللي بتستخدمها كتير عشان تختارها بسرعة في الروشتة."));
+            }
         } else {
             Flow flow = new Flow(ctx, dp(6));
             for (int i = 0; i < meds.size(); i++) {
@@ -1194,56 +1212,107 @@ public final class SettingsPage {
         return card(vstack(8f, kids.toArray(new View[0])));
     }
 
+    /* ------------------------------------------------------------------
+     * درايف: حالة واحدة بس في الشاشة
+     * إضافة: الأربع حالات دي مش في الصفحة — الشارة كانت بتوصف نسخ السكربت
+     * والزراير كانت بتوصف الربط، فكان ممكن تشوف «مش متوصل» و«استرجع من درايف»
+     * في نفس الشاشة. دلوقتي الشارة والزراير من نفس الحالة.
+     * ------------------------------------------------------------------ */
+    private static final int DRIVE_OFF = 0;       // مفيش OAuth Client ID
+    private static final int DRIVE_IDLE = 1;      // متظبط ومش متوصل
+    private static final int DRIVE_PENDING = 2;   // الربط مفتوح في المتصفح
+    private static final int DRIVE_ON = 3;        // متوصل
+    /** إضافة: الربط اللي قعد في المتصفح أكتر من كده بيتلغي لوحده */
+    private static final long DRIVE_PENDING_MS = 5L * 60L * 1000L;
+
+    /** وقت بداية الربط لو لسه جوه النافذة، وإلا 0 */
+    private long drivePendingAt() {
+        Activity a = act();
+        if (a == null) return 0L;
+        long at = DriveAuth.prefs(a).getLong("pendingAt", 0L);
+        if (at <= 0L) return 0L;
+        return System.currentTimeMillis() - at <= DRIVE_PENDING_MS ? at : 0L;
+    }
+
+    /** إضافة: علامة «الربط شغال في المتصفح» — بتتمسح أول ما يوصل أو يتلغى */
+    private void setDrivePending(boolean on) {
+        Activity a = act();
+        if (a == null) return;
+        android.content.SharedPreferences.Editor e = DriveAuth.prefs(a).edit();
+        if (on) {
+            e.putLong("pendingAt", System.currentTimeMillis());
+        } else {
+            if (DriveAuth.prefs(a).getLong("pendingAt", 0L) == 0L) return;
+            e.remove("pendingAt");
+        }
+        e.apply();
+    }
+
+    /** الحالة الحقيقية الواحدة دلوقتي */
+    private int driveState() {
+        Activity a = act();
+        if (!DriveAuth.configured()) return DRIVE_OFF;
+        if (a != null && DriveAuth.connected(a)) return DRIVE_ON;
+        return drivePendingAt() > 0L ? DRIVE_PENDING : DRIVE_IDLE;
+    }
+
     /**
-     * «Google Drive — نسخ احتياطية». النسخ شغال بالسكربت (Apps Script) — نفس اللي الصفحة
-     * بتستخدمه، مش محتاج OAuth ولا شاشة جوجل. ربط جوجل المباشر (Client ID) لسه مش متظبط
-     * في التطبيق، فمفيش زراير ميتة: سطر بيقول الحقيقة وبعده الجزء الشغال.
+     * «Google Drive — نسخ احتياطية». الكارت بيوصف حالة واحدة بس: مش متظبط /
+     * مش متوصل / بيتربط / متوصل، وكل حالة ليها زرايرها. زر الاسترجاع مش بيظهر
+     * غير لما يكون فيه ربط فعلاً.
      */
     private View cardDrive() {
         List<View> kids = new ArrayList<View>();
         kids.add(h3("Google Drive — نسخ احتياطية"));
 
-        long at = data.lastScriptBackupAt();
-        boolean unconfirmed = data.lastScriptBackupUnconfirmed();
-        // درايف مش مربوط: الشارة بتقول الحقيقة لحد ما ملف حقيقي يوصل على درايف ويتقرا تاني.
-        String label = at <= 0 ? "مش مربوط" : unconfirmed ? "آخر محاولة مش مؤكدة" : "آخر نسخة وصلت";
-        int bg = at <= 0 ? p.warnWeak : unconfirmed ? p.warnWeak : p.okWeak;
-        int fg = at <= 0 ? p.warn : unconfirmed ? p.warn : p.ok;
+        int state = driveState();
+        // إضافة: شارة الحالة (بدل شارة نسخ السكربت اللي كانت بتتناقض مع الزراير)
+        String label;
+        if (state == DRIVE_ON) label = "متوصل";
+        else if (state == DRIVE_PENDING) label = "بيتربط…";
+        else if (state == DRIVE_OFF) label = "مش متظبط";
+        else label = "مش متوصل";
+        kids.add(pill(label, state == DRIVE_ON ? p.okWeak : p.warnWeak,
+                state == DRIVE_ON ? p.ok : p.warn));
 
-        LinearLayout status = new LinearLayout(ctx);
-        status.setOrientation(LinearLayout.HORIZONTAL);
-        status.setGravity(Gravity.CENTER_VERTICAL);
-        status.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        status.addView(pill(label, bg, fg), new LinearLayout.LayoutParams(WRAP, WRAP));
-        if (at > 0) {
-            String t = "آخر نسخة: " + stamp(at);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(WRAP, WRAP);
-            lp.setMarginStart(dp(8));
-            status.addView(hint(t), lp);
-        }
-        kids.add(status);
-
-        kids.add(hint(at <= 0
-                ? "درايف محتاج خطوة واحدة على حساب جوجل بتاعك قبل ما يشتغل. لحد ما تتظبط، النسخة الاحتياطية بتتعمل في السحابة من كارت «النسخ التلقائي» فوق، وبتظهر في قايمة النسخ على طول."
-                : "آخر نسخة وصلت على درايفك."));
-
-        String name = data.lastScriptBackupName();
-        if (name.length() > 0) {
-            TextView n = hint(name);
-            n.setTextDirection(View.TEXT_DIRECTION_LTR);
-            kids.add(n);
-        }
-
-        // النسخ والاسترجاع من التطبيق نفسه (OAuth + Drive REST، من غير أي مكتبة)
-        if (!DriveAuth.configured()) {
+        if (state == DRIVE_OFF) {
             kids.add(hint("النسخ على درايف من التطبيق لسه محتاج إعداد OAuth من المطوّر — لحد ما يتظبط، النسخ شغال في السحابة."));
-        } else if (!DriveAuth.connected(ctx)) {
+        } else if (state == DRIVE_PENDING) {
+            kids.add(hint("الربط مفتوح في المتصفح — كمّل الموافقة على حساب جوجل وهترجع هنا لوحدها."));
+            View again = primary("افتح جوجل تاني");
+            again.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    Activity a = act();
+                    if (a == null) return;
+                    setDrivePending(true);
+                    DriveAuth.start(a);
+                }
+            });
+            View cancel = ghost("إلغاء الربط");
+            cancel.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    setDrivePending(false);
+                    U.toast(ctx, "الربط اتلغى");
+                    rebuild();
+                }
+            });
+            kids.add(wrow(8f, again, cancel));
+        } else if (state == DRIVE_IDLE) {
+            kids.add(hint("الربط مش شغال، فمفيش نسخ ولا استرجاع من درايف. اضغط «اربط درايف» ووافق على حساب جوجل مرة واحدة."));
             View link = primary("اربط درايف");
             link.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { if (act() != null) DriveAuth.start(act()); }
+                public void onClick(View v) {
+                    Activity a = act();
+                    if (a == null) return;
+                    setDrivePending(true);
+                    DriveAuth.start(a);
+                }
             });
             kids.add(hrow(8f, link));
+            String lastErr = DriveNative.lastError(ctx);
+            if (lastErr != null && !lastErr.isEmpty()) kids.add(danger("آخر محاولة: " + lastErr));
         } else {
+            setDrivePending(false);   // متوصل فعلاً: مفيش ربط معلّق
             View now = primary("نسخة دلوقتي على درايف");
             now.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) { backupNow(); }
@@ -1265,6 +1334,19 @@ public final class SettingsPage {
                 }
             });
             kids.add(wrow(8f, now, restore, off));   // بيلف على سطرين لو الشاشة ضيقة
+        }
+
+        // نسخ السكربت (Apps Script) معلومة تانية خالص — سطر لوحده، مش شارة حالة ربط
+        long scriptAt = data.lastScriptBackupAt();
+        if (scriptAt > 0) {
+            kids.add(hint("آخر نسخة وصلت من سكربت الصفحة: " + stamp(scriptAt)
+                    + (data.lastScriptBackupUnconfirmed() ? " (مش مؤكدة)" : "")));
+        }
+        String scriptName = data.lastScriptBackupName();
+        if (scriptName.length() > 0) {
+            TextView n = hint(scriptName);
+            n.setTextDirection(View.TEXT_DIRECTION_LTR);
+            kids.add(n);
         }
         return card(vstack(8f, kids.toArray(new View[0])));
     }
@@ -1491,7 +1573,7 @@ public final class SettingsPage {
         List<View> kids = new ArrayList<View>();
         kids.add(h3("🔔 الإشعارات"));
         if (data.notifOn()) {
-            kids.add(body("الإشعارات شغالة على الجهاز ده. هتوصلك لوحدها: مواعيد اتحولت لوحدها، يوم المستلزمات (الأربع والسبت 9 بالليل)، تذكير الديون (7 / 15 / 30 يوم وبعد كده كل 15)، وتقارير اليوم والأسبوع والشهر والسنة."));
+            kids.add(body("الإشعارات شغالة على الجهاز ده. هتوصلك لوحدها: المتابعات المستحقة، ويوم المستلزمات (الأربع والسبت 9 بالليل)، وتذكير الديون (7 / 15 / 30 يوم وبعد كده كل 15)، وتقرير اليوم."));
             kids.add(hint(data.notifDigestAt() > 0 ? "آخر مزامنة: " + stamp(data.notifDigestAt()) : "لسه ما اتزامنتش"));
         } else {
             kids.add(body("دوسة واحدة بس على الزرار اللي تحت، وبعدها كل التنبيهات بتيجي لوحدها على شاشة الموبايل حتى لو التطبيق مقفول."));

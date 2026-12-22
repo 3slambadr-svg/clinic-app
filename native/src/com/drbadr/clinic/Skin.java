@@ -80,18 +80,18 @@ public class Skin {
         }
     }
 
-    /** شريط الحالة: تيال في النهاري، وأسود التطبيق في الليلي، وأيقوناته فاتحة في الليلي. */
+    /** لون شريط الحالة: أسود في الوضعين (طلب إسلام 22/12: «خليه أسود متماشي مع التطبيق»). */
+    public static final int STATUS_BAR = 0xFF000000;
+
+    /** شريط الحالة: أسود في النهاري والليلي، وأيقوناته فاتحة عشان تبان على الأسود. */
     public static void statusBar(android.app.Activity a) {
         if (a == null) return;
         android.view.Window w = a.getWindow();
-        w.setStatusBarColor(dark ? BG : PRIMARY_DARK);
+        w.setStatusBarColor(STATUS_BAR);
         if (android.os.Build.VERSION.SDK_INT >= 23) {
             android.view.View decor = w.getDecorView();
             int flags = decor.getSystemUiVisibility();
-            if (dark) flags |= android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR ^ android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            else flags |= android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            if (dark) flags &= ~android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            else flags |= android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            flags &= ~android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             decor.setSystemUiVisibility(flags);
         }
     }

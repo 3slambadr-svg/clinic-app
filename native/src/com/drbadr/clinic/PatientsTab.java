@@ -318,27 +318,43 @@ public class PatientsTab extends Tab {
         ad.notifyDataSetChanged();
 
         int total = Store.get("patients").size();
+        // التحميل فشل؟ الأرقام اللي جاية من السحابة مش عندنا — بنقولها بالعربي، مش أصفار
+        final boolean failed = !Store.ok;
+        // ولا مريض وصل ولا مرة في التشغيل ده: لسه بنحمّل، مش «٠ مريض»
+        final boolean nothingYet = total == 0 && Store.lastSync == 0;
         if (countPillBox != null) {
             countPillBox.removeAllViews();
-            countPillBox.addView(Skin.pill(host, total + " مريض", Skin.PILL_INFO));
+            if (!failed && !nothingYet) countPillBox.addView(Skin.pill(host, total + " مريض", Skin.PILL_INFO));
         }
         StringBuilder head = new StringBuilder();
-        if (money) {
-            double due = 0;
-            for (Double b : balances.values()) if (b != null && b > 0.001) due += b;
-            if (due > 0.001) head.append("عليهم ").append(U.money(U.round2(due)));
-        }
-        if (!qn.isEmpty()) {
-            if (head.length() > 0) head.append(" · ");
-            head.append("ظاهر ").append(shown.size());
+        if (failed) {
+            if (total > 0) head.append("المرضى ما اتحمّلوش من السحابة — اللي تحت من آخر تحديث · جرّب «تحديث» من فوق");
+        } else {
+            if (money) {
+                double due = 0;
+                for (Double b : balances.values()) if (b != null && b > 0.001) due += b;
+                if (due > 0.001) head.append("عليهم ").append(U.money(U.round2(due)));
+            }
+            if (!qn.isEmpty()) {
+                if (head.length() > 0) head.append(" · ");
+                head.append("ظاهر ").append(shown.size());
+            }
         }
         tvCount.setText(head.toString());
         tvCount.setVisibility(head.length() == 0 ? View.GONE : View.VISIBLE);
 
-        if (shown.isEmpty()) {
+        if (failed && total == 0) {
+            // فشل التحميل: كلام واضح وزرار «جرّب تاني» — مش «مفيش مرضى» ولا أصفار
             emptyBox.setVisibility(View.VISIBLE);
+            tvEmpty.setText("المرضى ما اتحمّلوش من السحابة.\nاتأكد من النت وجرّب تاني.");
+            retry.setVisibility(View.VISIBLE);
+            addPatientBtn.setVisibility(View.GONE);
+        } else if (shown.isEmpty()) {
+            emptyBox.setVisibility(View.VISIBLE);
+            retry.setVisibility(View.GONE);
+            addPatientBtn.setVisibility(View.VISIBLE);
             if (total == 0) {
-                if (Store.lastSync == 0 && Store.ok) tvEmpty.setText("بيتم التحميل من السحابة…");
+                if (Store.lastSync == 0) tvEmpty.setText("بيتم التحميل من السحابة…");
                 else tvEmpty.setText("مفيش مرضى لسه.");
             } else {
                 tvEmpty.setText("مفيش مرضى بالاسم ده.");

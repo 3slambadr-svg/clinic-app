@@ -40,6 +40,9 @@ public class Session {
 
     public static void clear(Context c) {
         TokenVault.remove(c, "refresh");
+        // الخروج بيمسح كمان نسخة المكان المحمي بالبصمة: من غير كده الجلسة القديمة تفضل
+        // قابلة للفتح بالبصمة بعد الخروج، والخيار في الإعدادات يفضل مقول «مفعّل» وهو مش شغال
+        SecureStore.setEnabled(c, false);
         prefs(c).edit().clear().apply();
     }
 

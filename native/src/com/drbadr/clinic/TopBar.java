@@ -35,7 +35,7 @@ package com.drbadr.clinic;
 //
 //  ── spacing: the one place this departs from the page ───────────────────────
 //  One row at 390dp has to carry hamburger + a person's name + search + bell +
-//  refresh + theme + avatar. At the page's own spacing (padding 14, gap 10,
+//  refresh + theme. At the page's own spacing (padding 14, gap 10,
 //  icon padding 6) the fixed items alone take 251dp and the name 104.2dp at full
 //  size, which leaves the search 35dp — the page's own bug, where the search
 //  collapses to 0. So padding is 12, gap 8 and icon padding 5 (26dp recovered),
@@ -126,8 +126,8 @@ interface ClinicShellData {
 }
 
 /**
- * The app's top bar: hamburger · person's name · search · bell · refresh · theme ·
- * avatar (right to left, exactly the page's DOM order in RTL).
+ * The app's top bar: hamburger · person's name · search · bell · refresh · theme
+ * (right to left). The name is itself the «حسابي» button — no avatar, no second icon.
  */
 public class TopBar extends LinearLayout {
 
@@ -144,15 +144,13 @@ public class TopBar extends LinearLayout {
     static final float H_DP = 60f;            // --top-h at ≤900px
     static final float PAD_H_DP = 12f;        // page 14 — see the header note
     static final float GAP_DP = 8f;          // page 10 — the search is an icon now, so there is room
-    static final float ICON_PAD_DP = 6f;      // page 6
+    static final float ICON_PAD_DP = 5f;      // page 6
     static final float MENU_ICON_DP = 22f;    // hamburger svg width
     static final float BAR_ICON_DP = 21.5f;     // bell / refresh / theme svg width
-    static final float SEARCH_ICON_DP = 18.5f;  // .search-ic svg width
-    static final float AVATAR_DP = 31f;       // .avatar 26px circle
-    static final float BRAND_SP = 16.6f;      // أكبر من .95rem — طلبه: الاسم يكبر شوية
-    static final float BRAND_MIN_SP = 11f;    // floor: never ellipsise, step down
-    static final float SEARCH_SP = 14.8f;     // أكبر من .85rem — طلبه: البحث يكبر
-    static final float AVATAR_SP = 12.8f;     // .8rem
+    static final float SEARCH_ICON_DP = 19.5f;  // .search-ic svg width
+    static final float BRAND_SP = 17.6f;      // أكبر من .95rem — طلبه: الاسم يكبر شوية
+    static final float BRAND_MIN_SP = 13f;    // floor: never ellipsise, step down
+    static final float SEARCH_SP = 16f;       // أكبر من .85rem — طلبه: البحث يكبر
     static final float BADGE_SP = 9.28f;      // .58rem
     static final float BADGE_H_DP = 15f;      // .dot.num height
     static final float BADGE_MIN_W_DP = 15f;
@@ -164,7 +162,7 @@ public class TopBar extends LinearLayout {
     static final float SEARCH_PAD_END_DP = 10f;
     static final float SEARCH_PAD_V_DP = 8f;
     static final float SEARCH_ICON_INSET_DP = 11f; // .search-ic inset-inline-start:11px
-    static final float SEARCH_MIN_H_DP = 50f;
+    static final float SEARCH_MIN_H_DP = 52f;
     static final float REST_SCALE = 0.88f;   // عرض الصندوق وهو مقفول — بيكبر لمكانه لما يتفتح
     static final float SEARCH_MIN_W_DP = 88f; // room the name must leave for search
 
@@ -238,13 +236,8 @@ public class TopBar extends LinearLayout {
         brand.setFocusable(true);
         brand.setContentDescription(CD_ACCOUNT);
         // الاسم هو زر «حسابي»: نبضة عند اللمس ومساحة تتنفس، ومفيش أي أيقونة تانية
-        brand.setPaddingRelative(dp(8f), dp(6f), dp(8f), dp(6f));
-        android.graphics.drawable.GradientDrawable brandBg = new android.graphics.drawable.GradientDrawable();
-        brandBg.setCornerRadius(dp(10f));
-        brandBg.setColor(0x00000000);
-        brand.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf((pal.text & 0x00FFFFFF) | 0x22000000),
-                brandBg, null));
+        brand.setPaddingRelative(dp(10f), dp(6f), dp(10f), dp(6f));
+        brand.setBackground(brandBackground());
         addView(brand, rowParams(ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // 3. search — عدسة في الشريط، ولما تدوس عليها بتتفتح خانة البحث بأنيميشن
@@ -402,6 +395,7 @@ public class TopBar extends LinearLayout {
         this.pal = p;
         setBackground(surfaceWithBottomLine(p, 1f));
         brand.setTextColor(p.text);
+        brand.setBackground(brandBackground());
         searchBox.setBackground(rounded(p.surface2, p.line, SEARCH_RADIUS_DP, 1f));
         search.setHintTextColor(p.muted);
         search.setTextColor(p.text);
@@ -441,7 +435,7 @@ public class TopBar extends LinearLayout {
         ViewGroup.LayoutParams lp = refreshBtn.getLayoutParams();
         if (lp instanceof LinearLayout.LayoutParams) {
             LinearLayout.LayoutParams l = (LinearLayout.LayoutParams) lp;
-            l.setMarginStart(visible ? dp(GAP_DP) : 0);
+            l.setMarginStart(visible ? dp(gapBefore(refreshBtn)) : 0);
             refreshBtn.setLayoutParams(l);
         }
         lastWidth = 0;
@@ -524,22 +518,18 @@ public class TopBar extends LinearLayout {
     }
 
     /**
-     * Steps the name down from 15.2sp to 11sp until it leaves the search at
+     * Steps the name down from BRAND_SP to BRAND_MIN_SP until it leaves the search at
      * least SEARCH_MIN_W_DP. Past the floor the name keeps its width and the
      * search takes what is left — the name is never cut, never ellipsised.
      */
     private void fitBrand(int totalWidth) {
         int icons = dp(MENU_ICON_DP + ICON_PAD_DP * 2)
-                + dp(BAR_ICON_DP + ICON_PAD_DP * 2) * 2      // bell + theme
-                + dp(AVATAR_DP + ICON_PAD_DP * 2);
-        int gaps = 6;
+                + dp(BAR_ICON_DP + ICON_PAD_DP * 2) * 2;     // bell + theme
         if (refreshBtn.getVisibility() == VISIBLE) {
             icons += dp(BAR_ICON_DP + ICON_PAD_DP * 2);
-        } else {
-            gaps = 5;
         }
-        int fixed = dp(PAD_H_DP) * 2 + icons + dp(GAP_DP) * gaps;
-        int avail = totalWidth - fixed - dp(BAR_ICON_DP + ICON_PAD_DP * 2) - dp(GAP_DP);
+        int fixed = dp(PAD_H_DP) * 2 + icons + rowGapsPx();
+        int avail = totalWidth - fixed - dp(SEARCH_MIN_W_DP);
         float size = BRAND_SP;
         while (size > BRAND_MIN_SP && measureBrand(size) > avail) {
             size -= 0.25f;
@@ -665,18 +655,41 @@ public class TopBar extends LinearLayout {
         return new LinearLayout.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
-    /** .topbar{gap:10px}: 8dp between siblings here, none outside them. */
+    /**
+     * مسافات الشريط: الجرس والتحديث ملزوقين في بعض (2dp) كمجموعة واحدة على الشمال،
+     * والقمر على الطرف بمسافة أوسع، والاسم والبحث بمسافة واحدة زي بعض.
+     */
     private void applyRowGaps() {
         for (int i = 0; i < getChildCount(); i++) {
             View c = getChildAt(i);
             ViewGroup.LayoutParams lp = c.getLayoutParams();
             if (lp instanceof LinearLayout.LayoutParams) {
                 LinearLayout.LayoutParams l = (LinearLayout.LayoutParams) lp;
-                l.setMarginStart(i == 0 ? 0 : dp(GAP_DP));
+                l.setMarginStart(i == 0 ? 0 : dp(gapBefore(c)));
                 l.setMarginEnd(0);
                 c.setLayoutParams(l);
             }
         }
+    }
+
+    /** المسافة اللي قبل العنصر. */
+    private float gapBefore(View c) {
+        if (c == refreshBtn) return 2f;                          // التحديث ملزوق في الجرس
+        if (c == searchHost) return GAP_DP + 2f;                 // مساحة تتنفس قبل البحث
+        if (c == bellBtn || c == themeBtn) return GAP_DP + 6f;   // مجموعة الأيقونات لوحدها
+        return GAP_DP;
+    }
+
+    /** مجموع مسافات الصف بالبكسل — الحساب الحقيقي، مش تقدير. */
+    private int rowGapsPx() {
+        int sum = 0;
+        for (int i = 1; i < getChildCount(); i++) {
+            ViewGroup.LayoutParams lp = getChildAt(i).getLayoutParams();
+            if (lp instanceof LinearLayout.LayoutParams) {
+                sum += ((LinearLayout.LayoutParams) lp).getMarginStart();
+            }
+        }
+        return sum;
     }
 
     private Drawable rounded(int fill, int stroke, float radiusDp, float strokeDp) {
@@ -688,11 +701,11 @@ public class TopBar extends LinearLayout {
         return d;
     }
 
-    private Drawable circle(int fill) {
-        GradientDrawable d = new GradientDrawable();
-        d.setShape(GradientDrawable.OVAL);
-        d.setColor(fill);
-        return d;
+    /** الاسم هو زر «حسابي»: قرص فاتح بحد خفيف + نبضة عند اللمس — من غير أي أيقونة تانية. */
+    private Drawable brandBackground() {
+        return new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf((pal.text & 0x00FFFFFF) | 0x22000000),
+                rounded(pal.surface2, pal.line, 10f, 1f), null);
     }
 
     /** .dot.num: red pill + box-shadow:0 0 0 2px var(--surface) */

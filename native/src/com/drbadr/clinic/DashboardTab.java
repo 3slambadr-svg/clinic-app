@@ -92,6 +92,7 @@ public class DashboardTab extends Tab {
         List<Map<String, Object>> fuToday = new ArrayList<>(), fuTomorrow = new ArrayList<>();
         String tomorrow = U.addDays(today, 1);
         double fuDebts = 0;
+        int fuDebtors = 0;
         java.util.Set<String> fuCounted = new java.util.HashSet<>();
         for (Map<String, Object> f : Store.get("followups")) {
             if (U.b(f, "done") || U.b(f, "cancelled")) continue;
@@ -103,9 +104,8 @@ public class DashboardTab extends Tab {
             // المريض بيتحسب مرة واحدة مهما كان له كام صف متابعة
             if (fpid.isEmpty() || !fuCounted.add(fpid)) continue;
             Double b = bal.get(fpid);
-            if (b != null && b > 0.001) fuDebts += b;
+            if (b != null && b > 0.001) { fuDebts += b; fuDebtors++; }
         }
-        int fuCount = fuCounted.size();
 
         // 1) كارت تفعيل الإشعارات
         // بانر «فعّل الإشعارات» بيختفي نهائي بعد أول دوسة عليه (د اسلام: «المفروض تختفي»)
@@ -171,7 +171,7 @@ public class DashboardTab extends Tab {
             TextView v = Skin.text(host, U.money(fuDebts), 20, Skin.TEXT, true);
             v.setPadding(0, U.dp(host, 4), 0, 0);
             gold.addView(v);
-            gold.addView(Skin.text(host, fuCount + " مرضى في المتابعة · بتتحسب في المديونيات أول ما تتشال متابعتهم",
+            gold.addView(Skin.text(host, fuDebtors + " مرضى في المتابعة · بتتحسب في المديونيات أول ما تتشال متابعتهم",
                     11.5f, Skin.MUTED, false));
             gold.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View x) { host.select(MainActivity.T_ACCOUNTS); }
@@ -228,7 +228,7 @@ public class DashboardTab extends Tab {
         head.addView(t, tlp);
         c.addView(head);
 
-        TextView p = Skin.text(host, "دوسة واحدة، وبعدها توصلك لوحدها: مواعيد اتحولت لوحدها، يوم المستلزمات، تذكير الديون، وتقارير اليوم والأسبوع والشهر والسنة.",
+        TextView p = Skin.text(host, "دوسة واحدة، وبعدها توصلك لوحدها: المتابعات المستحقة، ويوم المستلزمات، وتذكير الديون، وتقرير اليوم.",
                 12, Skin.MUTED, false);
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -404,12 +404,9 @@ public class DashboardTab extends Tab {
         t.addView(Skin.text(host, label, 10.5f, Skin.MUTED, 400));
         final TextView val = Skin.text(host, value, 16, Skin.TEXT, 800);
         if (moneyValue >= 0) {
+            // بلكة الفلوس بتتعرض بالحقيقة على طول — مفيش عدّاد من الصفر،
+            // لأن كل rebuild كان بيوري رقم أقل من الحقيقة (د اسلام شاف ١٬١٨٥٫٨٧ مكان ١٬٣٠٠)
             val.setText(U.moneySpan(host, moneyValue, 16, Skin.TEXT, Skin.MUTED));
-            Motion.countUp(val, moneyValue, new Motion.Money() {
-                @Override public String text(double v) {
-                    return String.valueOf(U.moneySpan(host, v, 16, Skin.TEXT, Skin.MUTED));
-                }
-            });
         }
         val.setPadding(0, U.dp(host, 2), 0, 0);
         t.addView(val);

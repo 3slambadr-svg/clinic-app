@@ -15,8 +15,8 @@ package com.drbadr.clinic;
  *   userInitial()  = أول حرف من الاسم (الأفاتار).
  *   userRole()     = «مدير» / «مساعد» — نفس الكلمتين اللي الشل بيستخدمهم في الدروج.
  *   can(perm)      = Store.can(perm) — نفس ALL_PERMS بتاعة الصفحة.
- *   overdueCount() = can('accounts') ? overdueList().length : 0        app.js:1598
- *                    (نفس الرقم للجرس ولـ«الحسابات» في الدروج — Routes.topBarBellBadgeSource)
+ *   overdueCount() = عدد صفوف قايمة الإشعارات بالحرف: EventWatch.count (أحداث لسه ما اتقريتش)
+ *                    + overdueList().length للمدير بس — نفس اللي NotificationsTab.listCard بيعرضه
  *   suppliesBadge()= supplyDueNow() ? supplyAllPending().length : 0    app.js:4230 / 4202
  *                    supplyDueNow = (الأربع أو السبت) && الساعة ≥ 21.
  *
@@ -81,11 +81,12 @@ public final class TopBarStoreData implements ClinicShellData {
 
     @Override
     public int overdueCount() {
-        if (!Store.can("accounts")) {
-            return 0;
-        }
-        // زي الصفحة: رقم الجرس = الإشعارات اللي لسه ما اتقريتش، مش المتأخرات
-        return EventWatch.count(appCtx);
+        // رقم الجرس = عدد صفوف قايمة الإشعارات بالحرف (NotificationsTab.listCard):
+        // أحداث لسه ما اتقريتش + متأخرات الديون. المتأخرات للمدير بس — زي القايمة بالظبط.
+        // قبل كده الجرس كان بيعد الأحداث بس والقايمة بتعرض الاتنين، فكان الرقم بيخالف اللي بيفتحه.
+        int n = EventWatch.count(appCtx);
+        if (Store.can("accounts")) n += NotifRoute.overdueList().size();
+        return n;
     }
 
     @Override

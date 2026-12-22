@@ -190,7 +190,7 @@ public final class EventWatch {
                 // لو createdAt مكتوب كطابع زمني (زي الصفحة) مش نص، الفلتر النصي ما بيلقطوش —
                 // فبنجيب أحدث ٢٠ كمان ونفلترهم في الكود
                 try {
-                    for (java.util.Map<String, Object> r : Fb.listRecent(coll, 20)) {
+                    for (java.util.Map<String, Object> r : Fb.listRecent(coll, 3)) {
                         if (!rows.contains(r)) rows.add(r);
                     }
                 } catch (Exception ignore) { }
