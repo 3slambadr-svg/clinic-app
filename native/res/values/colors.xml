@@ -20,4 +20,5 @@
     <color name="info_weak">#E9F1FB</color>
     <color name="white">#FFFFFF</color>
     <color name="black">#000000</color>
+    <color name="ic_bg">#000000</color>
 </resources>
