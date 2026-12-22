@@ -72,7 +72,7 @@ public class SettingsTab extends Tab {
     LinearLayout gate, cardClinic, cardServices, cardUsers, cardMe;
     TextView gateMsg, tvServicesHint, tvUsersLine, tvMe, tvVersion;
     LinearLayout servicesBox, usersBox;
-    EditText etName, etPhone, etAddress, etHours;
+    EditText etName, etPhone, etAddress, etHours, etOverdue;
     boolean clinicFilled = false;
 
     public SettingsTab(MainActivity host) {
@@ -112,6 +112,7 @@ public class SettingsTab extends Tab {
         etPhone.setGravity(Gravity.START);
         etAddress = field(cardClinic, "العنوان", "");
         etHours = field(cardClinic, "المواعيد", "");
+        etOverdue = field(cardClinic, "عدد أيام التأخير في المديونيات (افتراضي 7)", "7");
         Button btnSave = button("حفظ بيانات العيادة", PRIMARY);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, U.dp(host, 46));
@@ -205,6 +206,8 @@ public class SettingsTab extends Tab {
             etPhone.setText(U.s(Store.clinic, "phone"));
             etAddress.setText(U.s(Store.clinic, "address"));
             etHours.setText(U.s(Store.clinic, "hours"));
+            etOverdue.setText(U.n(Store.clinic, "overdueDays") > 0
+                    ? String.valueOf((long) U.n(Store.clinic, "overdueDays")) : "7");
             clinicFilled = true;
         }
 
@@ -251,6 +254,10 @@ public class SettingsTab extends Tab {
         data.put("phone", phone);
         data.put("address", address);
         data.put("hours", hours);
+        double od;
+        try { od = Double.parseDouble(etOverdue.getText().toString().trim()); } catch (Exception e) { od = 0; }
+        if (od < 1) od = 7;
+        data.put("overdueDays", U.round2(od));
 
         Fb.run(new Runnable() {
             @Override public void run() {

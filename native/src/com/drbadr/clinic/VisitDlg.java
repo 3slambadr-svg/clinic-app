@@ -123,6 +123,7 @@ public class VisitDlg {
 
         d.setOnShowListener(new DialogInterface.OnShowListener() {
             @Override public void onShow(DialogInterface dlg) {
+                d.getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
                 d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         List<Map<String, Object>> items = new ArrayList<>();

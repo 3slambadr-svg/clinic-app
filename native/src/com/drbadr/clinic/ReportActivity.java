@@ -311,7 +311,8 @@ public class ReportActivity extends Activity {
 
         if (expenses == null) {
             ec.addView(U.tv(this, loading ? "بيحمّل المصروفات من السحابة…"
-                    : expensesErr.isEmpty() ? "المصروفات مش محمّلة — دوس تحديث." : "المصروفات مجتش: " + expensesErr,
+                    : expensesErr.isEmpty() ? "المصروفات مش محمّلة — دوس تحديث."
+                    : "المصروفات مش جاية دلوقتي. جرّب «تحميل المصروفات» تحت، ولو فضلت مش جاية اكتبلي.",
                     13, 0xFF5C6B77, false));
             Button again = new Button(this);
             again.setText("تحميل المصروفات");
@@ -587,7 +588,11 @@ public class ReportActivity extends Activity {
         row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         ((TextView) row.findViewById(R.id.tvTitle)).setText(title);
         ((TextView) row.findViewById(R.id.tvSub)).setText(sub);
-        ((TextView) row.findViewById(R.id.tvAmount)).setText(amount);
+        TextView tvAmt = row.findViewById(R.id.tvAmount);
+        tvAmt.setText(amount);
+        tvAmt.setGravity(android.view.Gravity.END);
+        tvAmt.setMinWidth(U.dp(this, 96));
+        tvAmt.setIncludeFontPadding(false);
         return row;
     }
 

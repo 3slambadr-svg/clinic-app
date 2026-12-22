@@ -314,7 +314,8 @@ public class PaymentsTab extends Tab {
             for (Map<String, Object> p : pays) {
                 if (U.s(v, "id").equals(U.s(p, "visitId"))) paid += U.n(p, "amount");
             }
-            double rem = U.round2(U.n(v, "price") - paid - U.n(v, "discount"));
+            double disc = Math.min(U.n(v, "discount"), U.n(v, "price"));
+            double rem = U.round2(U.n(v, "price") - paid - disc);
             if (rem > 0.001) out.add(v);
         }
         return out;

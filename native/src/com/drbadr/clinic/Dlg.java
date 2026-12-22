@@ -264,7 +264,7 @@ public class Dlg {
                         visit.put("patientId", pid);
                         visit.put("date", U.s(b, "date"));
                         visit.put("items", b.get("items"));
-                        visit.put("discount", U.n(b, "discount"));
+                        visit.put("discount", Math.min(U.n(b, "discount"), price));
                         visit.put("serviceId", U.s(b, "serviceId"));
                         visit.put("serviceName", U.s(b, "serviceName"));
                         visit.put("price", price);
