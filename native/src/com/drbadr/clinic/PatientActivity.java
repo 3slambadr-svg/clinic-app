@@ -218,6 +218,18 @@ public class PatientActivity extends Activity {
                 @Override public void onClick(View v) { PaymentsTab.payment(PatientActivity.this, pid, null); }
             });
 
+            Button addVisit = new Button(this);
+            addVisit.setText("+ زيارة");
+            addVisit.setBackgroundResource(R.drawable.bg_btn_soft);
+            addVisit.setTextColor(0xFF0F766E);
+            addVisit.setAllCaps(false);
+            LinearLayout.LayoutParams lpv = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            lpv.setMarginStart(U.dp(this, 8));
+            acts.addView(addVisit, lpv);
+            addVisit.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { VisitDlg.addVisit(PatientActivity.this, pid, null); }
+            });
+
             Button editBtn = new Button(this);
             editBtn.setText("تعديل البيانات");
             editBtn.setBackgroundResource(R.drawable.bg_btn_soft);
@@ -228,6 +240,17 @@ public class PatientActivity extends Activity {
             acts.addView(editBtn, lpe);
             editBtn.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { edit(); }
+            });
+            Button addDisc = new Button(this);
+            addDisc.setText("+ خصم على الحساب");
+            addDisc.setBackgroundResource(R.drawable.bg_btn_ghost);
+            addDisc.setTextColor(0xFF0F1B24);
+            addDisc.setAllCaps(false);
+            LinearLayout.LayoutParams lpd = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpd.topMargin = U.dp(this, 8);
+            stats.addView(addDisc, lpd);
+            addDisc.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { VisitDlg.addDiscount(PatientActivity.this, pid, null); }
             });
         } else {
             LinearLayout acts = card();
@@ -278,7 +301,16 @@ public class PatientActivity extends Activity {
                         }
                     }
                     int color = status.startsWith("الباقي") ? 0xFFD92D20 : status.equals("مسدد") ? 0xFF15803D : 0xFF5C6B77;
-                    listCard.addView(row(listCard, names(v), sub, amount, status, color));
+                    final Map<String, Object> fv = v;
+                    View vr = row(listCard, names(v), sub, amount, status, color);
+                    if (money) {
+                        vr.setOnClickListener(new View.OnClickListener() {
+                            @Override public void onClick(View x) {
+                                VisitDlg.editMovement(PatientActivity.this, "visits", fv, null);
+                            }
+                        });
+                    }
+                    listCard.addView(vr);
                     if (i < visits.size() - 1) listCard.addView(divider());
                 }
             }
@@ -295,7 +327,14 @@ public class PatientActivity extends Activity {
                     if (!note.isEmpty()) sub = sub + " · " + note;
                     String by = U.s(pay, "by");
                     if (!by.isEmpty()) sub = sub + " · سجلها " + by;
-                    listCard.addView(row(listCard, "دفعة", sub, U.money(U.n(pay, "amount")), "", 0xFF5C6B77));
+                    final Map<String, Object> fp = pay;
+                    View pr = row(listCard, "دفعة", sub, U.money(U.n(pay, "amount")), "", 0xFF5C6B77);
+                    pr.setOnClickListener(new View.OnClickListener() {
+                        @Override public void onClick(View x) {
+                            VisitDlg.editMovement(PatientActivity.this, "payments", fp, null);
+                        }
+                    });
+                    listCard.addView(pr);
                     if (i < pays.size() - 1) listCard.addView(divider());
                 }
             }

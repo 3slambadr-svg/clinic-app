@@ -8,6 +8,8 @@ import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -54,13 +56,41 @@ public class PatientsTab extends Tab {
         clp.bottomMargin = U.dp(host, 8);
         col.addView(tvCount, clp);
 
+        // مربع البحث: أيقونة + حقل + نص إرشادي كـTextView فوقه
+        // (هينت الـEditText مش مضمون يظهر على كل الأجهزة، فالـplaceholder مضمون)
+        FrameLayout searchBox = new FrameLayout(host);
+        searchBox.setBackgroundResource(R.drawable.bg_search);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        col.addView(searchBox, slp);
+
         search = new EditText(host);
-        search.setHint("ابحث بالاسم أو الموبايل");
         search.setSingleLine(true);
         search.setTextSize(15);
-        search.setBackgroundResource(R.drawable.bg_search);
-        search.setPadding(U.dp(host, 14), U.dp(host, 10), U.dp(host, 14), U.dp(host, 10));
-        col.addView(search);
+        search.setBackground(null);
+        search.setPadding(U.dp(host, 44), U.dp(host, 10), U.dp(host, 14), U.dp(host, 10));
+        searchBox.addView(search, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final TextView hint = U.tv(host, "ابحث بالاسم أو الموبايل", 15, 0xFF5C6B77, false);
+        FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.gravity = android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START;
+        hlp.setMarginStart(U.dp(host, 44));
+        searchBox.addView(hint, hlp);
+
+        final ImageView mag = new ImageView(host);
+        mag.setImageResource(R.drawable.ic_search);
+        mag.setColorFilter(0xFF5C6B77);
+        FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(U.dp(host, 18), U.dp(host, 18));
+        mlp.gravity = android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.END;
+        mlp.setMarginEnd(U.dp(host, 14));
+        searchBox.addView(mag, mlp);
+
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(Editable s) {
+                hint.setVisibility(s.length() == 0 ? View.VISIBLE : View.GONE);
+            }
+        });
 
         FrameLayout box = new FrameLayout(host);
         lv = new ListView(host);
