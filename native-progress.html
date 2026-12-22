@@ -10,6 +10,9 @@
 body{margin:0;background:var(--bg);color:var(--ink);font-family:"Cairo","Segoe UI",Tahoma,system-ui,sans-serif;font-size:16px;line-height:1.7}
 main{width:min(100% - 24px,640px);margin:0 auto;padding:18px 0 30px}
 h1{font-size:1.3rem;line-height:1.5;margin:0 0 12px}
+.deadline{background:#0b6259;color:#fff;border:0;padding:16px 17px;box-shadow:0 5px 18px #0b625933}
+.deadline h2{color:#fff;font-size:1rem;text-align:center;margin:0 0 4px}
+.deadline-time{display:block;text-align:center;font-size:1.18rem;line-height:1.45;font-weight:900;white-space:nowrap;direction:rtl;color:#fff}
 section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:15px 17px;margin:0 0 12px;box-shadow:0 3px 12px #17323a0a}
 h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
 .counts{padding:7px 17px}
@@ -31,22 +34,41 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
 .ready-group{background:#f7faff;border-color:#d6e2f4}
 .work-group{background:#fffaf0;border-color:#f0dfb6}
 .wait{background:#fffaf0;border-color:#f0dfb6}
-.stamp{font-weight:800;font-size:1.05rem}
+.stamp{display:block;font-weight:800;font-size:1.05rem}
+.clock{background:var(--green-bg);border-color:#c5e8df}
+.clock-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #c5e8df}
+.clock-row:last-of-type{border-bottom:0}
+.clock-label{color:var(--muted);font-weight:600}
+.clock-value{font-size:1.04rem;font-weight:800;color:var(--green);white-space:nowrap}
+.clock-note{margin:5px 0 0;color:var(--gold);font-size:.85rem;font-weight:700}
 @media(max-width:380px){main{width:calc(100% - 18px);padding-top:13px}section{padding:13px 14px}.item p{font-size:.92rem}.state{font-size:.69rem;padding:2px 7px}}
+@media(max-width:520px){.deadline{padding:13px 8px}.deadline-time{font-size:clamp(11px,3.5vw,14px)}}
+@media(max-width:380px){.deadline{padding:13px 6px}.deadline-time{font-size:clamp(10px,3.5vw,13px)}}
 </style>
 </head>
 <body>
 <main>
-  <h1>متابعة شغل تطبيق العيادة</h1>
-
-  <section class="counts" aria-label="ملخص الشغل">
-    <div class="count-row"><span class="count-num">١٥</span><span class="count-label">شغالة في التطبيق</span></div>
-    <div class="count-row"><span class="count-num">٥</span><span class="count-label">جاهزة ومستنية تدخل التطبيق</span></div>
-    <div class="count-row"><span class="count-num">٤</span><span class="count-label">شغالين عليها دلوقتي</span></div>
+  <section class="deadline" aria-label="التسليم النهائي بعد">
+    <h2>التسليم النهائي بعد</h2>
+    <time class="deadline-time" id="deliveryCountdown" datetime="2026-12-23T12:00:00+02:00">٠ يوم · ٢٢ ساعة · ١٥ دقيقة · ٤١ ثانية</time>
   </section>
 
-  <section>
-    <h2>تم</h2>
+  <h1>متابعة شغل تطبيق العيادة</h1>
+
+  <section class="clock" aria-label="وقت الصفحة">
+    <div class="clock-row"><span class="clock-label">الساعة دلوقتي</span><time class="clock-value" id="clockNow">١:٤٤:١٨ م</time></div>
+    <div class="clock-row"><span class="clock-label">آخر تحديث</span><time class="clock-value" id="clockLast">١:٤٤ م</time></div>
+    <div class="clock-row"><span class="clock-label">التحديث الجاي بعد</span><time class="clock-value" id="refreshCountdown">١:٠٠</time></div>
+    <p class="clock-note" id="refreshDue" hidden>التحديث مستني</p>
+  </section>
+
+  <section class="counts" aria-label="ملخص الشغل">
+    <div class="count-row"><span class="count-num" id="doneCount">١٥</span><span class="count-label">حاجة شغالة جوه التطبيق</span></div>
+    <div class="count-row"><span class="count-num" id="readyCount">٥</span><span class="count-label">حاجات جاهزة ومستنية تدخل</span></div>
+    <div class="count-row"><span class="count-num" id="workCount">٤</span><span class="count-label">حاجات شغالين عليها دلوقتي</span></div>
+  </section>
+
+  <section id="doneItemsSection">
     <ul class="items">
       <li class="item"><div class="item-head"><h3 class="item-name">الرئيسية</h3><span class="state done">تم</span></div><p>بتشوف مواعيد النهارده والمتابعات والمديونيات المتأخرة في مكان واحد.</p></li>
       <li class="item"><div class="item-head"><h3 class="item-name">التنقل</h3><span class="state done">تم</span></div><p>بتوصل من الشريط والقائمة للحجوزات والمرضى وباقي الشاشات.</p></li>
@@ -66,7 +88,7 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
     </ul>
   </section>
 
-  <section class="ready-group">
+  <section class="ready-group" id="readyItemsSection">
     <h2>اتعمل — مستني يدخل التطبيق</h2>
     <ul class="items">
       <li class="item"><div class="item-head"><h3 class="item-name">الروشتة</h3><span class="state ready">اتعملت ومستنية تدخل</span></div><p>بتجمع علاج المريض وتعليماته في ورقة واحدة، وبعد ما تدخل التطبيق تقدر تطبعها أو تبعتها.</p></li>
@@ -77,7 +99,7 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
     </ul>
   </section>
 
-  <section class="work-group">
+  <section class="work-group" id="workItemsSection">
     <h2>شغالين فيه دلوقتي</h2>
     <ul class="items">
       <li class="item"><div class="item-head"><h3 class="item-name">الطباعة</h3><span class="state work">شغالين عليها</span></div><p>بنظبط الهوامش عشان الروشتة تطلع مظبوطة على الورق.</p></li>
@@ -99,8 +121,83 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
 
   <section>
     <h2>آخر تحديث</h2>
-    <p class="stamp">22/12/2026 · 1:24 م · القاهرة</p>
+    <time class="stamp" id="pageUpdated" datetime="2026-12-22T13:44:18+02:00">٢٢/١٢/٢٠٢٦ · ١:٤٤ م · القاهرة</time>
   </section>
 </main>
+<script>
+(function () {
+  const updated = document.getElementById('pageUpdated');
+  const nowView = document.getElementById('clockNow');
+  const lastView = document.getElementById('clockLast');
+  const countdown = document.getElementById('refreshCountdown');
+  const due = document.getElementById('refreshDue');
+  const updatedAt = new Date(updated.dateTime).getTime();
+  const cycleStart = Date.now();
+  const nextUpdateAt = cycleStart + 60 * 1000;
+  const timeOptions = {timeZone:'Africa/Cairo', hour:'numeric', minute:'2-digit', hour12:true};
+  const currentTime = new Intl.DateTimeFormat('ar-EG-u-nu-arab', {...timeOptions, second:'2-digit'});
+  const shortTime = new Intl.DateTimeFormat('ar-EG-u-nu-arab', timeOptions);
+  const arabicDigits = value => String(value).replace(/[0-9]/g, digit => '٠١٢٣٤٥٦٧٨٩'[Number(digit)]);
+  function updateItemCounts() {
+    document.getElementById('doneCount').textContent = arabicDigits(document.querySelectorAll('#doneItemsSection li.item').length);
+    document.getElementById('readyCount').textContent = arabicDigits(document.querySelectorAll('#readyItemsSection li.item').length);
+    document.getElementById('workCount').textContent = arabicDigits(document.querySelectorAll('#workItemsSection li.item').length);
+  }
+  updateItemCounts();
+  const deliveryView = document.getElementById('deliveryCountdown');
+  const deliveryAt = new Date(deliveryView.dateTime).getTime();
+  let deliveryInterval = null;
+  function updateDeliveryCountdown() {
+    const remaining = deliveryAt - Date.now();
+    if (remaining <= 0) {
+      deliveryView.textContent = 'وقت التسليم';
+      if (deliveryInterval !== null) window.clearInterval(deliveryInterval);
+      return false;
+    }
+    const totalSeconds = Math.ceil(remaining / 1000);
+    const days = Math.floor(totalSeconds / 86400);
+    const hours = Math.floor((totalSeconds % 86400) / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = String(totalSeconds % 60).padStart(2, '0');
+    deliveryView.textContent = arabicDigits(days) + ' يوم · ' + arabicDigits(hours) + ' ساعة · ' + arabicDigits(minutes) + ' دقيقة · ' + arabicDigits(seconds) + ' ثانية';
+    return true;
+  }
+  if (updateDeliveryCountdown()) deliveryInterval = window.setInterval(updateDeliveryCountdown, 1000);
+  let reloadStarted = false;
+  try {
+    const savedScroll = sessionStorage.getItem('progressScrollY');
+    if (savedScroll !== null) {
+      window.addEventListener('load', () => {
+        window.scrollTo(0, Number(savedScroll));
+        sessionStorage.removeItem('progressScrollY');
+      }, {once:true});
+    }
+  } catch (_) {}
+  function updateClock() {
+    const now = new Date();
+    nowView.textContent = currentTime.format(now);
+    lastView.textContent = shortTime.format(new Date(updatedAt));
+    const remaining = nextUpdateAt - Date.now();
+    if (remaining <= 0) {
+      countdown.textContent = '٠:٠٠';
+      due.textContent = 'بيتحدث دلوقتي…';
+      due.hidden = false;
+      if (!reloadStarted) {
+        reloadStarted = true;
+        try { sessionStorage.setItem('progressScrollY', String(window.scrollY)); } catch (_) {}
+        window.setTimeout(() => window.location.replace(window.location.pathname + '?t=' + Date.now()), 150);
+      }
+      return;
+    }
+    const totalSeconds = Math.ceil(remaining / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = String(totalSeconds % 60).padStart(2, '0');
+    countdown.textContent = arabicDigits(minutes) + ':' + arabicDigits(seconds);
+    due.hidden = true;
+  }
+  updateClock();
+  window.setInterval(updateClock, 1000);
+})();
+</script>
 </body>
 </html>
