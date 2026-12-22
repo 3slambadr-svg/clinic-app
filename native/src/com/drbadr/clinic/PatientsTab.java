@@ -16,6 +16,7 @@ import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -32,6 +33,8 @@ public class PatientsTab extends Tab {
     ListView lv;
     MapAdapter ad;
     TextView tvCount;
+    TextView tvCountPill;
+    LinearLayout countPillBox;
     TextView tvEmpty;
 
     final List<Map<String, Object>> shown = new ArrayList<>();
@@ -49,65 +52,74 @@ public class PatientsTab extends Tab {
 
         LinearLayout col = new LinearLayout(host);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(U.dp(host, 12), U.dp(host, 10), U.dp(host, 12), 0);
+        col.setBackgroundColor(Skin.BG);
+        col.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        col.setFocusableInTouchMode(true);
+        int pad = U.dp(host, Skin.PAGE_PAD);
 
-        tvCount = U.tv(host, "", 12, 0xFF5C6B77, false);
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.bottomMargin = U.dp(host, 8);
-        col.addView(tvCount, clp);
-
-        // مربع البحث: أيقونة + حقل + نص إرشادي كـTextView فوقه
-        // (هينت الـEditText مش مضمون يظهر على كل الأجهزة، فالـplaceholder مضمون)
-        FrameLayout searchBox = new FrameLayout(host);
-        searchBox.setBackgroundResource(R.drawable.bg_search);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        col.addView(searchBox, slp);
-
-        search = new EditText(host);
-        search.setSingleLine(true);
-        search.setTextSize(15);
-        search.setBackground(null);
-        search.setPadding(U.dp(host, 44), U.dp(host, 10), U.dp(host, 14), U.dp(host, 10));
-        searchBox.addView(search, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        final TextView hint = U.tv(host, "ابحث بالاسم أو الموبايل", 15, 0xFF5C6B77, false);
-        FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp.gravity = android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START;
-        hlp.setMarginStart(U.dp(host, 44));
-        searchBox.addView(hint, hlp);
-
-        final ImageView mag = new ImageView(host);
-        mag.setImageResource(R.drawable.ic_search);
-        mag.setColorFilter(0xFF5C6B77);
-        FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(U.dp(host, 18), U.dp(host, 18));
-        mlp.gravity = android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.END;
-        mlp.setMarginEnd(U.dp(host, 14));
-        searchBox.addView(mag, mlp);
-
-        search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void afterTextChanged(Editable s) {
-                hint.setVisibility(s.length() == 0 ? View.VISIBLE : View.GONE);
-            }
+        // ---------- عنوان الصفحة: «المرضى» + شارة العدد + «+ مريض جديد» (نفس ترتيب الويب)
+        LinearLayout head = Skin.row(host);
+        head.setPadding(pad, U.dp(host, 14), pad, 0);
+        head.addView(Skin.pageTitle(host, "المرضى"));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.setMarginStart(U.dp(host, 8));
+        countPillBox = new LinearLayout(host);
+        countPillBox.setOrientation(LinearLayout.HORIZONTAL);
+        head.addView(countPillBox, tlp);
+        head.addView(Skin.spacer(host));
+        TextView newBtn = Skin.button(host, "+ مريض جديد", Skin.BTN_PRIMARY);
+        newBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { newPatientDialog(); }
         });
+        head.addView(newBtn);
+        col.addView(head);
+
+        // ---------- الكارت: البحث + القايمة
+        LinearLayout card = Skin.card(host);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+        clp.setMargins(pad, U.dp(host, 14), pad, U.dp(host, 14));
+        col.addView(card, clp);
+
+        LinearLayout searchWrap = new LinearLayout(host);
+        searchWrap.setOrientation(LinearLayout.VERTICAL);
+        searchWrap.addView(Skin.fieldLabel(host, "بحث بالاسم أو الرقم"));
+        search = Skin.input(host, "اكتب اسم المريض أو رقم الموبايل");
+        searchWrap.addView(search, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, U.dp(host, 44)));
+        card.addView(searchWrap);
+
+        tvCount = U.tv(host, "", 12, Skin.MUTED, false);
+        LinearLayout.LayoutParams cntLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cntLp.topMargin = U.dp(host, 8);
+        card.addView(tvCount, cntLp);
 
         FrameLayout box = new FrameLayout(host);
+        LinearLayout.LayoutParams boxLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+        boxLp.topMargin = U.dp(host, 8);
+        card.addView(box, boxLp);
+
         lv = new ListView(host);
         lv.setDivider(null);
-        lv.setPadding(0, U.dp(host, 10), 0, U.dp(host, 12));
+        lv.setPadding(0, 0, 0, 0);
         lv.setClipToPadding(false);
-        box.addView(lv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        lv.setVerticalScrollBarEnabled(false);
+        lv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        lv.setSelector(new android.graphics.drawable.ColorDrawable(0));
+        box.addView(lv, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        tvEmpty = U.tv(host, "", 14, 0xFF5C6B77, false);
+        tvEmpty = U.tv(host, "", 14, Skin.MUTED, false);
         tvEmpty.setGravity(Gravity.CENTER);
         tvEmpty.setPadding(U.dp(host, 24), U.dp(host, 40), U.dp(host, 24), U.dp(host, 24));
         tvEmpty.setVisibility(View.GONE);
-        FrameLayout.LayoutParams elp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        FrameLayout.LayoutParams elp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         elp.gravity = Gravity.TOP;
         box.addView(tvEmpty, elp);
-
-        col.addView(box, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         ad = new MapAdapter(host, R.layout.item_patient, shown, new MapAdapter.Binder() {
             @Override public void bind(View row, Map<String, Object> item) {
@@ -116,45 +128,42 @@ public class PatientsTab extends Tab {
                 String phone = U.s(item, "phone");
 
                 ((TextView) row.findViewById(R.id.tvInitial)).setText(U.initial(name));
-
-                // الاسم لوحده في سطر واحد — بيلف لسطر تاني بدل ما يتقص
-                TextView tvName = row.findViewById(R.id.tvName);
+                ((TextView) row.findViewById(R.id.tvName)).setText(name);
 
                 int vc = visitsCount.containsKey(pid) ? visitsCount.get(pid) : 0;
                 String last = lastVisit.get(pid);
-                StringBuilder sub = new StringBuilder();
-                sub.append(phone.isEmpty() ? "مفيش موبايل" : phone);
-                sub.append(" · ").append(vc == 0 ? "مفيش زيارات" : vc + " زيارة");
+                StringBuilder meta = new StringBuilder();
+                if (!phone.isEmpty()) meta.append(phone).append(" · ");
+                meta.append(vc == 0 ? "مفيش زيارات" : (vc == 1 ? "زيارة واحدة" : vc + " زيارة"));
                 if (last != null && !last.isEmpty() && !(vc == 1 && last.equals(U.todayISO()))) {
-                    sub.append(" · آخر زيارة ").append(U.dmy(last));
+                    meta.append(" · آخر زيارة ").append(U.dmy(last));
                 }
-                // الاسم + التفاصيل في نفس الـTextView (سطرين) — أضمن في الرندر وبيوفر مساحة
-                U.twoLine(tvName, name, sub.toString());
+                ((TextView) row.findViewById(R.id.tvMeta)).setText(meta.toString());
 
-                TextView amount = row.findViewById(R.id.tvAmount);
                 TextView badge = row.findViewById(R.id.tvBadge);
+                TextView open = row.findViewById(R.id.tvOpen);
+                open.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) { PatientActivity.open(host, pid); }
+                });
+
                 if (!Store.can("accounts")) {
                     // المساعد ميشوفش ولا مبلغ — نفس قاعدة صفحة الويب
-                    amount.setVisibility(View.GONE);
                     badge.setVisibility(View.GONE);
                 } else {
-                    amount.setVisibility(View.VISIBLE);
                     badge.setVisibility(View.VISIBLE);
                     double bal = balances.containsKey(pid) ? balances.get(pid) : 0;
                     if (bal > 0.001) {
-                        amount.setText(U.money(bal));
-                        amount.setTextColor(0xFFD92D20);
-                        badge.setText("عليه");
-                        badge.setTextColor(0xFFD92D20);
+                        badge.setText("عليه " + U.money(bal));
+                        badge.setTextColor(Skin.DANGER);
+                        badge.setBackground(Skin.pillBg(host, Skin.DANGER_WEAK));
                     } else if (bal < -0.001) {
-                        amount.setText(U.money(-bal));
-                        amount.setTextColor(0xFF15803D);
-                        badge.setText("ليه");
-                        badge.setTextColor(0xFF15803D);
+                        badge.setText("له " + U.money(-bal));
+                        badge.setTextColor(Skin.OK);
+                        badge.setBackground(Skin.pillBg(host, Skin.OK_WEAK));
                     } else {
-                        amount.setText("");
                         badge.setText("مسدد");
-                        badge.setTextColor(0xFF5C6B77);
+                        badge.setTextColor(Skin.MUTED);
+                        badge.setBackground(Skin.pillBg(host, Skin.SURFACE2));
                     }
                 }
             }
@@ -174,6 +183,45 @@ public class PatientsTab extends Tab {
 
         root = col;
         return root;
+    }
+
+    /** نافذة «مريض جديد» — نفس اللي في الويب: الاسم والموبايل وملاحظات */
+    void newPatientDialog() {
+        LinearLayout box = new LinearLayout(host);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        box.setPadding(U.dp(host, 18), U.dp(host, 8), U.dp(host, 18), 0);
+
+        final EditText name = Dlg.field(host, "الاسم", "", box);
+        final EditText phone = Dlg.field(host, "الموبايل", "", box);
+        phone.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+        final EditText notes = Dlg.field(host, "ملاحظات (اختياري)", "", box);
+
+        new android.app.AlertDialog.Builder(host)
+                .setTitle("مريض جديد")
+                .setView(box)
+                .setPositiveButton("حفظ", new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int w) {
+                        String nm = name.getText().toString().trim();
+                        if (nm.isEmpty()) { U.toast(host, "اكتب اسم المريض"); return; }
+                        Map<String, Object> p = new LinkedHashMap<>();
+                        p.put("name", nm);
+                        p.put("phone", phone.getText().toString().trim());
+                        p.put("notes", notes.getText().toString().trim());
+                        p.put("createdAt", U.isoNow());
+                        final String id = U.newId("p");
+                        Store.create("patients", id, p, new Store.After() {
+                            @Override public void done(boolean ok, String error) {
+                                if (!ok) { U.toast(host, "المريض ماتحفظش: " + error); return; }
+                                U.toast(host, "المريض اتضاف");
+                                update();
+                                PatientActivity.open(host, id);
+                            }
+                        });
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
     }
 
     @Override
@@ -226,15 +274,22 @@ public class PatientsTab extends Tab {
         ad.notifyDataSetChanged();
 
         int total = Store.get("patients").size();
+        if (countPillBox != null) {
+            countPillBox.removeAllViews();
+            countPillBox.addView(Skin.pill(host, total + " مريض", Skin.PILL_INFO));
+        }
         StringBuilder head = new StringBuilder();
-        head.append(total == 0 ? "مفيش مرضى" : (total == 1 ? "مريض واحد" : total + " مريض"));
         if (money) {
             double due = 0;
             for (Double b : balances.values()) if (b != null && b > 0.001) due += b;
-            if (due > 0.001) head.append(" · عليهم ").append(U.money(U.round2(due)));
+            if (due > 0.001) head.append("عليهم ").append(U.money(U.round2(due)));
         }
-        if (!qn.isEmpty()) head.append(" · ظاهر ").append(shown.size());
+        if (!qn.isEmpty()) {
+            if (head.length() > 0) head.append(" · ");
+            head.append("ظاهر ").append(shown.size());
+        }
         tvCount.setText(head.toString());
+        tvCount.setVisibility(head.length() == 0 ? View.GONE : View.VISIBLE);
 
         if (shown.isEmpty()) {
             tvEmpty.setVisibility(View.VISIBLE);

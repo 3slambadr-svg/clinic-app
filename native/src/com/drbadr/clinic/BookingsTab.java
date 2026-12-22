@@ -45,8 +45,9 @@ public class BookingsTab extends Tab {
     public View root;
 
     TextView tvDay, tvSummary, tvEmpty;
-    ListView lv;
-    MapAdapter ad;
+    TextView tvLongDate;
+    LinearLayout pills;
+    LinearLayout listBox;
     final List<Map<String, Object>> shown = new ArrayList<>();
     String day = U.todayISO();
 
@@ -54,7 +55,7 @@ public class BookingsTab extends Tab {
     EditText search;
     LinearLayout dayBar, resBar;
     TextView tvSearchCount;
-    Button btnClearSearch;
+    TextView btnClearSearch;
     boolean searching;
 
     public BookingsTab(MainActivity host) {
@@ -67,56 +68,84 @@ public class BookingsTab extends Tab {
     public View build() {
         if (root != null) return root;
 
-        FrameLayout frame = new FrameLayout(a);
-
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
-        // التركيز الأول على الحاوية نفسها مش على مربع البحث — عشان الكيبورد ميفتحش لوحده
-        // أول ما تاب الحجوزات يفتح (زي ما هو الحال في تاب المرضى)
+        col.setBackgroundColor(Skin.BG);
+        // التركيز على الحاوية نفسها مش على مربع البحث — عشان الكيبورد ميفتحش لوحده
         col.setFocusableInTouchMode(true);
+        col.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        int pad = U.dp(a, Skin.PAGE_PAD);
 
-        // ---------- مربع البحث (زي تاب المرضى: أيقونة + حقل + نص إرشادي كـTextView)
-        // البحث بيدور في الحجوزات اللي في الذاكرة على كل الأيام — نفس منطق الويب
-        FrameLayout searchBox = new FrameLayout(a);
-        searchBox.setBackgroundResource(R.drawable.bg_search);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.setMargins(U.dp(a, 10), U.dp(a, 8), U.dp(a, 10), 0);
-        col.addView(searchBox, slp);
+        // ---------- عنوان الصفحة: «الحجوزات» + «+ حجز جديد» (نفس ترتيب الويب)
+        LinearLayout head = Skin.row(a);
+        head.setPadding(pad, U.dp(a, 14), pad, 0);
+        head.addView(Skin.pageTitle(a, "الحجوزات"));
+        head.addView(Skin.spacer(a));
+        TextView newBtn = Skin.button(a, "+ حجز جديد", Skin.BTN_PRIMARY);
+        newBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Intent i = new Intent(a, BookingFormActivity.class);
+                i.putExtra("date", day);
+                a.startActivity(i);
+            }
+        });
+        head.addView(newBtn);
+        col.addView(head);
 
-        search = new EditText(a);
-        search.setSingleLine(true);
-        search.setTextSize(15);
-        search.setBackground(null);
-        search.setPadding(U.dp(a, 44), U.dp(a, 10), U.dp(a, 14), U.dp(a, 10));
+        // ---------- الكارت الأول: اليوم + البحث + عدادات الحالة
+        LinearLayout card1 = Skin.card(a);
+        LinearLayout.LayoutParams c1 = Skin.cardLp(a);
+        c1.setMargins(pad, c1.topMargin, pad, 0);
+        col.addView(card1, c1);
+
+        // صف اليوم: «اليوم السابق» + التاريخ + «اليوم التالي»
+        dayBar = Skin.row(a);
+        TextView prev = Skin.smallButton(a, "‹ اليوم السابق", Skin.BTN_GHOST);
+        prev.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { day = U.addDays(day, -1); update(); }
+        });
+        TextView next = Skin.smallButton(a, "اليوم التالي ›", Skin.BTN_GHOST);
+        next.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { day = U.addDays(day, 1); update(); }
+        });
+        tvDay = Skin.smallButton(a, "", Skin.BTN_GHOST);
+        tvDay.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { day = U.todayISO(); update(); }
+        });
+        LinearLayout.LayoutParams dayLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        dayLp.setMargins(U.dp(a, 6), 0, U.dp(a, 6), 0);
+        dayBar.addView(prev);
+        dayBar.addView(tvDay, dayLp);
+        dayBar.addView(next);
+        card1.addView(dayBar);
+
+        // «النهاردة» + التاريخ الطويل
+        LinearLayout dayRow2 = Skin.row(a);
+        LinearLayout.LayoutParams d2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        d2.topMargin = U.dp(a, 8);
+        TextView todayBtn = Skin.smallButton(a, "النهاردة", Skin.BTN_SOFT);
+        todayBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { day = U.todayISO(); update(); }
+        });
+        dayRow2.addView(todayBtn);
+        dayRow2.addView(Skin.spacer(a));
+        tvLongDate = Skin.text(a, "", 12, Skin.MUTED, false);
+        dayRow2.addView(tvLongDate);
+        card1.addView(dayRow2, d2);
+
+        // حقل البحث: تسمية فوقه زي الويب
+        LinearLayout searchWrap = new LinearLayout(a);
+        searchWrap.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams sw = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sw.topMargin = U.dp(a, 12);
+        searchWrap.addView(Skin.fieldLabel(a, "بحث بالاسم أو رقم الموبايل"));
+        search = Skin.input(a, "اسم المريض أو رقم الموبايل");
         search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
-        searchBox.addView(search, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        final TextView hint = U.tv(a, "ابحث بالاسم أو رقم الموبايل — كل الأيام", 15, 0xFF5C6B77, false);
-        FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp.gravity = Gravity.CENTER_VERTICAL | Gravity.START;
-        hlp.setMarginStart(U.dp(a, 44));
-        searchBox.addView(hint, hlp);
-
-        ImageView mag = new ImageView(a);
-        mag.setImageResource(R.drawable.ic_search);
-        mag.setColorFilter(0xFF5C6B77);
-        FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(U.dp(a, 18), U.dp(a, 18));
-        mlp.gravity = Gravity.CENTER_VERTICAL | Gravity.END;
-        mlp.setMarginEnd(U.dp(a, 14));
-        searchBox.addView(mag, mlp);
-
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a1, int b1, int c1) { }
             @Override public void onTextChanged(CharSequence s, int a1, int b1, int c1) { }
-            @Override public void afterTextChanged(Editable s) {
-                hint.setVisibility(s.length() == 0 ? View.VISIBLE : View.GONE);
-                update();
-            }
+            @Override public void afterTextChanged(Editable s) { update(); }
         });
-        // زرار «بحث» في الكيبورد بيقفل الكيبورد وبس — النتايج بتتحدث مع كل حرف
         search.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override public boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent ev) {
                 hideKeyboard();
@@ -124,115 +153,67 @@ public class BookingsTab extends Tab {
                 return true;
             }
         });
+        searchWrap.addView(search, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, U.dp(a, 44)));
+        card1.addView(searchWrap, sw);
 
-        // ---------- شريط نتايج البحث (بيظهر مكان شريط اليوم وقت البحث بس)
-        resBar = new LinearLayout(a);
-        resBar.setOrientation(LinearLayout.HORIZONTAL);
-        resBar.setGravity(Gravity.CENTER_VERTICAL);
-        resBar.setPadding(U.dp(a, 12), U.dp(a, 6), U.dp(a, 12), U.dp(a, 2));
+        // شريط نتايج البحث: شارة العدد + «مسح البحث»
+        resBar = Skin.row(a);
         resBar.setVisibility(View.GONE);
-
-        tvSearchCount = U.tv(a, "", 13, 0xFF0F1B24, true);
-        btnClearSearch = new Button(a);
-        btnClearSearch.setText("مسح البحث");
-        btnClearSearch.setTextSize(13);
-        btnClearSearch.setBackgroundResource(R.drawable.bg_btn_ghost);
-        btnClearSearch.setTextColor(0xFF0F1B24);
-        btnClearSearch.setAllCaps(false);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = U.dp(a, 10);
+        tvSearchCount = Skin.pill(a, "", Skin.PILL_INFO);
+        btnClearSearch = Skin.smallButton(a, "مسح البحث", Skin.BTN_GHOST);
         btnClearSearch.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                search.setText("");   // الـTextWatcher بينده update() ويرجّع شريط اليوم
+                search.setText("");
                 hideKeyboard();
                 search.clearFocus();
             }
         });
+        resBar.addView(tvSearchCount);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.setMarginStart(U.dp(a, 8));
+        resBar.addView(btnClearSearch, clp);
+        card1.addView(resBar, rlp);
 
-        resBar.addView(tvSearchCount, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        resBar.addView(btnClearSearch, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, U.dp(a, 40)));
-        col.addView(resBar);
+        // عدادات الحالة: محجوز / في الانتظار / خلص / لم يحضر / ملغي
+        pills = Skin.row(a);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        plp.topMargin = U.dp(a, 10);
+        card1.addView(pills, plp);
 
-        // ---------- شريط اليوم
-        dayBar = new LinearLayout(a);
-        dayBar.setOrientation(LinearLayout.HORIZONTAL);
-        dayBar.setGravity(Gravity.CENTER_VERTICAL);
-        dayBar.setPadding(U.dp(a, 10), U.dp(a, 8), U.dp(a, 10), U.dp(a, 2));
+        // ---------- الكارت الثاني: القايمة
+        LinearLayout card2 = Skin.card(a);
+        LinearLayout.LayoutParams c2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        c2.setMargins(pad, U.dp(a, 14), pad, U.dp(a, 14));
+        col.addView(card2, c2);
 
-        Button prev = navBtn("›");
-        prev.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { day = U.addDays(day, -1); update(); }
-        });
-        Button next = navBtn("‹");
-        next.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { day = U.addDays(day, 1); update(); }
-        });
-        tvDay = U.tv(a, "", 16, 0xFF0F1B24, true);
-        tvDay.setGravity(Gravity.CENTER);
-        tvDay.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { day = U.todayISO(); update(); }
-        });
-
-        dayBar.addView(prev, new LinearLayout.LayoutParams(U.dp(a, 44), U.dp(a, 44)));
-        dayBar.addView(tvDay, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        dayBar.addView(next, new LinearLayout.LayoutParams(U.dp(a, 44), U.dp(a, 44)));
-        col.addView(dayBar);
-
-        // ---------- ملخص اليوم (من غير أي فلوس)
-        tvSummary = U.tv(a, "", 12, 0xFF5C6B77, false);
-        tvSummary.setPadding(U.dp(a, 16), 0, U.dp(a, 16), U.dp(a, 6));
-        col.addView(tvSummary);
-
-        // ---------- القايمة
-        lv = new ListView(a);
-        lv.setDivider(null);
-        lv.setPadding(U.dp(a, 12), U.dp(a, 4), U.dp(a, 12), U.dp(a, 80));
-        lv.setClipToPadding(false);
-        col.addView(lv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-
-        ad = new MapAdapter(a, R.layout.item_booking, shown, new MapAdapter.Binder() {
-            @Override public void bind(View row, Map<String, Object> item) {
-                bindRow(row, item);
-            }
-        });
-        lv.setAdapter(ad);
-        lv.setOnItemClickListener(new AdapterView.OnItemClickListener() {
-            @Override public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
-                if (pos >= 0 && pos < shown.size()) actions(shown.get(pos));
-            }
-        });
-
-        // ---------- «مفيش حجوزات»
-        tvEmpty = U.tv(a, "مفيش حجوزات في اليوم ده", 13, 0xFF5C6B77, false);
+        tvEmpty = Skin.text(a, "مفيش حجوزات في اليوم ده", 13, Skin.MUTED, false);
         tvEmpty.setGravity(Gravity.CENTER);
+        tvEmpty.setPadding(0, U.dp(a, 24), 0, U.dp(a, 24));
         tvEmpty.setVisibility(View.GONE);
+        card2.addView(tvEmpty);
 
-        // ---------- زر حجز جديد
-        Button fab = new Button(a);
-        fab.setText("+ حجز");
-        fab.setBackgroundResource(R.drawable.bg_btn_primary);
-        fab.setTextColor(0xFFFFFFFF);
-        fab.setTypeface(Typeface.DEFAULT_BOLD);
-        fab.setAllCaps(false);
-        fab.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                Intent i = new Intent(a, BookingFormActivity.class);
-                i.putExtra("date", day);
-                a.startActivity(i);
-            }
-        });
-        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, U.dp(a, 50));
-        flp.gravity = Gravity.BOTTOM | Gravity.START;
-        flp.setMargins(U.dp(a, 16), 0, U.dp(a, 16), U.dp(a, 16));
+        // القايمة جوه الكارت: صفوف بتتضاف واحدة واحدة، فالكارت بيكبر معاها والشاشة هي اللي بتتحرك
+        listBox = new LinearLayout(a);
+        listBox.setOrientation(LinearLayout.VERTICAL);
+        card2.addView(listBox, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        FrameLayout.LayoutParams emptyLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        emptyLp.topMargin = U.dp(a, 120);
-
-        frame.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        frame.addView(tvEmpty, emptyLp);
-        frame.addView(fab, flp);
-        root = frame;
+        // الشاشة كلها بتتحرك (زي صفحة الويب) — مفيش قايمة بتتحرك لوحدها
+        android.widget.ScrollView sv = new android.widget.ScrollView(a);
+        sv.setFillViewport(true);
+        sv.addView(col, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root = sv;
         return root;
+    }
+
+    void addPill(String label, int style) {
+        TextView p = Skin.pill(a, label, style);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMarginEnd(U.dp(a, 6));
+        pills.addView(p, lp);
     }
 
     Button navBtn(String txt) {
@@ -250,14 +231,15 @@ public class BookingsTab extends Tab {
     @Override
     public void update() {
         if (tvDay == null) return;   // لسه ما اتبناش
-        tvDay.setText(U.dayLabel(day) + " · " + U.dmy(day));
+        tvDay.setText(U.dmy(day));
+        tvLongDate.setText(U.dayLabel(day) + " · " + U.dmy(day));
 
         String q = query();
         searching = !q.isEmpty();
 
-        // وقت البحث: شريط اليوم وملخصه بيقفوا، ومكانهم بياخده شريط النتايج بالعدد + «مسح البحث»
+        // وقت البحث: شريط اليوم والعدادات بيقفوا، ومكانهم بياخده شريط النتايج بالعدد + «مسح البحث»
         dayBar.setVisibility(searching ? View.GONE : View.VISIBLE);
-        tvSummary.setVisibility(searching ? View.GONE : View.VISIBLE);
+        pills.setVisibility(searching ? View.GONE : View.VISIBLE);
         resBar.setVisibility(searching ? View.VISIBLE : View.GONE);
 
         List<Map<String, Object>> list = searching ? searchAll(q) : Store.bookingsOn(day);
@@ -266,29 +248,42 @@ public class BookingsTab extends Tab {
 
         if (searching) {
             tvSearchCount.setText("نتايج البحث في كل الأيام (" + list.size() + ")");
-            tvSummary.setText("");
             tvEmpty.setText("مفيش حجز بالاسم أو الرقم ده.");
         } else {
-            int booked = 0, waiting = 0, done = 0, cancelled = 0;
+            int booked = 0, waiting = 0, done = 0, cancelled = 0, noShow = 0;
             for (Map<String, Object> b : list) {
                 String st = U.s(b, "status");
-                if ("done".equals(st)) done++;
+                if ("cancelled".equals(st) && "noshow".equals(U.s(b, "cancelKind"))) noShow++;
+                else if ("done".equals(st)) done++;
                 else if ("cancelled".equals(st)) cancelled++;
                 else if ("arrived".equals(st) || "inchair".equals(st)) waiting++;
                 else booked++;
             }
-            StringBuilder sb = new StringBuilder();
-            sb.append(list.size()).append(" حجز");
-            if (waiting > 0) sb.append(" · ").append(waiting).append(" مستني");
-            if (booked > 0) sb.append(" · ").append(booked).append(" لسه جاي");
-            if (done > 0) sb.append(" · ").append(done).append(" خلص");
-            if (cancelled > 0) sb.append(" · ").append(cancelled).append(" ملغي");
-            tvSummary.setText(list.isEmpty() ? "" : sb.toString());
+            // نفس شارات الويب: محجوز / في الانتظار / خلص / لم يحضر / ملغي
+            pills.removeAllViews();
+            addPill(booked + " محجوز", Skin.PILL_INFO);
+            addPill(waiting + " في الانتظار", Skin.PILL_WARN);
+            addPill(done + " خلص", Skin.PILL_OK);
+            if (noShow > 0) addPill(noShow + " لم يحضر", Skin.PILL_DANGER);
+            if (cancelled > 0) addPill(cancelled + " ملغي", Skin.PILL_DANGER);
             tvEmpty.setText("مفيش حجوزات في اليوم ده");
         }
 
         tvEmpty.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
-        ad.notifyDataSetChanged();
+
+        // الصفوف بتتبني من الأول كل مرة (العدد صغير — يوم واحد)
+        if (listBox != null) {
+            listBox.removeAllViews();
+            for (int i = 0; i < shown.size(); i++) {
+                final Map<String, Object> b = shown.get(i);
+                View row = a.getLayoutInflater().inflate(R.layout.item_booking, listBox, false);
+                bindRow(row, b);
+                row.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) { actions(b); }
+                });
+                listBox.addView(row);
+            }
+        }
     }
 
     // ------------------------------------------------------------ البحث
@@ -363,6 +358,15 @@ public class BookingsTab extends Tab {
         TextView tvSt = row.findViewById(R.id.tvStatus);
         tvSt.setText(Store.statusLabel(st));
         tvSt.setTextColor(Store.statusColor(st));
+        // الحالة في شارة مدورة زي الويب (.pill)
+        int pillBg = Skin.SURFACE2;
+        if ("arrived".equals(st) || "inchair".equals(st)) pillBg = Skin.WARN_WEAK;
+        else if ("done".equals(st)) pillBg = Skin.OK_WEAK;
+        else if ("cancelled".equals(st)) pillBg = Skin.DANGER_WEAK;
+        else pillBg = Skin.PRIMARY_WEAK;
+        tvSt.setBackground(Skin.pillBg(a, pillBg));
+        tvSt.setPadding(U.dp(a, 9), U.dp(a, 2), U.dp(a, 9), U.dp(a, 2));
+        tvSt.setIncludeFontPadding(false);
         TextView tvName = row.findViewById(R.id.tvName);
 
         String svc = U.s(b, "serviceName");
