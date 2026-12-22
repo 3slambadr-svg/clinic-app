@@ -251,14 +251,16 @@ public class PaymentsTab extends Tab {
                 box.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
                 TextView amount = U.tv(host, U.money(r.total), 14, 0xFF0F1B24, true);
-                amount.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                amount.setGravity(android.view.Gravity.END);
+                amount.setMinWidth(U.dp(host, 96));
+                amount.setIncludeFontPadding(false);
                 box.addView(amount);
                 return box;
             }
 
             View row = convert;
             if (row == null) {
-                row = host.getLayoutInflater().inflate(R.layout.item_row, null);
+                row = host.getLayoutInflater().inflate(R.layout.item_row, parent, false);
                 row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
             }
             Map<String, Object> p = r.pay;

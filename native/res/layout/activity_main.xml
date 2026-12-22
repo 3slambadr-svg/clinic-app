@@ -17,6 +17,9 @@
             android:layout_weight="1" android:layout_marginStart="8dp" android:text="@string/app_name"
             android:textColor="@color/white" android:textSize="14sp" android:textStyle="bold"
             android:singleLine="true" android:ellipsize="end"/>
+        <ImageView android:id="@+id/btnSettings" android:layout_width="40dp" android:layout_height="40dp"
+            android:padding="9dp" android:src="@drawable/ic_settings" android:tint="@color/white"
+            android:contentDescription="الإعدادات" android:background="?android:attr/selectableItemBackground"/>
         <ImageView android:id="@+id/btnRefresh" android:layout_width="40dp" android:layout_height="40dp"
             android:padding="9dp" android:src="@drawable/ic_refresh" android:tint="@color/white"
             android:contentDescription="تحديث من السحابة" android:background="?android:attr/selectableItemBackground"/>
@@ -58,17 +61,29 @@
                 android:src="@drawable/ic_payments" android:tint="@color/muted"
                 android:contentDescription="المدفوعات"/>
             <TextView android:id="@+id/txNavPayments" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="المدفوعات" android:textSize="11sp" android:textColor="@color/muted"/>
+                android:text="الفلوس" android:textSize="11sp" android:textColor="@color/muted"/>
         </LinearLayout>
 
-        <LinearLayout android:id="@+id/navAccount" android:layout_width="0dp" android:layout_height="match_parent"
+        <LinearLayout android:id="@+id/navRx" android:layout_width="0dp" android:layout_height="match_parent"
             android:layout_weight="1" android:orientation="vertical" android:gravity="center"
             android:background="?android:attr/selectableItemBackground">
-            <ImageView android:id="@+id/icNavAccount" android:layout_width="22dp" android:layout_height="22dp"
-                android:src="@drawable/ic_account" android:tint="@color/muted"
-                android:contentDescription="حسابي"/>
-            <TextView android:id="@+id/txNavAccount" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="حسابي" android:textSize="11sp" android:textColor="@color/muted"/>
+            <ImageView android:id="@+id/icNavRx" android:layout_width="22dp" android:layout_height="22dp"
+                android:src="@drawable/ic_rx" android:tint="@color/muted"
+                android:contentDescription="الروشتات"/>
+            <TextView android:id="@+id/txNavRx" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="الروشتات" android:textSize="11sp" android:textColor="@color/muted"/>
         </LinearLayout>
+
+        <LinearLayout android:id="@+id/navFollowups" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:orientation="vertical" android:gravity="center"
+            android:background="?android:attr/selectableItemBackground">
+            <ImageView android:id="@+id/icNavFollowups" android:layout_width="22dp" android:layout_height="22dp"
+                android:src="@drawable/ic_followups" android:tint="@color/muted"
+                android:contentDescription="المتابعة"/>
+            <TextView android:id="@+id/txNavFollowups" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="المتابعة" android:textSize="11sp" android:textColor="@color/muted"/>
+        </LinearLayout>
+
+
     </LinearLayout>
 </LinearLayout>

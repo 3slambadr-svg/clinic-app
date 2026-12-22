@@ -29,5 +29,12 @@
             android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ReportActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".RxActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize"/>
+
+        <provider android:name=".RxFilesProvider"
+            android:authorities="com.drbadr.clinic.rxfiles"
+            android:exported="false"
+            android:grantUriPermissions="true"/>
     </application>
 </manifest>

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  شاشة الروشتة: المريض والتاريخ، الأدوية (اسم + جرعة)، الملاحظات، والحفظ/المعاينة/الطباعة/واتساب.
+  الورقة نفسها بتترسم على الجهاز من RxPaper — مش ويب فيو.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:layoutDirection="rtl" android:background="@color/bg">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@color/primary" android:paddingStart="6dp" android:paddingEnd="6dp">
+        <ImageView android:id="@+id/btnBack" android:layout_width="40dp" android:layout_height="40dp"
+            android:padding="9dp" android:src="@drawable/ic_back" android:tint="@color/white"
+            android:contentDescription="رجوع" android:background="?android:attr/selectableItemBackground"/>
+        <TextView android:id="@+id/tvTitle" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="6dp" android:text="روشتة جديدة"
+            android:textColor="@color/white" android:textSize="16sp" android:textStyle="bold"
+            android:maxLines="1" android:ellipsize="end"/>
+        <ImageView android:id="@+id/btnDel" android:layout_width="40dp" android:layout_height="40dp"
+            android:padding="11dp" android:src="@drawable/ic_close" android:tint="@color/white"
+            android:visibility="gone" android:contentDescription="حذف الروشتة"
+            android:background="?android:attr/selectableItemBackground"/>
+    </LinearLayout>
+
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:fillViewport="true">
+        <LinearLayout android:id="@+id/body" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp">
+
+            <LinearLayout style="@style/Card" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical">
+                <TextView style="@style/Label" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:text="المريض"/>
+                <Button android:id="@+id/btnPatient" style="@style/BtnSoft"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="اختار المريض"/>
+
+                <TextView style="@style/Label" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:text="التاريخ"/>
+                <Button android:id="@+id/btnDate" style="@style/BtnSoft"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="—"/>
+            </LinearLayout>
+
+            <LinearLayout style="@style/Card" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:layoutDirection="rtl">
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_weight="1" android:text="الأدوية" android:textSize="15sp"
+                        android:textStyle="bold" android:textColor="@color/text"/>
+                    <Button android:id="@+id/btnAddDrug" style="@style/BtnSoft"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="+ دواء"/>
+                </LinearLayout>
+                <LinearLayout android:id="@+id/items" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:orientation="vertical"
+                    android:layout_marginTop="8dp"/>
+            </LinearLayout>
+
+            <LinearLayout style="@style/Card" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical">
+                <TextView style="@style/Label" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:text="ملاحظات / تعليمات"/>
+                <EditText android:id="@+id/etNotes" style="@style/Field"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:minLines="2" android:maxLines="5" android:gravity="top|start"
+                    android:inputType="textMultiLine|textCapSentences"
+                    android:hint="مثال: المضاد الحيوي بعد الأكل"/>
+            </LinearLayout>
+
+            <Button android:id="@+id/btnSave" style="@style/BtnPrimary"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" android:text="حفظ الروشتة"/>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:layout_marginTop="8dp"
+                android:layoutDirection="rtl">
+                <Button android:id="@+id/btnPreview" style="@style/BtnGhost"
+                    android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:text="معاينة"/>
+                <Button android:id="@+id/btnPrint" style="@style/BtnSoft"
+                    android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:layout_marginStart="6dp" android:text="طباعة"/>
+                <Button android:id="@+id/btnWa" style="@style/BtnSoft"
+                    android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:layout_marginStart="6dp" android:text="واتساب"/>
+            </LinearLayout>
+
+            <TextView android:id="@+id/tvHint" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="10dp"
+                android:textSize="12sp" android:textColor="@color/muted" android:layout_marginBottom="8dp"
+                android:text="الروشتة بتترسم على ورقة العيادة الحقيقية (نفس ورقة الويب). الطباعة وواتساب بيطلعوا نفس الصورة بالبكسل. لازم تحفظ الروشتة الأول قبل الطباعة أو الإرسال."/>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

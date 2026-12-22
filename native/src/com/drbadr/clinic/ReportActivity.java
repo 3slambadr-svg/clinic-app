@@ -1,23 +1,29 @@
 package com.drbadr.clinic;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.DatePickerDialog;
+import android.content.DialogInterface;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -93,7 +99,7 @@ public class ReportActivity extends Activity {
 
         Store.addListener(onData);
         if (Store.lastSync == 0) Store.refresh(null);
-        if (Store.can("accounts")) loadExpenses();
+        if (Store.can("accounts")) loadExpenses(false);
         render();
     }
 
@@ -104,10 +110,10 @@ public class ReportActivity extends Activity {
 
     // ------------------------------------------------------------ المصروفات
 
-    void loadExpenses() {
+    void loadExpenses(boolean force) {
         if (loading) return;
         boolean fresh = expenses != null && System.currentTimeMillis() - expensesAt < 10 * 60 * 1000L;
-        if (fresh) return;
+        if (fresh && !force) return;
         loading = true;
         Fb.run(new Runnable() {
             @Override public void run() {
@@ -271,10 +277,40 @@ public class ReportActivity extends Activity {
         row2.addView(stat("الصافي", U.money(net), net >= 0 ? 0xFF0F1B24 : 0xFFD92D20, "المحصل − المصروفات"), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         row2.addView(stat("المتأخرات", U.money(outstanding), outstanding > 0.001 ? 0xFFD92D20 : 0xFF15803D, debtors == 0 ? "مفيش متأخرات" : "على " + debtors + " مريض"), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
+        LinearLayout work = card();
+        work.addView(U.tv(this, "الشغل في الفترة", 15, 0xFF0F1B24, true));
+        work.addView(line("الخدمات المسجلة", visitsCount + " زيارة", U.money(services)));
+        work.addView(line("عدد الدفعات", pays.size() + "", U.money(collected)));
+
+        // ---------------- المصروفات في الفترة (زي صفحة الويب: المصروفات الأول، المدفوعات بعدها)
+        Collections.sort(exps, new Comparator<Map<String, Object>>() {
+            @Override public int compare(Map<String, Object> a, Map<String, Object> b) {
+                int d = U.s(b, "date").compareTo(U.s(a, "date"));
+                if (d != 0) return d;
+                return U.s(b, "createdAt").compareTo(U.s(a, "createdAt"));
+            }
+        });
+        LinearLayout ec = card();
+        LinearLayout eHead = new LinearLayout(this);
+        eHead.setOrientation(LinearLayout.HORIZONTAL);
+        eHead.setGravity(Gravity.CENTER_VERTICAL);
+        eHead.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        ec.addView(eHead);
+        eHead.addView(U.tv(this, "المصروفات في الفترة (" + exps.size() + ")", 15, 0xFF0F1B24, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        Button addExp = new Button(this);
+        addExp.setText("+ مصروف");
+        addExp.setAllCaps(false);
+        addExp.setTextSize(12);
+        addExp.setBackgroundResource(R.drawable.bg_btn_soft);
+        addExp.setTextColor(0xFF0F766E);
+        addExp.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { expenseDialog(null); }
+        });
+        eHead.addView(addExp, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, U.dp(this, 36)));
+
         if (expenses == null) {
-            LinearLayout c = card();
-            c.addView(U.tv(this, "المصروفات", 14, 0xFF0F1B24, true));
-            c.addView(U.tv(this, loading ? "بيحمّل المصروفات من السحابة…"
+            ec.addView(U.tv(this, loading ? "بيحمّل المصروفات من السحابة…"
                     : expensesErr.isEmpty() ? "المصروفات مش محمّلة — دوس تحديث." : "المصروفات مجتش: " + expensesErr,
                     13, 0xFF5C6B77, false));
             Button again = new Button(this);
@@ -283,19 +319,31 @@ public class ReportActivity extends Activity {
             again.setBackgroundResource(R.drawable.bg_btn_soft);
             again.setTextColor(0xFF0F766E);
             again.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { loadExpenses(); render(); }
+                @Override public void onClick(View v) { loadExpenses(true); render(); }
             });
             LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             alp.topMargin = U.dp(this, 8);
-            c.addView(again, alp);
+            ec.addView(again, alp);
+        } else if (exps.isEmpty()) {
+            ec.addView(U.tv(this, "مفيش مصروفات في الفترة دي.", 13, 0xFF5C6B77, false));
+        } else {
+            int n = Math.min(exps.size(), 60);
+            for (int i = 0; i < n; i++) {
+                final Map<String, Object> e = exps.get(i);
+                String cat = U.s(e, "category");
+                String sub = U.dmy(U.s(e, "date"));
+                String nt = U.s(e, "note");
+                if (!nt.isEmpty()) sub = sub + " · " + nt;
+                View row = line(cat.isEmpty() ? "مصروف" : cat, sub, U.money(U.n(e, "amount")));
+                row.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) { expenseDialog(e); }
+                });
+                ec.addView(row);
+            }
+            if (exps.size() > n) ec.addView(U.tv(this, "وفيه " + (exps.size() - n) + " مصروف كمان", 12, 0xFF5C6B77, false));
         }
 
-        LinearLayout work = card();
-        work.addView(U.tv(this, "الشغل في الفترة", 15, 0xFF0F1B24, true));
-        work.addView(line("الخدمات المسجلة", visitsCount + " زيارة", U.money(services)));
-        work.addView(line("عدد الدفعات", pays.size() + "", U.money(collected)));
-
-        // الدفعات في الفترة — الأحدث الأول
+        // ---------------- الدفعات في الفترة — الأحدث الأول
         Collections.sort(pays, new Comparator<Map<String, Object>>() {
             @Override public int compare(Map<String, Object> a, Map<String, Object> b) {
                 int d = U.s(b, "date").compareTo(U.s(a, "date"));
@@ -319,31 +367,6 @@ public class ReportActivity extends Activity {
             if (pays.size() > n) pc.addView(U.tv(this, "وفيه " + (pays.size() - n) + " دفعة كمان", 12, 0xFF5C6B77, false));
         }
 
-        // المصروفات في الفترة
-        Collections.sort(exps, new Comparator<Map<String, Object>>() {
-            @Override public int compare(Map<String, Object> a, Map<String, Object> b) {
-                int d = U.s(b, "date").compareTo(U.s(a, "date"));
-                if (d != 0) return d;
-                return U.s(b, "createdAt").compareTo(U.s(a, "createdAt"));
-            }
-        });
-        LinearLayout ec = card();
-        ec.addView(U.tv(this, "المصروفات في الفترة (" + exps.size() + ")", 15, 0xFF0F1B24, true));
-        if (exps.isEmpty()) {
-            ec.addView(U.tv(this, expenses == null ? "المصروفات لسه متحملتش." : "مفيش مصروفات في الفترة دي.", 13, 0xFF5C6B77, false));
-        } else {
-            int n = Math.min(exps.size(), 60);
-            for (int i = 0; i < n; i++) {
-                Map<String, Object> e = exps.get(i);
-                String cat = U.s(e, "category");
-                String sub = U.dmy(U.s(e, "date"));
-                String note = U.s(e, "note");
-                if (!note.isEmpty()) sub = sub + " · " + note;
-                ec.addView(line(cat.isEmpty() ? "مصروف" : cat, sub, U.money(U.n(e, "amount"))));
-            }
-            if (exps.size() > n) ec.addView(U.tv(this, "وفيه " + (exps.size() - n) + " مصروف كمان", 12, 0xFF5C6B77, false));
-        }
-
         Button refresh = new Button(this);
         refresh.setText("تحديث من السحابة");
         refresh.setAllCaps(false);
@@ -353,12 +376,190 @@ public class ReportActivity extends Activity {
             @Override public void onClick(View v) {
                 U.toast(ReportActivity.this, "بنجدد من السحابة…");
                 Store.refresh(null);
-                loadExpenses();
+                loadExpenses(true);
             }
         });
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.topMargin = U.dp(this, 4);
         body.addView(refresh, blp);
+    }
+
+    // ------------------------------------------------------------ المصروفات: إضافة / تعديل / مسح
+
+    /** أنواع المصروفات زي صفحة الويب: الثابتة + اللي اتضافت مع بيانات العيادة */
+    static final String[] EXPENSE_CATS = {"خامات ومستلزمات", "رواتب", "إيجار", "كهربا ومياه",
+            "صيانة أجهزة", "إنترنت وتليفون", "مواصلات", "أخرى"};
+
+    String[] expenseCats() {
+        List<String> out = new ArrayList<>();
+        for (String c : EXPENSE_CATS) out.add(c);
+        Object cs = Store.clinic.get("expenseCats");
+        if (cs instanceof List) {
+            for (Object o : (List<?>) cs) {
+                String c = o == null ? "" : String.valueOf(o).trim();
+                if (!c.isEmpty() && !out.contains(c)) out.add(c);
+            }
+        }
+        return out.toArray(new String[0]);
+    }
+
+    /** نافذة مصروف: جديد لو rec فاضي، تعديل لو فيه */
+    void expenseDialog(final Map<String, Object> rec) {
+        if (!Store.can("accounts")) return;
+        final boolean isNew = rec == null;
+        final String[] cats = expenseCats();
+        final String cat0 = isNew ? cats[0] : U.s(rec, "category");
+        final String[] date = {isNew ? U.todayISO() : U.s(rec, "date")};
+        if (date[0].length() < 10) date[0] = U.todayISO();
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(U.dp(this, 18), U.dp(this, 8), U.dp(this, 18), 0);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+
+        box.addView(U.tv(this, "النوع", 12, 0xFF5C6B77, false));
+        final Spinner sp = new Spinner(this);
+        sp.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, cats));
+        int idx = 0;
+        for (int i = 0; i < cats.length; i++) if (cats[i].equals(cat0)) idx = i;
+        sp.setSelection(idx);
+        box.addView(sp);
+
+        final EditText amount = Dlg.field(this, "المبلغ",
+                isNew ? "" : String.valueOf((long) Math.round(U.n(rec, "amount"))), box);
+        amount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+
+        final Button btnDate = new Button(this);
+        btnDate.setBackgroundResource(R.drawable.bg_btn_ghost);
+        btnDate.setTextColor(0xFF0F1B24);
+        btnDate.setAllCaps(false);
+        btnDate.setText("التاريخ: " + U.dmy(date[0]));
+        btnDate.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                int[] y = ymd(date[0]);
+                new DatePickerDialog(ReportActivity.this, new DatePickerDialog.OnDateSetListener() {
+                    @Override public void onDateSet(android.widget.DatePicker dp, int yy, int mm, int dd) {
+                        date[0] = yy + "-" + U.two(mm + 1) + "-" + U.two(dd);
+                        btnDate.setText("التاريخ: " + U.dmy(date[0]));
+                    }
+                }, y[0], y[1], y[2]).show();
+            }
+        });
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dlp.topMargin = U.dp(this, 10);
+        box.addView(btnDate, dlp);
+
+        final EditText note = Dlg.field(this, "ملاحظات", isNew ? "" : U.s(rec, "note"), box);
+
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle(isNew ? "مصروف جديد" : "تعديل المصروف")
+                .setView(box)
+                .setPositiveButton("حفظ", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        double amt = U.num(amount.getText().toString());
+                        if (amt <= 0) { U.toast(ReportActivity.this, "اكتب المبلغ"); return; }
+                        Object sel = sp.getSelectedItem();
+                        String cat = sel == null ? cats[0] : sel.toString();
+                        saveExpense(rec, cat, amt, date[0], note.getText().toString().trim());
+                    }
+                })
+                .setNegativeButton("إلغاء", null);
+
+        if (!isNew && Store.can("delete")) {
+            b = b.setNeutralButton("مسح", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) { confirmDeleteExpense(rec); }
+            });
+        }
+        b.show();
+    }
+
+    void saveExpense(final Map<String, Object> rec, final String category, final double amount,
+                     final String date, final String note) {
+        final boolean isNew = rec == null;
+        final String id = isNew ? U.newId("exp") : U.s(rec, "id");
+        final Map<String, Object> data = new LinkedHashMap<>();
+        data.put("category", category);
+        data.put("amount", U.round2(amount));
+        data.put("date", date);
+        data.put("note", note);
+        if (isNew) data.put("createdAt", U.isoNow());
+        Fb.run(new Runnable() {
+            @Override public void run() {
+                String error = null;
+                try {
+                    if (isNew) Fb.create("expenses", id, data);
+                    else Fb.patch("expenses", id, data);
+                } catch (Exception e) {
+                    error = Fb.errMsg(e);
+                }
+                final String fe = error;
+                Fb.MAIN.post(new Runnable() {
+                    @Override public void run() {
+                        if (fe != null) { U.toast(ReportActivity.this, "المصروف متحفظش: " + fe); return; }
+                        if (isNew) {
+                            Map<String, Object> local = new LinkedHashMap<>(data);
+                            local.put("id", id);
+                            if (expenses == null) expenses = new ArrayList<>();
+                            expenses.add(local);
+                        } else {
+                            applyExpense(id, data);
+                        }
+                        expensesAt = System.currentTimeMillis();
+                        U.toast(ReportActivity.this, isNew ? "المصروف اتسجل" : "المصروف اتعدل");
+                        render();
+                    }
+                });
+            }
+        });
+    }
+
+    /** تحديث المصروف في الذاكرة على طول — من غير إعادة تحميل من السحابة */
+    void applyExpense(String id, Map<String, Object> data) {
+        List<Map<String, Object>> l = expenses;
+        if (l == null) return;
+        for (Map<String, Object> e : l) {
+            if (id.equals(U.s(e, "id"))) { e.putAll(data); return; }
+        }
+    }
+
+    void confirmDeleteExpense(final Map<String, Object> rec) {
+        String msg = "متأكد؟ المسح مش بيترجع.";
+        if (!U.s(rec, "supplyPayId").isEmpty()) {
+            msg = "المصروف ده مربوط بدفعة استور. مسحه مش بيشيل الدفعة من حساب الاستور.\nمتأكد؟";
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("مسح المصروف")
+                .setMessage(msg)
+                .setPositiveButton("امسح", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) { deleteExpense(rec); }
+                })
+                .setNegativeButton("رجوع", null)
+                .show();
+    }
+
+    void deleteExpense(final Map<String, Object> rec) {
+        final String id = U.s(rec, "id");
+        Fb.run(new Runnable() {
+            @Override public void run() {
+                String error = null;
+                try { Fb.delete("expenses", id); } catch (Exception e) { error = Fb.errMsg(e); }
+                final String fe = error;
+                Fb.MAIN.post(new Runnable() {
+                    @Override public void run() {
+                        if (fe != null) { U.toast(ReportActivity.this, "متمسحش: " + fe); return; }
+                        List<Map<String, Object>> l = expenses;
+                        if (l != null) {
+                            for (int i = 0; i < l.size(); i++) {
+                                if (id.equals(U.s(l.get(i), "id"))) { l.remove(i); break; }
+                            }
+                        }
+                        expensesAt = System.currentTimeMillis();
+                        U.toast(ReportActivity.this, "المصروف اتمسح");
+                        render();
+                    }
+                });
+            }
+        });
     }
 
     boolean inFollowup(String pid) {

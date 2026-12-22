@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- سطر روشتة في القايمة: اسم المريض + التاريخ وعدد الأدوية + طباعة/حذف -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:background="@drawable/bg_card" android:padding="12dp"
+    android:layout_marginBottom="8dp" android:layoutDirection="rtl">
+
+    <TextView android:id="@+id/tvInitial" android:layout_width="38dp" android:layout_height="38dp"
+        android:background="@drawable/bg_chip" android:gravity="center"
+        android:textColor="@color/primary_dark" android:textStyle="bold" android:textSize="15sp"/>
+
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:orientation="vertical"
+        android:layout_marginStart="10dp" android:layout_marginEnd="6dp">
+        <TextView android:id="@+id/tvName" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textSize="15sp" android:textStyle="bold"
+            android:textColor="@color/text" android:maxLines="1" android:ellipsize="end"/>
+        <TextView android:id="@+id/tvSub" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textSize="11sp" android:textColor="@color/muted"
+            android:maxLines="2" android:ellipsize="end"/>
+    </LinearLayout>
+
+    <Button android:id="@+id/btnPrint" style="@style/BtnSoft"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:minWidth="0dp" android:minHeight="38dp" android:paddingStart="10dp"
+        android:paddingEnd="10dp" android:textSize="13sp" android:text="طباعة"/>
+
+    <ImageView android:id="@+id/btnDel" android:layout_width="34dp" android:layout_height="34dp"
+        android:padding="8dp" android:src="@drawable/ic_close" android:tint="@color/danger"
+        android:layout_marginStart="2dp" android:visibility="gone"
+        android:contentDescription="حذف الروشتة"
+        android:background="?android:attr/selectableItemBackground"/>
+</LinearLayout>

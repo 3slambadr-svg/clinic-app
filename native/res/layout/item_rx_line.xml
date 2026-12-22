@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- سطر دوا في الروشتة: اسم الدواء (بقايمة الأدوية السريعة) + الجرعة + مسح -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:layoutDirection="rtl"
+    android:gravity="top" android:layout_marginBottom="8dp">
+
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:orientation="vertical">
+        <AutoCompleteTextView android:id="@+id/etDrug" style="@style/Field"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:singleLine="true" android:inputType="textCapWords"
+            android:completionThreshold="1" android:hint="اسم الدواء"/>
+        <EditText android:id="@+id/etDose" style="@style/Field"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:singleLine="true" android:inputType="textCapSentences"
+            android:hint="الجرعة (مثال: قرص كل 8 ساعات)"/>
+    </LinearLayout>
+
+    <Button android:id="@+id/btnDelDrug" style="@style/BtnGhost"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="6dp" android:layout_marginTop="8dp"
+        android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp"
+        android:text="مسح"/>
+</LinearLayout>
