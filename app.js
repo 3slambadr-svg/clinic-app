@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.5 · 20261222GF';
+const APP_VERSION = '1.0.6 · 20261222GG';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -2090,27 +2090,35 @@ async function deletePatientFull(pid) {
   if (!p) return { ok: false, error: 'المريض مش موجود' };
   const ids = {};
   PATIENT_LINKS.forEach(k => { ids[k] = db[k].filter(x => x.patientId === pid).map(x => x.id); });
+  const counts = patientFileCounts(pid);
+
+  // 0) كل حذف بيتسجل في الأوت بوكس الأول: لو النت قطع أو السحابة رفضت في اللحظة دي،
+  //    الحذف يفضل مستني ويتبعت لوحده — بدل ما الجهاز يقول «اتمسح» والسجلات ترجع مع المزامنة.
+  const jobs = [];
+  PATIENT_LINKS.forEach(k => ids[k].forEach(id => {
+    jobs.push({ coll: k, id: id, tk: outboxPut('remove', k, id, null) });
+  }));
+  const pTk = outboxPut('remove', 'patients', pid, null);
 
   // 1) من الجهاز (والمخزن المحلي)
   PATIENT_LINKS.forEach(k => { db[k] = db[k].filter(x => x.patientId !== pid); });
   db.patients = db.patients.filter(x => x.id !== pid);
   saveDB(true);
 
-  // 2) من السحابة — عشان ميرجعش مع المزامنة
-  let failed = 0, tried = 0;
+  // 2) من السحابة — اللي ينجح بيتشال من الأوت بوكس، واللي يفشل بيفضل فيه للطبع
+  let failed = 0, confirmed = 0;
   if (window.Cloud && Cloud.online && Cloud.removeAsync) {
-    for (const k of PATIENT_LINKS) {
-      for (const id of ids[k]) {
-        tried++;
-        const ok = await Cloud.removeAsync(k, id);
-        if (!ok) failed++;
-      }
+    for (const j of jobs) {
+      const ok = await Cloud.removeAsync(j.coll, j.id);
+      if (ok) { outboxDrop(j.coll, j.id, j.tk); confirmed++; } else failed++;
     }
-    tried++;
     const okP = await Cloud.removeAsync('patients', pid);
-    if (!okP) failed++;
+    if (okP) { outboxDrop('patients', pid, pTk); confirmed++; } else failed++;
+  } else {
+    failed = jobs.length + 1;   // مفيش سحابة دلوقتي — كله مستني في الأوت بوكس
   }
-  return { ok: failed === 0, failed: failed, tried: tried, counts: patientFileCounts(pid), name: p.name };
+  return { ok: failed === 0, failed: failed, confirmed: confirmed, queued: outboxCount(),
+           counts: counts, name: p.name };
 }
 
 // صلاحية الفلوس: أي حاجة مالية في التطبيق محتاجة «الحسابات»
@@ -2626,11 +2634,14 @@ function viewReports() {
     const pid = x.pid;
     const pv = visits.filter(v => v.patientId === pid);
     const pp = payments.filter(p => p.patientId === pid);
+    const pvDisc = sum(pv, v => recDiscount(v)) + sum(db.discounts.filter(d => d.patientId === pid), d => Number(d.amount) || 0);
     return {
       pid: pid, name: patientName(pid), visits: pv.length,
-      services: sum(pv, v => v.price), paid: sum(pp, p => p.amount)
+      services: sum(pv, v => v.price), paid: sum(pp, p => p.amount), disc: pvDisc
     };
   }).sort((a, b) => b.services - a.services || a.name.localeCompare(b.name, 'ar'));
+  // إجمالي الخصومات في الفترة — الباقي في الجدول بيتحسب بعدها زي رصيد المريض بالظبط
+  const discTotal = sum(patientRows, r => r.disc);
   // الفلوس اللي دخلت العيادة في الفترة، كل طريقة دفع لوحدها
   const pmMeta = { cash: { label: 'كاش', icon: 'money' }, insta: { label: 'إنستاباي', icon: 'card' }, wallet: { label: 'محافظ', icon: 'phone' }, bank: { label: 'تحويل بنكي', icon: 'bank' } };
   const pmTotals = {};
@@ -2669,8 +2680,8 @@ function viewReports() {
         <th>المريض</th><th>زيارات</th><th>قيمة الخدمات</th><th>دفع</th><th>الباقي</th></tr></thead><tbody>
       ${patientRows.map(r => `<tr data-act="openPatient" data-id="${r.pid}" style="cursor:pointer">
         <td>${esc(r.name)}</td><td>${r.visits}</td><td>${plainMoney(r.services)}</td>
-        <td>${plainMoney(r.paid)}</td><td class="${r.services - r.paid > 0 ? 'neg' : ''}">${plainMoney(r.services - r.paid)}</td></tr>`).join('')}
-      <tr class="tot"><td>الإجمالي</td><td>${visits.length}</td><td>${plainMoney(servicesTotal)}</td><td>${plainMoney(collected)}</td><td class="${servicesTotal - collected > 0 ? 'neg' : ''}">${plainMoney(servicesTotal - collected)}</td></tr>
+        <td>${plainMoney(r.paid)}</td><td class="${r.services - r.paid - r.disc > 0.001 ? 'neg' : ''}">${plainMoney(Math.max(0, r.services - r.paid - r.disc))}</td></tr>`).join('')}
+      <tr class="tot"><td>الإجمالي</td><td>${visits.length}</td><td>${plainMoney(servicesTotal)}</td><td>${plainMoney(collected)}</td><td class="${servicesTotal - collected - discTotal > 0.001 ? 'neg' : ''}">${plainMoney(Math.max(0, servicesTotal - collected - discTotal))}</td></tr>
       </tbody></table></div>` : `<p class="muted small" style="margin-top:8px">مفيش مرضى في الفترة دي.</p>`}
   </div>` : '';
 
@@ -3582,6 +3593,39 @@ function svcTouch(box) {
 }
 
 /* ---------- booking ---------- */
+function deleteVisitModal(id) {
+  const v = db.visits.find(x => x.id === id);
+  if (!v) return;
+  const pays = db.payments.filter(p => p.visitId === id);
+  const paysTotal = Math.round(pays.reduce((t, p) => t + (Number(p.amount) || 0), 0) * 100) / 100;
+  openModal('حذف الزيارة', `
+    <p class="small" style="margin:0 0 6px"><b>${esc(patientName(v.patientId))}</b> — ${dmy(v.date)} · ${money(v.price)}</p>
+    ${pays.length ? `<p class="hint" style="margin:0 0 10px">فيه ${pays.length} دفعة متسجلة على الزيارة دي بإجمالي ${money(paysTotal)}. لو مسحت الزيارة وسِبتهم، هيفضلوا في حساب المريض بس مش مربوطين بزيارة.</p>
+    <div class="wrap" style="gap:8px">
+      <button class="btn danger" type="button" data-act="delVisitConfirm" data-id="${v.id}" data-pays="1">امسح الزيارة والدفعات</button>
+      <button class="btn" type="button" data-act="delVisitConfirm" data-id="${v.id}" data-pays="0">امسح الزيارة واسيب الدفعات</button>
+      <button class="btn ghost" type="button" data-act="closeModal">رجوع</button>
+    </div>`
+    : `<p class="hint" style="margin:0 0 10px">مفيش دفعات مربوطة بالزيارة دي.</p>
+    <div class="wrap" style="gap:8px">
+      <button class="btn danger" type="button" data-act="delVisitConfirm" data-id="${v.id}" data-pays="0">امسح الزيارة</button>
+      <button class="btn ghost" type="button" data-act="closeModal">رجوع</button>
+    </div>`}`);
+}
+
+function deleteVisitNow(id, withPayments) {
+  const pays = db.payments.filter(p => p.visitId === id);
+  if (withPayments) {
+    pays.forEach(p => delRec('payments', p.id));
+  } else {
+    // مش بنسيب رقم زيارة ممسوحة معلّق في الدفعة
+    pays.forEach(p => patchRec('payments', p.id, { visitId: '' }));
+  }
+  delRec('visits', id);
+  closeModal(); render();
+  toast(withPayments && pays.length ? 'الزيارة و' + pays.length + ' دفعة اتمسحوا' : 'الزيارة اتمسحت');
+}
+
 function cancelBookingModal(id) {
   const b = db.bookings.find(x => x.id === id);
   if (!b) return;
@@ -4671,10 +4715,18 @@ const ACTIONS = {
     if (!u) return;
     if (u.role === 'admin') return toast('مينفعش تمسح حساب المدير');
     if (!confirm('تمسح ' + (u.name || u.email) + ' من العيادة؟ مش هيشوف بياناتها، ولو دخل تاني هيطلب انضمام من جديد.')) return;
+    // الحذف من السحابة الأول: لو فشل، بنقول له ونفضل محتفظين بالحساب — مش بنمسح من الجهاز
+    // وندّعي إنه اتمسح، لأن السجل بيرجع مع أول مزامنة.
+    let gone = true;
     try {
-      if (window.Cloud && Cloud.removeAsync) await Cloud.removeAsync('users', u.id);
+      if (window.Cloud && Cloud.removeAsync) gone = await Cloud.removeAsync('users', u.id);
       else if (window.Cloud && Cloud.online) Cloud.remove('users', u.id);
-    } catch (e) {}
+      else gone = false;
+    } catch (e) { gone = false; }
+    if (!gone) {
+      logErr('رفض السحابة', 'حذف مستخدم ' + u.id);
+      return toast('ماتمسحش من السحابة — جرّب تاني لما النت يرجع');
+    }
     delRec('users', u.id);
     render(); toast('اتمسح — لو دخل تاني هيظهر في طلبات الانضمام');
   },
@@ -4682,10 +4734,16 @@ const ACTIONS = {
     const u = db.users.find(x => x.id === el.dataset.id);
     if (!u) return;
     if (!confirm('ترفض طلب ' + (u.name || u.email) + '؟ مش هيشوف بيانات العيادة.')) return;
+    let gone = true;
     try {
-      if (window.Cloud && Cloud.removeAsync) await Cloud.removeAsync('users', u.id);
+      if (window.Cloud && Cloud.removeAsync) gone = await Cloud.removeAsync('users', u.id);
       else if (window.Cloud && Cloud.online) Cloud.remove('users', u.id);
-    } catch (e) {}
+      else gone = false;
+    } catch (e) { gone = false; }
+    if (!gone) {
+      logErr('رفض السحابة', 'رفض مستخدم ' + u.id);
+      return toast('الطلب ماترفضش من السحابة — جرّب تاني لما النت يرجع');
+    }
     delRec('users', u.id);
     render(); toast('الطلب اترفض');
   },
@@ -4763,8 +4821,8 @@ const ACTIONS = {
     const r = await deletePatientFull(id);
     if (state.param === id) { state.param = null; state.route = 'patients'; }
     render();
-    if (!r.ok) toast('اتمسح من الجهاز، بس فيه ' + r.failed + ' سجل السحابة ما اتمسحوش — جرّب تاني');
-    else toast('الملف اتمسح بالكامل');
+    if (!r.ok) toast('اتمسح من الجهاز — و' + r.failed + ' حذف مستني يتبعت للسحابة لوحده');
+    else toast('الملف اتمسح بالكامل — من الجهاز ومن السحابة');
   },
   delBooking: (el) => deleteBookingModal(el.dataset.id),
   delBookingConfirm: (el) => deleteBookingNow(el.dataset.id),
@@ -4811,7 +4869,8 @@ const ACTIONS = {
     row.remove();
     moneyPreview(form);
   },
-  delVisit: (el) => { if (!confirm('تحذف الزيارة دي؟')) return; delRec('visits', el.dataset.id); render(); },
+  delVisit: (el) => deleteVisitModal(el.dataset.id),
+  delVisitConfirm: (el) => deleteVisitNow(el.dataset.id, el.dataset.pays === '1'),
   addPayment: (el) => { if (needAccounts()) paymentModal(el.dataset.id); },
   addDiscount: (el) => { if (needAccounts()) discountModal(el.dataset.id); },
   editDiscount: (el) => { if (needAccounts()) discountModal(el.dataset.pid, el.dataset.id); },
