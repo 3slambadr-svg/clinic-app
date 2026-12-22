@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.13 · 20261222GN';
+const APP_VERSION = '1.0.14 · 20261222GP';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -4633,8 +4633,11 @@ function supplyMoveToOther(id) {
   const others = stores().filter(s => s.id !== it.storeId);
   if (!others.length) return toast('مفيش استور تاني — ضيف استور الأول');
   if (others.length === 1) {
-    patchRec('supplies', id, { storeId: others[0].id, movedFrom: it.storeId, movedAt: new Date().toISOString() });
-    render(); toast('اتحوّل لـ ' + others[0].name);
+    // المسار السريع (استور واحد بس) لازم يعمل نفس اللي المسار اللي فيه اختيار بيعمله:
+    // يرجع «مطلوب» ويشيل تاريخ الطلب والوصول — غير كده الصنف يفضل «اتطلب» بتاريخ قديم.
+    patchRec('supplies', id, { storeId: others[0].id, status: 'need', orderedAt: '', arrivedAt: '',
+      movedFrom: it.storeId, movedAt: new Date().toISOString() });
+    render(); toast('اتحوّل لـ ' + others[0].name + ' — رجع مطلوب');
     return;
   }
   openModal('تحويل الصنف', `<p class="small">تحوّل «${esc(it.name)}» لأنهي استور؟</p>
