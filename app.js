@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.8 · 20261222GI';
+const APP_VERSION = '1.0.9 · 20261222GJ';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -3730,6 +3730,7 @@ function visitModal(pid) {
     <div class="field-row">
       ${dateFieldHTML('date', todayISO(), 'التاريخ')}
       <label class="field"><span>دفع الآن (اختياري)</span><input name="paid" type="number" step="1" min="0" placeholder="0"></label>
+      <label class="field"><span>طريقة الدفع</span><select name="method"><option>كاش</option><option>إنستاباي</option><option>محفظة</option><option>فودافون كاش</option><option>اتصالات كاش</option><option>أورنج كاش</option><option>WE Pay</option><option>تحويل بنكي</option></select></label>
     </div>
     <label class="field"><span>ملاحظات</span><input name="notes" placeholder="تفاصيل العلاج"></label>
     <p class="hint">الرصيد الحالي على المريض: ${bal > 0 ? money(bal) : 'مسدد'}</p>
@@ -3925,7 +3926,10 @@ function checkoutModal(bid) {
   const net = Math.round(Math.max(0, gross - disc) * 100) / 100;
   const pbal = patientBalance(b.patientId);
   const pchg = patientCharges(b.patientId);
-  const settled = pbal <= 0.001 && pchg > 0.001;
+  // «مسدد» معناها إن الحساب مغطّي: يا إما فيه خدمات سابقة اتسددت، يا إما فيه رصيد دائن
+  // (دفع مقدم) بيكفي الزيارة دي — قبل كده الدفع المقدم مكانش بيتحسب فكان بيقترح دفعة تانية.
+  const credit = Math.max(0, -pbal);
+  const settled = (pbal <= 0.001 && pchg > 0.001) || (net > 0 && credit >= net - 0.001);
   const canMoney = can('accounts');   // مينفعش حد من غير صلاحية الحسابات يشوف أو يسجّل أي مبلغ هنا
   const pState = !canMoney ? `<b class="muted">الحساب بيتسجل عند المدير</b>`
     : pbal > 0.001 ? `<b class="due-text">عليه&nbsp;${money(pbal)}</b>`
@@ -5756,7 +5760,7 @@ const FORMS = {
     });
     // قفل الفلوس: من غير صلاحية الحسابات مفيش أي دفعة ولا خصم — الزيارة بس
     const paid = can('accounts') ? num(d.paid) : 0;
-    if (paid > 0) { addRec('payments', { id: uid('pay'), patientId: pid, amount: paid, date: d.date, method: 'كاش', note: 'مع الزيارة', visitId: vRec.id, by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() }); notifyPaymentNow(); }
+    if (paid > 0) { addRec('payments', { id: uid('pay'), patientId: pid, amount: paid, date: d.date, method: d.method || 'كاش', note: 'مع الزيارة', visitId: vRec.id, by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() }); notifyPaymentNow(); }
     if (extraDisc > 0 && can('accounts')) addRec('discounts', { id: uid('dsc'), patientId: pid, amount: extraDisc, date: d.date, note: 'خصم على الحساب مع زيارة ' + dmy(d.date), createdAt: new Date().toISOString() });
     closeModal(); render(); toast(extraDisc > 0 ? 'الزيارة اتسجلت — وخصم ' + moneyTxt(extraDisc) + ' على الحساب' : 'الزيارة اتسجلت');
   },
