@@ -40,21 +40,21 @@ a{color:var(--primary-2);word-break:break-all}
 
   <div class="card now">
     <p class="lbl">شغال دلوقتي</p>
-    <p class="big">شغال على الروشتات: نفس شكل روشتة الويب بالحرف، وتتطبع من الموبايل وتتبعت للمريض واتساب — نفس الصورة للاتنين. (اسم التطبيق وأيقونته خلصوا)</p>
-    <p class="mono">آخر تحديث: 22/12/2026 · 6:58 ص · القاهرة</p>
-    <p class="mono">التحديث الجاي المتوقع: 22/12/2026 · 12:00 م</p>
+    <p class="big">شغال على الروشتات: نفس شكل روشتة الويب بالحرف، وتتطبع من الموبايل وتتبعت للمريض واتساب — نفس الصورة للاتنين. وجنبها المديونيات والتقارير والمتابعة والإعدادات شغالين في نفس الوقت</p>
+    <p class="mono">آخر تحديث: 22/12/2026 · 7:05 ص · القاهرة</p>
+    <p class="mono">التحديث الجاي المتوقع: النهاردة بالليل</p>
   </div>
 
   <div class="card">
     <p class="lbl">التقدم الكلي</p>
     <div class="bar"><i style="width:65%"></i></div>
-    <p class="pct">65% — المرحلة 1 وملف المريض الكامل خلصوا، والروشتة شغالة دلوقتي (الدخول + المرضى + الحجز + المدفوعات)</p>
+    <p class="pct">65% — المرحلة 1 وملف المريض الكامل خلصوا. الهدف اتقدم من 28/12 لـ 23/12 الضهر، والباقي كله شغال عليه 5 أشخاص مع بعض</p>
   </div>
 
   <div class="card" id="etaCard">
     <p class="lbl">فاضل قد إيه على الهدف</p>
     <p class="cd" id="eta">…</p>
-    <p class="cdsub" id="etaNote">الهدف: 28/12 الساعة 12:00 بالليل</p>
+    <p class="cdsub" id="etaNote">الهدف: 23/12 الساعة 12:00 الضهر</p>
   </div>
 
   <div class="card">
@@ -63,12 +63,13 @@ a{color:var(--primary-2);word-break:break-all}
       <li><span class="chip done">تم</span><span>تجهيز البناء (أدوات أندرويد + مفتاح التوقيع + أمر بناء واحد)</span></li>
       <li><span class="chip done">تم</span><span>المرحلة 1: دخول + مرضى + حجوزات + مدفوعات على نفس السحابة — اتنزلت على موبايله</span></li>
       <li><span class="chip done">تم</span><span>اسم التطبيق My clinic + أيقونة سودة بسن ذهبي مخطّط</span></li>
-      <li><span class="chip work">شغال</span><span>الروشتات — نفس شكل روشتة الويب، طباعة من الموبايل + إرسال واتساب (إجاباته وصلت: الاتنين)</span></li>
-      <li><span class="chip wait">مستني</span><span>المديونيات/الحسابات — 23/12</span></li>
-      <li><span class="chip wait">مستني</span><span>المتابعة — 23–24/12</span></li>
-      <li><span class="chip wait">مستني</span><span>المصروفات والتقارير — 24/12</span></li>
-      <li><span class="chip wait">مستني</span><span>الإعدادات والمستخدمين والنسخ الاحتياطي — 24–25/12</span></li>
-      <li><span class="chip wait">مستني</span><span>تجربة وتصليح اللي يظهر على موبايله — 25–27/12</span></li>
+      <li><span class="chip work">شغال</span><span>الروشتات — أول حاجة، نفس شكل روشتة الويب، طباعة + إرسال واتساب بنفس الصورة (إجاباته: الاتنين)</span></li>
+      <li><span class="chip work">شغال</span><span>المديونيات/الحسابات</span></li>
+      <li><span class="chip work">شغال</span><span>المصروفات والتقارير</span></li>
+      <li><span class="chip work">شغال</span><span>المتابعة والمستلزمات</span></li>
+      <li><span class="chip work">شغال</span><span>الإعدادات والمستخدمين</span></li>
+      <li><span class="chip wait">مستني</span><span>تجميع كل حاجة + بناء + تجربة على موبايله — 22/12 بالليل لبكرا الصبح</span></li>
+      <li><span class="chip wait">مؤجل</span><span>النسخ الاحتياطي على درايف من جوه التطبيق — محتاج خطوة في حساب جوجل بتاعه. البديل لحد ما تتعمل: تصدير ملف من الموبايل ومشاركته. نسخ الويب مش بتتلمس</span></li>
     </ul>
   </div>
 
@@ -90,8 +91,8 @@ a{color:var(--primary-2);word-break:break-all}
 </div>
 <script>
 (function () {
-  // الهدف: 28/12/2026 الساعة 12:00 بالليل بتوقيت القاهرة
-  var target = new Date('2026-12-28T00:00:00+02:00').getTime();
+  // الهدف: 23/12/2026 الساعة 12:00 الضهر بتوقيت القاهرة
+  var target = new Date('2026-12-23T12:00:00+02:00').getTime();
   var el = document.getElementById('eta');
   var note = document.getElementById('etaNote');
   function tick() {
