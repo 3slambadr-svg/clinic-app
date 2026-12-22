@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.0 · 20261222FA';
+const APP_VERSION = '1.0.1 · 20261222GB';
 
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -1948,6 +1948,7 @@ function queueItem(b) {
     ${b.status === 'arrived' ? `<button class="btn sm" data-act="inchair" data-id="${b.id}">دخل</button>` : ''}
     ${b.status === 'inchair' ? `<button class="btn sm" data-act="checkoutBooking" data-id="${b.id}">خلص</button>` : ''}
     ${b.phone ? `<button type="button" class="icon-btn" title="واتساب" data-act="waOpen" data-phone="${esc(b.phone)}" data-text="${esc('أهلاً ' + b.patientName + '، عيادة ' + db.clinic.name + ' 👋')}">${icon('chat', 17)}</button>` : ''}
+    ${can('delete') ? `<button type="button" class="icon-btn" title="حذف الحجز" data-act="delBooking" data-id="${b.id}">${icon('trash', 16)}</button>` : ''}
   </div>`;
 }
 
@@ -3586,6 +3587,35 @@ function cancelBookingModal(id) {
     <p class="hint" style="margin:10px 0 0">«لم يحضر» = كان متوقع ومجاش. «ملغي» = اتلغى قبل الميعاد.</p>
     <div class="modal-foot"><button class="btn ghost" type="button" data-act="closeModal">رجوع</button></div>`);
 }
+function deleteBookingModal(id) {
+  const b = db.bookings.find(x => x.id === id);
+  if (!b) return;
+  const visits = db.visits.filter(v => v.bookingId === id);
+  const fus = db.followups.filter(f => f.bookingId === id);
+  const pays = db.payments.filter(p => visits.some(v => v.id === p.visitId));
+  openModal('حذف الحجز', `
+    <p class="small" style="margin:0 0 6px"><b>${esc(b.patientName)}</b> — ${dmy(b.date)} · ${fmtTime(b.time)}</p>
+    <p class="hint" style="margin:0 0 8px">هيتمسح خالص: هيخرج من طابور النهاردة، ومن العدّادات، ومن التقارير.</p>
+    ${fus.length ? `<p class="hint" style="margin:0 0 8px">ومعاه ${fus.length === 1 ? 'متابعة واحدة' : fus.length + ' متابعات'} اتعملوا من الحجز ده.</p>` : ''}
+    ${visits.length ? `<p class="hint" style="margin:0 0 8px">الزيارة اللي اتسجلت منه بتفضل في سجل المريض — هي حساب، مش ميعاد.${pays.length ? ` وفيه ${pays.length} دفعة متسجلة عليها، مش هتتمسح.` : ''}</p>` : ''}
+    <p class="hint" style="margin:0 0 12px">المريض ودفعاته ما بيتلمسوش.</p>
+    <div class="wrap" style="gap:8px">
+      <button class="btn danger" type="button" data-act="delBookingConfirm" data-id="${b.id}">امسح الحجز</button>
+      <button class="btn ghost" type="button" data-act="closeModal">رجوع</button>
+    </div>`);
+}
+
+function deleteBookingNow(id) {
+  const b = db.bookings.find(x => x.id === id);
+  if (!b) { closeModal(); return; }
+  const name = b.patientName;
+  db.followups.filter(f => f.bookingId === id).forEach(f => delRec('followups', f.id));
+  // الزيارة بتفضل (حساب)، بس بيتشال منها رقم الحجز عشان مايفضلش صف بيشاور على ممسوح
+  db.visits.filter(v => v.bookingId === id).forEach(v => patchRec('visits', v.id, { bookingId: '' }));
+  delRec('bookings', id);
+  closeModal(); render(); toast('الحجز اتحذف — ' + name);
+}
+
 function bookingModal(id) {
   const b = id ? db.bookings.find(x => x.id === id) : null;
   const date = b ? b.date : state.bookingDate;
@@ -4728,7 +4758,8 @@ const ACTIONS = {
     if (!r.ok) toast('اتمسح من الجهاز، بس فيه ' + r.failed + ' سجل السحابة ما اتمسحوش — جرّب تاني');
     else toast('الملف اتمسح بالكامل');
   },
-  delBooking: (el) => { if (!confirm('تحذف الحجز ده؟')) return; delRec('bookings', el.dataset.id); render(); toast('الحجز اتحذف'); },
+  delBooking: (el) => deleteBookingModal(el.dataset.id),
+  delBookingConfirm: (el) => deleteBookingNow(el.dataset.id),
   checkin: (el) => { const b = db.bookings.find(x => x.id === el.dataset.id); if (!b) return; patchRec('bookings', b.id, { status: 'arrived', arrivedAt: new Date().toISOString() }); render(); toast('تم تسجيل حضور ' + b.patientName); },
   inchair: (el) => { const b = db.bookings.find(x => x.id === el.dataset.id); if (!b) return; patchRec('bookings', b.id, { status: 'inchair' }); render(); toast(b.patientName + ' دخل للكرسي'); },
   checkoutBooking: (el) => checkoutModal(el.dataset.id),
