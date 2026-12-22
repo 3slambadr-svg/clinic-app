@@ -171,6 +171,9 @@
             hours: d.hours || '',
             expenseCats: Array.isArray(d.expenseCats) ? d.expenseCats : (db.clinic.expenseCats || [])
           };
+          // عدد أيام التأخير بقى في مستند العيادة عشان التطبيق يشوفه — لو مش موجود بنسيب قيمة المتصفح زي ما هي
+          const od = Number(d.overdueDays);
+          if (od > 0) db.settings.overdueDays = od;
         }
         done(); render();
       }, function (err) { lastError = err.message; done(); }));
