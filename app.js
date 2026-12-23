@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.16 · 20261222GR';
+const APP_VERSION = '1.0.17 · 20261223AA';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -1560,6 +1560,12 @@ function patientDiscountTotal(pid) {
   return Math.round(sum(patientDiscounts(pid), d => Number(d.amount) || 0) * 100) / 100;
 }
 function patientBalance(pid) { return Math.round((patientCharges(pid) - patientPaid(pid) - patientDiscountTotal(pid)) * 100) / 100; }
+// هل الدفعات والخصومات وصلت فعلًا من السحابة؟ لو لسه، الرصيد اللي بيتحسب من الزيارات بس
+// بيخلّي كل مسدد يبان مديون — فمنعرضش رقم بدل ما نعرض رقم غلط
+function moneyReadReady() {
+  if (!window.Cloud || !Cloud.enabled || !Cloud.online || !Cloud.loaded) return true;
+  return Cloud.loaded('payments') && Cloud.loaded('discounts');
+}
 // قاعدة الدكتور: المريض اللي لسه في متابعة مش مديونية — بيتابع ولسه بيدفع.
 // المديونية بتبقى عليه لما المتابعة تخلص (تتلغي أو تتعلم خلصت)، أو لو مالوش متابعة أصلاً.
 function inFollowup(pid) {
@@ -2079,10 +2085,12 @@ function viewPatients() {
     ${list.length ? list.map(p => {
       const bal = patientBalance(p.id);
       const visits = patientVisits(p.id);
+      // لو الدفعات نفسها ما نزلتش من السحابة، منكتبش رصيد — أحسن من إن مسدد يبان مديون
+      const chip = !moneyReadReady() ? '' : (bal > 0 ? `<span class="pill danger pat-chip">عليه ${money(bal)}</span>` : bal < 0 ? `<span class="pill ok pat-chip">له ${money(-bal)}</span>` : `<span class="pill pat-chip">مسدد</span>`);
       return `<div class="pat-row">
         <span class="avatar-lg pat-av">${esc(initials(p.name))}</span>
         <b class="pat-name">${esc(p.name)}</b>
-        ${bal > 0 ? `<span class="pill danger pat-chip">عليه ${money(bal)}</span>` : bal < 0 ? `<span class="pill ok pat-chip">له ${money(-bal)}</span>` : `<span class="pill pat-chip">مسدد</span>`}
+        ${chip}
         <button class="btn ghost sm pat-open" data-act="openPatient" data-id="${p.id}">فتح</button>
         <small class="pat-meta">${p.phone ? `<span dir="ltr">${esc(p.phone)}</span> · ` : ''}${visits.length} زيارة${visits[0] ? ' · آخر زيارة ' + dmy(visits[0].date) : ''}</small>
       </div>`;
@@ -2555,6 +2563,8 @@ function periodActivity(from, to) {
   const map = {};
   const bump = function (pid, kind, amt) {
     if (!pid) return;
+    // صف مالوش مريض (اتمسح) مش بيدخل التقارير — الأرقام تتحسب من اللي موجود فعلًا
+    if (!patientById(pid)) return;
     if (!map[pid]) map[pid] = { pid: pid, visits: 0, disc: 0, followups: 0, pays: 0, paid: 0 };
     const o = map[pid];
     if (kind === 'visit') o.visits++;
@@ -2592,8 +2602,9 @@ function activityLabel(x) {
 function viewReports() {
   const { from, to, label } = reportRange();
   const inRange = (d) => d >= from && d <= to;
-  const visits = db.visits.filter(v => inRange(v.date));
-  const payments = db.payments.filter(p => inRange(p.date));
+  const known = (pid) => !!patientById(pid);
+  const visits = db.visits.filter(v => inRange(v.date) && known(v.patientId));
+  const payments = db.payments.filter(p => inRange(p.date) && known(p.patientId));
   const expenses = db.expenses.filter(e => inRange(e.date));
   const servicesTotal = sum(visits, v => v.price);
   const collected = sum(payments, p => p.amount);
@@ -2660,11 +2671,15 @@ function viewReports() {
       d => Number(d.amount) || 0);
     return {
       pid: pid, name: patientName(pid), visits: pv.length,
-      services: sum(pv, v => v.price), paid: sum(pp, p => p.amount), disc: pvDisc
+      services: sum(pv, v => v.price), paid: sum(pp, p => p.amount), disc: pvDisc,
+      // الباقي = رصيد المريض الحالي على ملفه (نفس رقم صفحة الحسابات) —
+      // مش حساب الفترة، لأن الخصومات القديمة متسجلة على زيارات برّه الفترة
+      bal: Math.max(0, patientBalance(pid))
     };
   }).sort((a, b) => b.services - a.services || a.name.localeCompare(b.name, 'ar'));
-  // إجمالي الخصومات في الفترة — الباقي في الجدول بيتحسب بعدها زي رصيد المريض بالظبط
+  // إجمالي الباقي على كل مريض ظاهر في الجدول (رصيد الملف، مش حساب الفترة)
   const discTotal = sum(patientRows, r => r.disc);
+  const balTotal = sum(patientRows, r => r.bal);
   // الفلوس اللي دخلت العيادة في الفترة، كل طريقة دفع لوحدها
   const pmMeta = { cash: { label: 'كاش', icon: 'money' }, insta: { label: 'إنستاباي', icon: 'card' }, wallet: { label: 'محافظ', icon: 'phone' }, bank: { label: 'تحويل بنكي', icon: 'bank' } };
   const pmTotals = {};
@@ -2698,13 +2713,13 @@ function viewReports() {
   const patientsCard = isCustom ? `<div class="card" style="margin-top:22px">
     <div class="row"><h3 style="margin:0">كل المرضى في الفترة (${patientRows.length})</h3>
       <span class="pill right">${money(servicesTotal)}</span></div>
-    <p class="hint" style="margin:5px 0 0">كل مريض دخل في الفترة، الأعلى قيمة الأول. الأرقام بالجنيه، واضغط على أي سطر تفتح ملفه.</p>
+    <p class="hint" style="margin:5px 0 0">كل مريض دخل في الفترة، الأعلى قيمة الأول. الأرقام بالجنيه، واضغط على أي سطر تفتح ملفه. عمود «الباقي» هو رصيد المريض الحالي على ملفه — نفس رقم صفحة الحسابات.</p>
     ${patientRows.length ? `<div class="table-wrap" style="margin-top:10px"><table class="dtab"><thead><tr>
         <th>المريض</th><th>زيارات</th><th>قيمة الخدمات</th><th>دفع</th><th>الباقي</th></tr></thead><tbody>
       ${patientRows.map(r => `<tr data-act="openPatient" data-id="${r.pid}" style="cursor:pointer">
         <td>${esc(r.name)}</td><td>${r.visits}</td><td>${plainMoney(r.services)}</td>
-        <td>${plainMoney(r.paid)}</td><td class="${r.services - r.paid - r.disc > 0.001 ? 'neg' : ''}">${plainMoney(Math.max(0, r.services - r.paid - r.disc))}</td></tr>`).join('')}
-      <tr class="tot"><td>الإجمالي</td><td>${visits.length}</td><td>${plainMoney(servicesTotal)}</td><td>${plainMoney(collected)}</td><td class="${servicesTotal - collected - discTotal > 0.001 ? 'neg' : ''}">${plainMoney(Math.max(0, servicesTotal - collected - discTotal))}</td></tr>
+        <td>${plainMoney(r.paid)}</td><td class="${r.bal > 0.001 ? 'neg' : ''}">${plainMoney(r.bal)}</td></tr>`).join('')}
+      <tr class="tot"><td>الإجمالي</td><td>${visits.length}</td><td>${plainMoney(servicesTotal)}</td><td>${plainMoney(collected)}</td><td class="${balTotal > 0.001 ? 'neg' : ''}">${plainMoney(balTotal)}</td></tr>
       </tbody></table></div>` : `<p class="muted small" style="margin-top:8px">مفيش مرضى في الفترة دي.</p>`}
   </div>` : '';
 
@@ -4240,58 +4255,30 @@ function updateBell() {
 function runSearch(q) {
   q = q.trim().toLowerCase();
   if (!q) return [];
-  const out = [];
   const hit = (s) => String(s || '').toLowerCase().includes(q);
-  const byPid = {}, byName = {};
-  const patientsOnly = state.route === 'patients' || state.route === 'patient';
-
-  // المريض الأول — سطر واحد لكل شخص، وباقي حاجته بتتلم عليه
+  // البحث بيرجّع المرضى بس — الأدوية والخدمات والروشتات ليهم شاشاتهم
+  const out = [];
+  const byPid = {};
   db.patients.forEach(p => {
     if (hit(p.name) || hit(p.phone)) {
       const bal = patientBalance(p.id);
       const row = { tag: 'مريض', label: p.name, sub: (p.phone || '') + (bal > 0 ? ' · عليه ' + Math.round(bal) + ' ج.م' : ''), route: 'patient', id: p.id };
       out.push(row);
       byPid[p.id] = row;
-      byName[svcKey(p.name)] = row;
     }
   });
-  if (patientsOnly) {
-    return out.sort((a, b) => a.label.localeCompare(b.label, 'ar')).slice(0, 24);
-  }
-  const mergedBooking = {};
-  db.bookings.slice().sort((a, b) => String(a.date + (a.time || '')).localeCompare(String(b.date + (b.time || '')))).forEach(b => {
-    const byPerson = hit(b.patientName) || hit(b.phone);
-    const byOther = hit(b.notes);
-    if (!byPerson && !byOther) return;
-    const row = byPid[b.patientId] || byName[svcKey(b.patientName)];
-    if (row && byPerson) { // نفس الشخص ظاهر — الحجز يتلم على سطره بدل سطر تاني
-      if (!mergedBooking[row.id]) {
-        mergedBooking[row.id] = 1;
-        row.sub += ' · حجز ' + dmy(b.date) + ' ' + fmtTime(b.time);
-      }
-      return;
-    }
-    out.push({ tag: 'حجز', label: b.patientName, sub: dmy(b.date) + ' · ' + fmtTime(b.time) + ' · ' + (STATUS[b.status] || {}).label, route: 'bookings', id: b.id, date: b.date });
+  // آخر ميعاد للمريض بيتلم على سطره — تعرف إنه عنده حجز من غير ما تدور تاني
+  const lastBooking = {};
+  db.bookings.forEach(b => {
+    if (!byPid[b.patientId]) return;
+    const key = String(b.date || '') + ' ' + String(b.time || '');
+    if (!lastBooking[b.patientId] || key > lastBooking[b.patientId].key) lastBooking[b.patientId] = { key: key, b: b };
   });
-  db.drugs.forEach(d => { if (hit(d.name)) out.push({ tag: 'دواء', label: d.name, sub: d.dose || '', route: 'prescriptions' }); });
-  // الخدمات مش نتايج بحث — ليها شاشتها. لو البحث طابق خدمات بنحط سطر واحد بيوصلهالها
-  const svcHits = db.services.filter(s => hit(s.name));
-  if (svcHits.length) {
-    const n = svcHits.length;
-    out.push({ tag: 'خدمات', label: n === 1 ? svcHits[0].name : n + (n <= 10 ? ' خدمات' : ' خدمة') + ' فيها «' + q + '»', sub: 'الخدمات والأسعار في الإعدادات', route: 'settings' });
-  }
-  const mergedRx = {};
-  db.prescriptions.forEach(r => {
-    if (hit(r.patientName) || r.items.some(i => hit(i.name))) {
-      const row = byName[svcKey(r.patientName)];
-      if (row && hit(r.patientName)) {
-        if (!mergedRx[row.id]) { mergedRx[row.id] = 1; row.sub += ' · روشتة ' + dmy(r.date); }
-        return;
-      }
-      out.push({ tag: 'روشتة', label: r.patientName, sub: dmy(r.date) + ' · ' + r.items.map(i => i.name).join(', '), route: 'prescription', id: r.id });
-    }
+  Object.keys(lastBooking).forEach(pid => {
+    const b = lastBooking[pid].b;
+    byPid[pid].sub += ' · حجز ' + dmy(b.date) + ' ' + fmtTime(b.time);
   });
-  return out.slice(0, 24);
+  return out.sort((a, b) => a.label.localeCompare(b.label, 'ar')).slice(0, 24);
 }
 
 function bindSearch() {
@@ -5901,6 +5888,8 @@ const FORMS = {
   checkout: (form) => {
     const d = formData(form), b = db.bookings.find(x => x.id === form.dataset.id);
     if (!b) return;
+    // الحجز بيتقفل مرة واحدة بس: دوسة مكررة أو جهاز تاني مايعملوش زيارة ودفعة تانيين
+    if (b.status === 'done' || db.visits.some(v => v.bookingId === b.id)) return toast('الحجز ده اتخلص قبل كده — الزيارة متسجلة بالفعل');
     const sv = svcRead(form.querySelector('[data-svc-editor]'));
     const price = sv.net;
     const visitDisc = Math.min(sv.discount, sv.gross);
@@ -6444,7 +6433,13 @@ function bindEvents() {
     e.preventDefault();
     const fn = FORMS[form.dataset.form];
     if (!fn) return;
+    // قفل الدوسة المكررة: الفلوس ما تتسجلش مرتين لو الزرار اتضغط مرتين ورا بعض
+    if (form.dataset.busy) return;
+    form.dataset.busy = '1';
+    const btn = form.querySelector('button[type=submit]');
+    if (btn) btn.disabled = true;
     try { await fn(form); } catch (err) { console.error(err); toast('حصل خطأ: ' + err.message); }
+    finally { delete form.dataset.busy; if (btn) btn.disabled = false; }
   });
 
   document.addEventListener('change', async (e) => {

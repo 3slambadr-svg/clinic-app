@@ -15,6 +15,9 @@
 
   let app = null, auth = null, store = null, booted = false;
   let online = false, unsubs = [], authUser = null, lastError = '';
+  // أي مجموعة وصلت من السحابة مرة واحدة على الأقل — عشان الشاشة تعرف الفرق بين
+  // «مفيش دفعات» و«الدفعات لسه ما نزلتش»
+  const loadedColls = {};
 
   function loadScript(src) {
     return new Promise((resolve, reject) => {
@@ -180,6 +183,7 @@
 
       COLLS.forEach(function (c) {
         unsubs.push(clinicDoc().collection(c).onSnapshot(function (snap) {
+          loadedColls[c] = true;
           const cloud = snap.docs.map(function (d) {
             const v = d.data();
             v.id = d.id;
@@ -483,6 +487,7 @@
   window.Cloud = {
     enabled: ENABLED,
     get online() { return online; },
+    loaded: function (coll) { return !!loadedColls[coll]; },
     get user() { return authUser; },
     get error() { return lastError; },
     CLINIC_ID: CLINIC_ID,
