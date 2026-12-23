@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.18 · 20261223AB';
+const APP_VERSION = '1.0.19 · 20261223AC';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -4098,7 +4098,7 @@ function userModal() {
 function permsModal(uidv) {
   const u = db.users.find(x => x.id === uidv);
   if (!u) return;
-  openModal('صلاحيات ' + u.name, `
+  openModal('صلاحيات ' + userLabel(u), `
   <form data-form="perms" data-id="${u.id}">
     ${ALL_PERMS.map(p => `<label class="check"><input type="checkbox" name="perm_${p.key}" ${u.perms && u.perms[p.key] ? 'checked' : ''}><span>${p.label}</span></label>`).join('')}
     <div class="modal-foot"><button class="btn" type="submit">حفظ الصلاحيات</button>
