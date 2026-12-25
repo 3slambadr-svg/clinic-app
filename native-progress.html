@@ -48,159 +48,122 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
 </head>
 <body>
 <main>
-  <section class="deadline" aria-label="التسليم النهائي بعد">
-    <h2>التسليم النهائي بعد</h2>
-    <time class="deadline-time" id="deliveryCountdown" datetime="2026-12-23T12:00:00+02:00">٠ يوم · ٢١ ساعة · ٣٧ دقيقة · ٠٠ ثانية</time>
+  <section class='deadline' aria-label='موعد التسليم'>
+    <h2>موعد التسليم</h2>
+    <span class='deadline-time'>ميعاد التسليم لسه مش متحدد</span>
   </section>
-
   <h1>متابعة شغل تطبيق العيادة</h1>
-
-  <section class="clock" aria-label="وقت الصفحة">
-    <div class="clock-row"><span class="clock-label">الساعة دلوقتي</span><time class="clock-value" id="clockNow">٦:١٦:٢٥ م</time></div>
-    <div class="clock-row"><span class="clock-label">آخر تحديث</span><time class="clock-value" id="clockLast">٦:١٦ م</time></div>
-    <div class="clock-row"><span class="clock-label">التحديث الجاي بعد</span><time class="clock-value" id="refreshCountdown">١:٠٠</time></div>
-    <p class="clock-note" id="refreshDue" hidden>التحديث مستني</p>
+  <section class='clock' aria-label='وقت الصفحة'>
+    <div class='clock-row'><span class='clock-label'>الساعة دلوقتي</span><time class='clock-value' id='clockNow'>الساعة</time></div>
+    <div class='clock-row'><span class='clock-label'>آخر تحديث</span><time class='clock-value' id='clockLast'>الوقت</time></div>
+    <div class='clock-row'><span class='clock-label'>التحديث الجاي بعد</span><time class='clock-value' id='refreshCountdown'>١:٠٠</time></div>
+    <p class='clock-note' id='refreshDue' hidden>التحديث مستني</p>
   </section>
-
-  <section class="now" aria-label="تجربتك النهاردة">
-    <h2>تجربتك النهاردة</h2>
-    <p>طلعت من تجربتك ٣٢ ملاحظة. اللي اتعدل كله جوّه النسخة اللي معاك دلوقتي، والباقي مكتوب تحت بصراحة.</p>
-    <p>آخر دفعة: الإشعارات بقت بتوصل لحظة الحجز والدفعة، والجرس بقى بيفتح قايمة الإشعارات نفسها، والبحث بقى عدسة بتتفتح بأنيميشن، والحركة بقت في التطبيق كله.</p>
-    <ul class="items">
-      <li class="item"><div class="item-head"><h3 class="item-name">الوضع الليلي كان شغال في الإعدادات بس</h3><span class="state ready">اتعدّلت — ما عدا شاشتين</span></div><p>الشاشات، والشريط اللي فوق، والشريط اللي تحت، والكروت، والنوافذ بقوا ليلي. فاضل شاشة الدخول وشاشات المستلزمات.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">التحية كانت ثابتة «نهارك سعيد»</h3><span class="state ready">اتعدّلت</span></div><p>بقت صباح الخير قبل ١٢، ونهارك سعيد لحد ٥، ومساء الخير بعدها — وباسمك الأول صح.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">زرار «حجز جديد» في الرئيسية</h3><span class="state ready">اتعدّلت</span></div><p>بقى عليه أيقونة تقويم وظل، وبياخد سطر لوحده بعرض الشاشة زي الصفحة.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">بلكاتات الرئيسية</h3><span class="state ready">اتعدّلت</span></div><p>بقى فيها السهم، ولون لكل حالة (أصفر للمستنيين، أحمر للمديونيات، أخضر للمحصّل)، وسطر «X في الانتظار · Y في الكرسي».</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">أرقام المرضى كانت بتتقص في القايمة</h3><span class="state ready">اتعدّلت</span></div><p>الصف بقى زي الصفحة بالحرف، والموبايل بيتكتب كامل والزيارات وآخر زيارة جنبه.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">المتابعات كانت ٢٧ بدل ١٠</h3><span class="state ready">اتعدّلت</span></div><p>العدد بقى زي الصفحة.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">المصروفات كانت فاضية</h3><span class="state ready">اتعدّلت</span></div><p>التطبيق مكانش بيقراها؛ القراءة اتصلحت وجوّه النسخة اللي معاك.</p></li>
-    </ul>
-    <p>وكل ملاحظة جديدة بتتضاف أول ما تجرب النسخة الجديدة.</p>
-  </section>
-
-<section class="deadline" style="margin-bottom:12px"><h2>النسخة اللي معاك</h2><span class="deadline-time">النسخة الجديدة لسه ما اتسلّمتش</span><p style="text-align:center;margin:8px 0 0">لما تخلص هتوصلك لينك واحد تنزّله مرة واحدة — مش نسخة ورا نسخة</p></section>
-  <section class="counts" aria-label="نسبة الإنجاز والاختبار">
-    <h2>نسبة الإنجاز والاختبار</h2>
-    <div class="count-row"><span class="count-num">٨٠٪</span><span class="count-label">النسبة بتحسب الشغل اللي اتبنى واتثبت بالاختبارات، مش اللي اتجرب على موبايلك. وده مش معناه إن التطبيق جاهز.</span></div>
-  </section>
-
   <section>
-    <h2>تم واتثبت</h2>
-    <ul class="items">
-      <li class="item">الشاشات ومسارات البيانات.</li>
-      <li class="item">العمل من غير إنترنت وطابور الإرسال: ٣٢ من ٣٢.</li>
-      <li class="item">الصلاحيات وقواعد الفلوس.</li>
-      <li class="item">التحقق من الهوية: ٤٨ من ٤٨.</li>
+    <h2>متأكدين منه على جهاز حقيقي: 2 من 21، من ضمن الـ16 اللي الكود موجود فيها</h2>
+    <ul class='items'>
+      <li class='item'>إلغاء الحجز</li>
+      <li class='item'>مسح ملف المريض كله</li>
     </ul>
   </section>
-
   <section>
-    <h2>اتصلح النهاردة</h2>
-    <ul class="items">
-      <li class="item">الكتابة في الوضع الداكن بقت بيضة وواضحة.</li>
-      <li class="item">ضبابية الخلفية الزجاجية اتظبطت.</li>
-      <li class="item">البطاقة اللي بتتحرك في البار بقت تقف على التاب الصح.</li>
-      <li class="item">القايمة الجانبية بقت بتتحرك لحد آخر سطر.</li>
-    </ul>
+    <h2>مبني: 16 من 21</h2>
+    <p>الكود موجود، ولسه بيتختبر.</p>
   </section>
-
   <section>
-    <h2>شغالين عليه</h2>
-    <ul class="items">
-      <li class="item">تاب الزيارات: الملاحظات ومسح الزيارة.</li>
-      <li class="item">تحسينات في الأمان.</li>
-      <li class="item">الفحص على أجهزة حقيقية.</li>
-    </ul>
+    <h2>لسه ناقص: 5 بنود.</h2>
   </section>
-
   <section>
-    <h2>لسه</h2>
-    <ul class="items">
-      <li class="item">التجربة النهائية على موبايلك.</li>
+    <p>فيه فحوصات على أجهزة حقيقية بتفشل من قبل النهارده، وبنراجعها دلوقتي.</p>
+  </section>
+  <section>
+    <p>التطبيق لسه مش جاهز يتنقل عليه العيادة.</p>
+  </section>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>متابعة شغل تطبيق العيادة</title>
+<style>
+:root{color-scheme:light;--bg:#f3f6f7;--card:#fff;--line:#dfe7e9;--ink:#16303a;--muted:#5e727a;--green:#117d70;--green-bg:#e5f5f1;--blue:#325f9a;--blue-bg:#edf4ff;--gold:#9a5a08;--gold-bg:#fff4dc}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Cairo","Segoe UI",Tahoma,system-ui,sans-serif;font-size:16px;line-height:1.7}
+main{width:min(100% - 24px,640px);margin:0 auto;padding:18px 0 30px}
+h1{font-size:1.3rem;line-height:1.5;margin:0 0 12px}
+.deadline{background:#0b6259;color:#fff;border:0;padding:16px 17px;box-shadow:0 5px 18px #0b625933}
+.deadline h2{color:#fff;font-size:1rem;text-align:center;margin:0 0 4px}
+.deadline-time{display:block;text-align:center;font-size:1.18rem;line-height:1.45;font-weight:900;white-space:nowrap;direction:rtl;color:#fff}
+section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:15px 17px;margin:0 0 12px;box-shadow:0 3px 12px #17323a0a}
+h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
+.counts{padding:7px 17px}
+.count-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.count-row:last-child{border-bottom:0}
+.count-num{font-family:"Noto Sans Arabic","Cairo","Segoe UI",Tahoma,system-ui,sans-serif;font-size:1.45rem;font-weight:900;color:var(--green);min-width:2.3em}
+.count-label{flex:1;font-weight:700}
+.items{list-style:none;margin:0;padding:0}
+.item{padding:11px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0;padding-bottom:0}
+.item-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.item-name{font-size:1rem;font-weight:800;margin:0}
+.state{flex:0 0 auto;font-size:.75rem;font-weight:700;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.done{color:#136b42;background:#e8f6ee}
+.ready{color:var(--blue);background:var(--blue-bg)}
+.work{color:var(--gold);background:var(--gold-bg)}
+.item p{margin:4px 0 0;color:var(--muted);font-size:.95rem}
+.now{background:var(--green-bg);border-color:#c5e8df}
+.ready-group{background:#f7faff;border-color:#d6e2f4}
+.work-group{background:#fffaf0;border-color:#f0dfb6}
+.wait{background:#fffaf0;border-color:#f0dfb6}
+.stamp{display:block;font-weight:800;font-size:1.05rem}
+.clock{background:var(--green-bg);border-color:#c5e8df}
+.clock-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #c5e8df}
+.clock-row:last-of-type{border-bottom:0}
+.clock-label{color:var(--muted);font-weight:600}
+.clock-value{font-size:1.04rem;font-weight:800;color:var(--green);white-space:nowrap}
+.clock-note{margin:5px 0 0;color:var(--gold);font-size:.85rem;font-weight:700}
+@media(max-width:380px){main{width:calc(100% - 18px);padding-top:13px}section{padding:13px 14px}.item p{font-size:.92rem}.state{font-size:.69rem;padding:2px 7px}}
+@media(max-width:520px){.deadline{padding:13px 8px}.deadline-time{font-size:clamp(11px,3.5vw,14px)}}
+@media(max-width:380px){.deadline{padding:13px 6px}.deadline-time{font-size:clamp(10px,3.5vw,13px)}}
+</style>
+</head>
+<body>
+<main>
+  <section class='deadline' aria-label='موعد التسليم'>
+    <h2>موعد التسليم</h2>
+    <span class='deadline-time'>ميعاد التسليم لسه مش متحدد</span>
+  </section>
+  <h1>متابعة شغل تطبيق العيادة</h1>
+  <section class='clock' aria-label='وقت الصفحة'>
+    <div class='clock-row'><span class='clock-label'>الساعة دلوقتي</span><time class='clock-value' id='clockNow'>٢:٢٦:٠١ م</time></div>
+    <div class='clock-row'><span class='clock-label'>آخر تحديث</span><time class='clock-value' id='clockLast'>٢:٢٦ م</time></div>
+    <div class='clock-row'><span class='clock-label'>التحديث الجاي بعد</span><time class='clock-value' id='refreshCountdown'>١:٠٠</time></div>
+    <p class='clock-note' id='refreshDue' hidden>التحديث مستني</p>
+  </section>
+  <section>
+    <h2>متأكدين منه على جهاز حقيقي: 2 من 21، من ضمن الـ16 اللي الكود موجود فيها</h2>
+    <ul class='items'>
+      <li class='item'>إلغاء الحجز</li>
+      <li class='item'>مسح ملف المريض كله</li>
     </ul>
   </section>
-
-  <section id="appItemsSection">
-    <h2>شغال في التطبيق</h2>
-    <ul class="items">
-      <li class="item"><div class="item-head"><h3 class="item-name">الرئيسية</h3><span class="state done">شغال في التطبيق</span></div><p>بتشوف مواعيد النهارده والمتابعات والمديونيات في مكان واحد.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الحجوزات</h3><span class="state done">شغال في التطبيق</span></div><p>بتسجل الحجز وتتابع حضوره أو إلغاؤه.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">المرضى</h3><span class="state done">شغال في التطبيق</span></div><p>بتضيف مريض وتوصل لبياناته بسرعة.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">ملف المريض</h3><span class="state done">شغال في التطبيق</span></div><p>بتشوف زياراته ومدفوعاته ورصيده.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الحسابات</h3><span class="state done">شغال في التطبيق</span></div><p>بتراجع المدفوع والمتأخر لكل مريض.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">المصروفات</h3><span class="state done">شغال في التطبيق</span></div><p>شاشتها موجودة، وقراءة البيانات اتصلحت وجوّه النسخة اللي معاك.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الروشتة</h3><span class="state done">شغال في التطبيق</span></div><p>بتكتب وصفة المريض وتحفظها أو تطبعها أو تبعتها.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الإعدادات والمستخدمين</h3><span class="state done">شغال في التطبيق</span></div><p>بتظبط بيانات العيادة وتراجع طلبات انضمام المساعدين.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الدخول وتسجيل المساعد</h3><span class="state done">شغال في التطبيق</span></div><p>بتدخل بحسابك، والمساعد يقدر يعمل حساب ويستنى موافقتك.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">البحث</h3><span class="state done">شغال في التطبيق</span></div><p>بتدور على المريض بالاسم أو الرقم.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الإشعارات</h3><span class="state done">شغال في التطبيق</span></div><p>بتوصلك تنبيهات المتابعات حتى لو التطبيق مقفول، وتفتح مكانها في التطبيق.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الحفظ من غير نت</h3><span class="state done">شغال في التطبيق</span></div><p>تعديلاتك تستنى على الموبايل وتترفع لما النت يرجع.</p></li>
-    </ul>
+  <section>
+    <h2>مبني: 16 من 21</h2>
+    <p>الكود موجود، ولسه بيتختبر.</p>
   </section>
-
-  <section class="ready-group" id="updatedItemsSection">
-    <h2>اتعدّل — كله جوّه النسخة 1.2.3</h2>
-    <ul class="items">
-      <li class="item"><div class="item-head"><h3 class="item-name">نسخة درايف من التطبيق</h3><span class="state ready">محتاجة تجربة على موبايلك</span></div><p>ربط بحساب جوجل من داخل التطبيق، ونسخة على درايف في نفس مجلد «Clinic App Backups» كل ١٢ ساعة وآخر ١٥ نسخة، واسترجاع بتأكيدين ونسخة أمان قبل أي استرجاع. نسخ الصفحة مش بتتمسح — التطبيق بيمسح نسخه بس.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">حساب الحجز ما بيتكررش</h3><span class="state done">شغال في التطبيق</span></div><p>لو حد قفل نفس الحجز من جهاز تاني أو من صفحة الويب، التطبيق بيتأكد من السيرفر قبل ما يسجل الدفعة ويرفض التكرار — كان ممكن المريض يتحسب عليه مرتين.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">مدفوعات الموردين</h3><span class="state done">شغال في التطبيق</span></div><p>«دفعة للاستور» بيسجل الدفعة ومصروفها في «خامات ومستلزمات» ويربطهم، و«دفعت» و«يتبقى» بيتحركوا. وتقدر تمسح آخر دفعة ومصروفها مع بعض.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">تعديل أي حركة فلوس</h3><span class="state done">شغال في التطبيق</span></div><p>«تعديل الفلوس» بقى بيعرض كل الزيارات والدفعات والخصومات وتختار اللي تعدّله أو تمسحه — قبل كده كان بيفتح أحدث زيارة بس.</p></li>
-            <li class="item"><div class="item-head"><h3 class="item-name">التقارير</h3><span class="state done">شغال في التطبيق</span></div><p>بقت زي صفحة الويب: النهاردة/أسبوع/شهر/مخصص، كارت الفترة المخصصة باختصاراته، ملخص الفترة بأربع خلايا وصافي الكاش، مرضى النهاردة واللي دفعوا، الفلوس لكل طريقة دفع، كل المرضى في الفترة بالباقي، كل المدفوعات، والرسوم البيانية.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">كارت «فعّل الإشعارات»</h3><span class="state done">شغال في التطبيق</span></div><p>بيظهر بس لو الإذن ناقص فعلًا، وبيختفي أول ما تدوس «اسمح»، ومش بيرجع تاني على الجهاز ده.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">صفّين الإشعارات الأحمرين</h3><span class="state done">شغال في التطبيق</span></div><p>«اشتراك الإشعارات» و«خدمة الخلفية» كانوا بيقولوا «مش متسجل» والمنبّه متظبط فعلًا. الفحص اتصلح، وبعد «اسمح» التلات صفوف بيبقوا أخضر.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">النوافذ</h3><span class="state done">شغال في التطبيق</span></div><p>كل النوافذ بقت تطلع من تحت زي الصفحة بالحرف — زوايا ٢٠، عنوان و✕، وزرارين بعرض واحد — بدل نوافذ أندرويد الجاهزة.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الحركة</h3><span class="state done">شغال في التطبيق</span></div><p>تبديل الشاشات بقى ٣٤٠ مللي بنفس منحنى الصفحة، وأيقونة التاب النشِطة بتعمل نفس النطة، والزرار بينضغط لـ٠٫٩٤.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">المتابعات</h3><span class="state done">شغال في التطبيق</span></div><p>العدد بقى زي الصفحة بدل ما يظهر ٢٧ بدل ١٠.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">المصروفات</h3><span class="state done">شغال في التطبيق</span></div><p>التطبيق بقى يقرأ المصروفات بدل ما الشاشة تطلع فاضية.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">البحث</h3><span class="state done">شغال في التطبيق</span></div><p>بتشوف الأسماء وإنت بتكتب وتختار المريض.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">التواريخ</h3><span class="state done">شغال في التطبيق</span></div><p>بقت بالأرقام، زي 22/12/2026.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">زرار الإشعارات</h3><span class="state done">شغال في التطبيق</span></div><p>ما بقاش يقفل التطبيق لما تضغط عليه.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الحسابات</h3><span class="state done">شغال في التطبيق</span></div><p>سطر المتأخرين بقى مضبوط.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">زرار الواتساب واسم المريض</h3><span class="state done">شغال في التطبيق</span></div><p>بيفتح محادثة المريض باسمه الصح.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">النسخ الاحتياطي</h3><span class="state done">شغال في التطبيق</span></div><p>«نسخة دلوقتي» بقى بيعمل نسخة كاملة بكل بيانات العيادة في نفس قاعدة البيانات السحابية، وآخر ١٥ نسخة بتتحفظ والأقدم بيتشال. وكمان نسخة بتتعمل لوحدها أول ما تفتح التطبيق لو آخر نسخة عدّت ١٢ ساعة.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الاسترجاع</h3><span class="state done">شغال في التطبيق</span></div><p>جنب كل نسخة زرار «استعادة»، وبيتأكد منك مرتين، والتاني بيقول بالحرف إن البيانات الحالية هتتستبدل ومش ممكن التراجع.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">نسخة على الجهاز</h3><span class="state done">شغال في التطبيق</span></div><p>«تنزيل نسخة (JSON)» بينزّل ملف بكل البيانات في التنزيلات، و«استيراد نسخة» بيرجّعه من ملف بعد تأكيدين.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الخدمات والأسعار</h3><span class="state done">شغال في التطبيق</span></div><p>«+ خدمة» بيفتح نافذة الاسم والسعر، ودوس على أي خدمة تعدّلها أو تمسحها — كله محفوظ على السحابة.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">قائمة الأدوية</h3><span class="state done">شغال في التطبيق</span></div><p>«+ دواء» بيفتح نافذة الاسم والجرعة المعتادة، ودوس على أي دوا تعدّله أو تمسحه.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">سجل الأخطاء</h3><span class="state done">شغال في التطبيق</span></div><p>كان بيفضل صفر لأنه مكانش بيسجل حاجة. بقى بيسجل آخر ٢٠ حاجة فشلت على الجهاز، و«مسح السجل» بيمسحهم فعلًا.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">شاشة الدخول</h3><span class="state done">شغال في التطبيق</span></div><p>السطر تحت بقى «بياناتك على السحابة، ونسخة بتتعمل من الإعدادات.»</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">كارت درايف</h3><span class="state done">شغال في التطبيق</span></div><p>بقى بيقول «مش مربوط» بصدق، بدل ما يوعد بحاجة مش شغالة.</p></li>      <li class="item"><div class="item-head"><h3 class="item-name">كروت الرئيسية في الوضع الليلي</h3><span class="state done">شغال في التطبيق</span></div><p>«طابور النهاردة» و«متابعات قريبة» كانوا لسه فاتحين على صفحة ليلية. بقوا ليلية زي باقي الشاشة، وكل الكروت اللي كانت فاتحة اتظبطت.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">شريط الحالة اللي فوق</h3><span class="state done">شغال في التطبيق</span></div><p>كان أخضر على طول. بقى أسود متماشي مع التطبيق في الليلي، وتيال في النهاري، وأيقونات الساعة والبطارية بقت فاتحة في الليلي عشان تبان.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الحجز كان بيجبرك تضيف خدمة</h3><span class="state done">شغال في التطبيق</span></div><p>بقى يحفظ بالكشف لوحده. الخدمات في الحجز بقت اختياري، وإضافة باقي الخدمات مكانها وقت الدفع بعد الكرسي.</p></li>      <li class="item"><div class="item-head"><h3 class="item-name">الإشعارات مكانتش بتوصل خالص</h3><span class="state done">شغال في التطبيق</span></div><p>مكانش فيه أي حاجة بتراقب الحجز والدفعة. بقى فيه خدمة بتسأل السحابة كل دقيقة، وأول ما يجي حجز أو دفعة بيطلع إشعار على طول بنفس كلام الصفحة — حتى لو الحجز اتسجل من نفس الموبايل.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الجرس كان بيفتح شاشة الحالة</h3><span class="state done">شغال في التطبيق</span></div><p>بقى بيفتح قايمة الإشعارات نفسها، والدوس على أي إشعار بيفتح المريض، والرقم على الجرس هو عدد اللي في القايمة. شاشة الحالة بقت جوه القايمة تحت.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">البحث في الشريط</h3><span class="state done">شغال في التطبيق</span></div><p>بقى عدسة بدل خانة دائمة، وبيتفتح بأنيميشن، والمسافات بين الأيقونات اتظبطت. وبيدور على المرضى بس — الأدوية في بحث الروشتة.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الحركة في التطبيق</h3><span class="state done">شغال في التطبيق</span></div><p>الكروت بتدخل واحد ورا التاني، والزرار بينضغط لـ٠٫٩٤، وأرقام الرئيسية بتطلع بالعد، وشارة الجرس بتنبض، والتاب بيتقلب بكروس فيد.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">وقت النسخة الاحتياطية كان متأخر ساعتين</h3><span class="state done">شغال في التطبيق</span></div><p>الوقت كان بيتكتب محلي ومتعلّم إنه UTC. بقى UTC حقيقي، والنسخ القديمة اتصلّح وقتها.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الحذف كان بيسيب صفوف معلّقة</h3><span class="state done">شغال في التطبيق</span></div><p>حذف المريض بقى بيمسح زياراته ودفعاته ومتابعاته وروشتاته، والتقارير بقت تتجاهل أي صف مالوش مريض، والأرقام بتتحسب من اللي موجود فعلًا.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">كارت المتابعة كان طويل وفاضي</h3><span class="state done">شغال في التطبيق</span></div><p>بقى زي الصفحة: الاسم والتاريخ والمبلغ على اليمين، وأزرار حضر/لم يحضر/إلغاء في عمود على الشمال، وسطر إجراءات تحت.</p></li>
-    </ul>
+  <section>
+    <h2>لسه ناقص: 5 بنود.</h2>
   </section>
-
-  <section class="work-group" id="workItemsSection">
-    <h2>الجاي بعد كده</h2>
-    <ul class="items">
-      <li class="item"><div class="item-head"><h3 class="item-name">مصروف التقرير ممكن يتكتب مرتين</h3><span class="state work">جاي</span></div><p>لو حفظ المصروف من شاشة التقارير اتعاد، ممكن يتسجل مرتين. ده فلوس فبيتصلح الأول.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">توكن الجلسة على الجهاز</h3><span class="state work">جاي</span></div><p>بيانات الدخول متخزنة على الموبايل نص عادي. هتتشفر زي ما عملنا في البصمة.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">أصفار لما التحميل يفشل</h3><span class="state work">جاي</span></div><p>لو تحميل المرضى فشل، الشاشة بتطلع أصفار بدل ما تقول إنها مش عارفة.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">استيراد ملفات قديمة</h3><span class="state work">جاي</span></div><p>ملفات التصدير القديمة من صفحة الويب بتترفض عند الاستيراد في التطبيق.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">تعديلات الأوفلاين</h3><span class="state work">جاي</span></div><p>التعديل اللي بيتعمل من غير نت بيطلع للسحابة من غير ما يقارن بتعديل الصفحة.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الوضع الليلي</h3><span class="state ready">محتاج تجربة على موبايلك</span></div><p>شغال في كل شاشة ما عدا شاشة الدخول وشاشات المستلزمات — دول لسه فاتحين.</p></li>
-            <li class="item"><div class="item-head"><h3 class="item-name">النسخ الاحتياطي على درايف</h3><span class="state ready">محتاج خطوة منك</span></div><p>محتاج خطوة واحدة على حساب جوجل بتاعك. لحد ما تتظبط، النسخ شغال في السحابة.</p></li>
-      <li class="item"><div class="item-head"><h3 class="item-name">الفتح بالبصمة</h3><span class="state ready">محتاجة تجربة على موبايلك</span></div><p>اتظبطت من الجذور: البوّابة على أول فتح من الأيقونة، والإلغاء ما بيفعّلش ولا بيفتح التطبيق، و«اتفعّل» ما بتتقالش غير لما الجلسة تتخزن فعلًا، وفيه مؤقّت ٢٥ ثانية يرجّعك لكلمة السر لو المحفّز علّق. مش مقاسة على جهاز فيه بصمة — أول ما تجربها على موبايلك هنعرف.</p></li>
-    </ul>
+  <section>
+    <p>فيه فحوصات على أجهزة حقيقية بتفشل من قبل النهارده، وبنراجعها دلوقتي.</p>
   </section>
-
-  <section class="wait">
-    <h2>مستني منك</h2>
-    <p>حاجتين صغيرين: دوس «نسخة دلوقتي» مرة واحدة في الإعدادات وقول لنا الرسالة طلعت إيه، ولو عايز درايف يشتغل محتاجين الخطوة اللي على حساب جوجل بتاعك.</p>
+  <section>
+    <p>التطبيق لسه مش جاهز يتنقل عليه العيادة.</p>
   </section>
-
   <section>
     <h2>آخر تحديث</h2>
-    <time class="stamp" id="pageUpdated" datetime="2026-12-22T23:02:00+02:00">٢٢/١٢/٢٠٢٦ · ١١:٠٢ م · القاهرة</time>
+    <time class='stamp' id='pageUpdated' datetime='2026-12-25T14:24:32+02:00'>25/12</time>
   </section>
-</main>
-<script>
+</main><script>
 (function () {
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   const updated = document.getElementById('pageUpdated');
@@ -215,26 +178,6 @@ h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
   const currentTime = new Intl.DateTimeFormat('ar-EG-u-nu-arab', {...timeOptions, second:'2-digit'});
   const shortTime = new Intl.DateTimeFormat('ar-EG-u-nu-arab', timeOptions);
   const arabicDigits = value => String(value).replace(/[0-9]/g, digit => '٠١٢٣٤٥٦٧٨٩'[Number(digit)]);
-  // الأرقام دي نتايج الفحص النهائي، مكتوبة هنا ومش بتتحسب من عدد الصفوف.
-  const deliveryView = document.getElementById('deliveryCountdown');
-  const deliveryAt = new Date(deliveryView.dateTime).getTime();
-  let deliveryInterval = null;
-  function updateDeliveryCountdown() {
-    const remaining = deliveryAt - Date.now();
-    if (remaining <= 0) {
-      deliveryView.textContent = 'وقت التسليم';
-      if (deliveryInterval !== null) window.clearInterval(deliveryInterval);
-      return false;
-    }
-    const totalSeconds = Math.ceil(remaining / 1000);
-    const days = Math.floor(totalSeconds / 86400);
-    const hours = Math.floor((totalSeconds % 86400) / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = String(totalSeconds % 60).padStart(2, '0');
-    deliveryView.textContent = arabicDigits(days) + ' يوم · ' + arabicDigits(hours) + ' ساعة · ' + arabicDigits(minutes) + ' دقيقة · ' + arabicDigits(seconds) + ' ثانية';
-    return true;
-  }
-  if (updateDeliveryCountdown()) deliveryInterval = window.setInterval(updateDeliveryCountdown, 1000);
   let reloadStarted = false;
   try {
     const savedScroll = sessionStorage.getItem('progressScrollY');
