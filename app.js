@@ -856,7 +856,7 @@ function dbRecordCount() {
 async function scriptBackupNow() {
   if (!scriptAllowed()) { logErr('نسخة درايف', 'مش الموقع الحقيقي — مفيش إرسال'); throw new Error('النسخ شغال من الموقع بس'); }
   const url = String(db.settings.backupUrl || SCRIPT_URL || '').trim();
-  const secret = String(db.settings.backupSecret || SCRIPT_SECRET || '').trim();
+  const secret = String(db.settings.backupSecret || await loadScriptSecret() || '').trim();
   if (!url || !secret) throw new Error('النسخ بدون ربط مش متظبط');
   if (!window.BackupCore) throw new Error('النسخ مش جاهز');
   const snap = window.BackupCore.snapshotFromDB(db);
@@ -909,7 +909,7 @@ async function autoBackupWhenReady() {
   }
   if (dbRecordCount() === 0) return; // لسه مفيش داتا على الجهاز
   // لو السكربت متظبط: نسخة تلقائية من غير أي ربط ولا دوسة
-  if (String(db.settings.backupUrl || SCRIPT_URL || '').trim() && String(db.settings.backupSecret || SCRIPT_SECRET || '').trim()) {
+  if (String(db.settings.backupUrl || SCRIPT_URL || '').trim() && String(db.settings.backupSecret || await loadScriptSecret() || '').trim()) {
     const last = db.settings.lastScriptBackupAt ? Date.parse(db.settings.lastScriptBackupAt) : 0;
     const wait = db.settings.lastScriptBackupUnconfirmed ? 60 * 60 * 1000 : 12 * 60 * 60 * 1000;
     if (last && (Date.now() - last) < wait) return;
@@ -6132,7 +6132,27 @@ function scriptAllowed() {
   try { return location.origin === SCRIPT_ORIGIN; } catch (e) { return false; }
 }
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwfIV09q1dJBERdfQtJbIbPiiqtqVY5Ji8UTLfZsFqDVPaVwMlQHVFgEx5QMn-VJ0ZMfQ/exec';
-const SCRIPT_SECRET = 'clinic2026K9x4';
+// السر مابقاش في الكود: بيتقرا من مستند العيادة في السحابة (clinics/main/backups/_script)،
+// والمستند ده المدير بس يقدر يقراه. لو القراءة فشلت بنقول بصوت عالي بدل ما النسخ يسكت.
+let SCRIPT_SECRET = '';
+let scriptSecretState = 'idle';
+async function loadScriptSecret() {
+  if (scriptSecretState === 'ok') return SCRIPT_SECRET;
+  if (!window.Cloud || !Cloud.enabled || !Cloud.user) { scriptSecretState = 'failed'; return ''; }
+  const r = await Cloud.readDoc('backups', '_script');
+  if (r && r.ok && r.doc && String(r.doc.secret || '').trim()) {
+    SCRIPT_SECRET = String(r.doc.secret).trim();
+    scriptSecretState = 'ok';
+    return SCRIPT_SECRET;
+  }
+  if (scriptSecretState !== 'failed') {
+    scriptSecretState = 'failed';
+    const why = (r && r.error) || 'مفيش سر في مستند السحابة';
+    logErr('نسخة درايف', 'سر النسخ مش مقروء من السحابة: ' + why);
+    driveWarnOnce('سر النسخ مش مقروء من السحابة — النسخ التلقائي مش هيشتغل');
+  }
+  return '';
+}
 const DIGEST_PUBLIC = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxdWhv+bldKsumhYXNpDMyDO3bVF3FpDCJneOZhzrqAs0QxHM0/lsGdEG0OP3g7C3HlN2JY+dI1DejpDwGkAcMlBaMP0q0C5MX91mLLvxwg9uk8yndeF+4uC48e8meS+IKFI3N1sgPunhDFvMrhVYvCsrqujHANoZhHFKjWs7InoiIM7uyYmApQbaDgTIxDl15KBBk4EIONskpeakYwUFtPeNhwk5NpXNEJk3Y/XII1dEjDdd1kaYS+OSbCeF4rEM7Vt7AvHrDL2Hc+CzV8D8mQL8wYN9WFXIHDXNGyMTTHDNWAZqXTLRI0bjr0OBrLmh+tkId7dScIO2pkN6t4SB2wIDAQAB'; // المفتاح العام لتشفير الملخص (الخاص مش هنا)
 const PUSH_PUBLIC_KEY = 'BEXMSArn82oKd3gzyipqhxFlhNmALsv4FUtXKC8sOanoGeWClAzsJdsOeEcJaqXGthmCzud41r8nERWUgq14cqQ'; // مفتاح VAPID العام (الخاص مش هنا خالص)
 
@@ -6238,7 +6258,7 @@ async function notifCatchUp() {
 async function notifPost(payload) {
   if (!scriptAllowed()) return null;
   const url = String(db.settings.backupUrl || SCRIPT_URL || '').trim();
-  const secret = String(db.settings.backupSecret || SCRIPT_SECRET || '').trim();
+  const secret = String(db.settings.backupSecret || await loadScriptSecret() || '').trim();
   if (!url || !secret) return null;
   const body = JSON.stringify(Object.assign({ secret: secret }, payload));
   try {
