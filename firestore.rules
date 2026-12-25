@@ -38,6 +38,21 @@ service cloud.firestore {
       return isMember(cid) && (myData(cid).role == 'admin' || myData(cid).perms.get(p, false) == true);
     }
 
+    // سعر الخدمة من قايمة الأسعار نفسها، مش من رقم في الطلب.
+    function listPrice(cid, sid) {
+      return get(/databases/$(database)/documents/clinics/$(cid)/services/$(sid)).data.price;
+    }
+
+    // اللي بيكتبه عضو من غير صلاحية «الحسابات»: من غير خصم، ومن غير سعر
+    // إلا سعر القايمة بالحرف، أو من غير سعر خالص (صفر) والمدير يسعّره عند الدفع.
+    // الرقم اللي في الطلب مش سعر — السعر هو اللي في services.
+    function pricedFromList(cid, d) {
+      return d.get('discount', 0) == 0
+        && (d.get('price', 0) == 0
+            || (d.get('serviceId', '') != ''
+                && d.get('price', 0) == listPrice(cid, d.get('serviceId', ''))));
+    }
+
     match /clinics/{cid} {
 
       // أول مرة: أي مستخدم مسجل يقدر ينشئ العيادة لو مش موجودة، بشرط يكون هو المالك
@@ -80,7 +95,10 @@ service cloud.firestore {
 
       match /services/{doc} {
         allow read: if isMember(cid);
-        allow write: if can(cid, 'prices');
+        // قايمة الأسعار هي المرجع اللي قاعدة الزيارة بتثق فيه، فمين يكتب فيها هو مين
+        // بيحدد سعر كل زيارة بعد كده. صلاحية «الأسعار» بقت «تشوف القايمة»، مش «تغيّرها»:
+        // الكتابة للمدير بس، زي الخصومات.
+        allow write: if isAdmin(cid);
       }
 
       match /drugs/{doc} {
@@ -96,19 +114,28 @@ service cloud.firestore {
 
       match /bookings/{doc} {
         allow read: if can(cid, 'book') || can(cid, 'checkin') || can(cid, 'patients');
-        allow create, update: if can(cid, 'book') || can(cid, 'checkin');
+        // الحجز بيحمل السعر اللي الزيارة بتاخده منه، فالحجز هو نفس باب الزيارة:
+        // عضو من غير «الحسابات» بيسجّل حجز بسعر القايمة بالحرف، أو من غير سعر خالص.
+        allow create: if can(cid, 'accounts')
+          || ((can(cid, 'book') || can(cid, 'checkin')) && pricedFromList(cid, request.resource.data));
+        // والتعديل مابيلمسش الفلوس: الحالة والتاريخ والكلام يتغيروا، والسعر والخصم لأ.
+        allow update: if can(cid, 'accounts') || (
+          (can(cid, 'book') || can(cid, 'checkin'))
+          && request.resource.data.get('price', 0) == resource.data.get('price', 0)
+          && request.resource.data.get('discount', 0) == resource.data.get('discount', 0)
+          && request.resource.data.get('items', []) == resource.data.get('items', [])
+        );
         allow delete: if can(cid, 'delete');
       }
 
       match /visits/{doc} {
         allow read: if can(cid, 'accounts') || can(cid, 'patients');
         // الإنشاء محتاج «الحسابات»: الزيارة هي اللي بتحدد المبلغ اللي على المريض.
-        // المساعد بيسجّل الزيارة من غير خصم ومن غير سعر سالب — عشان مايقدرش يصفّر حساب حد.
-        allow create: if can(cid, 'accounts') || (
-          isMember(cid)
-          && request.resource.data.get('price', 0) >= 0
-          && request.resource.data.get('discount', 0) == 0
-        );
+        // عضو من غير «الحسابات» بيسجّل زيارة بسعر القايمة بالحرف أو من غير سعر خالص،
+        // ومن غير خصم. الحد اللي كان هنا (سعر >= 0) كان بيسمح بزيارة بسعر صفر — يعني
+        // خصم كامل من غير صلاحية الحسابات، والقاعدة تقول أيوه.
+        allow create: if can(cid, 'accounts')
+          || (isMember(cid) && pricedFromList(cid, request.resource.data));
         allow update: if can(cid, 'accounts');
         allow delete: if can(cid, 'accounts') && can(cid, 'delete');
       }
