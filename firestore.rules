@@ -102,7 +102,13 @@ service cloud.firestore {
 
       match /visits/{doc} {
         allow read: if can(cid, 'accounts') || can(cid, 'patients');
-        allow create: if can(cid, 'accounts') || can(cid, 'checkin') || can(cid, 'book');
+        // الإنشاء محتاج «الحسابات»: الزيارة هي اللي بتحدد المبلغ اللي على المريض.
+        // المساعد بيسجّل الزيارة من غير خصم ومن غير سعر سالب — عشان مايقدرش يصفّر حساب حد.
+        allow create: if can(cid, 'accounts') || (
+          isMember(cid)
+          && request.resource.data.get('price', 0) >= 0
+          && request.resource.data.get('discount', 0) == 0
+        );
         allow update: if can(cid, 'accounts');
         allow delete: if can(cid, 'accounts') && can(cid, 'delete');
       }
@@ -149,7 +155,8 @@ service cloud.firestore {
       // الخصومات اللي على مستوى ملف المريض: نفس صلاحيات الحسابات والمرضى
       match /discounts/{doc} {
         allow read: if can(cid, 'accounts') || can(cid, 'patients');
-        allow create, update: if can(cid, 'accounts') || can(cid, 'patients');
+        // الخصم بيلغي فلوس: صلاحية «الحسابات» بس — «المرضى» مش كفاية.
+        allow create, update: if can(cid, 'accounts');
         allow delete: if can(cid, 'accounts') && can(cid, 'delete');
       }
 
