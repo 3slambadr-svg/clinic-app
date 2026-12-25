@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.19 · 20261223AC';
+const APP_VERSION = '1.0.20 · 20261225AD';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -179,8 +179,14 @@ function saveRxFiles(files) {
 function toast(msg) {
   const el = $('#toast');
   el.textContent = msg; el.hidden = false;
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => { el.hidden = true; }, 2600);
+  el.classList.remove('toast-out');
+  // التوست اللي بييجي والتاني ظاهر لازم يبان إنه وصل: بنعيد الحركة من أولها
+  try { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; } catch (e) {}
+  clearTimeout(toast._t); clearTimeout(toast._h);
+  toast._t = setTimeout(() => {
+    try { el.classList.add('toast-out'); } catch (e) {}
+    toast._h = setTimeout(() => { el.hidden = true; el.classList.remove('toast-out'); }, 160);
+  }, 2600);
 }
 async function sha256(text) {
   const enc = new TextEncoder().encode(text);
@@ -1415,6 +1421,10 @@ function nav(route, param) {
 
 let lastViewKey = '';
 let viewAnimTimer = null;
+let lastTabKey = '';
+let tabAnimTimer = null;
+let lastActiveRoute = '';
+let iconSettleTimer = null;
 function render() {
   const u = currentUser();
   if (!u) return showLock();
@@ -1434,6 +1444,23 @@ function render() {
     return `<button class="${state.route === id ? 'active' : ''}" data-act="nav" data-route="${id}">
       <span class="ic">${icon(r.icon, 19)}</span><span>${r.label}</span></button>`;
   }).join('') + `<button data-act="drawer"><span class="ic">${icon('menu', 20)}</span><span>المزيد</span></button>`;
+
+  // أيقونة القسم اللي اتفتح للتو بتستقر مرة واحدة. الحركة مربوطة بتغيير القسم،
+  // مش بكل رسم للصفحة — عشان متبقاش بتترعش كل ما رقم يتحدث وهو واقف في مكانه.
+  try {
+    if (state.route !== lastActiveRoute) {
+      const openedNow = lastActiveRoute !== '';
+      lastActiveRoute = state.route;
+      if (openedNow) {
+        const g = document.querySelector('#bottomNav button.active svg, #nav .nav-item.active svg');
+        if (g) {
+          g.classList.add('icon-settle');
+          clearTimeout(iconSettleTimer);
+          iconSettleTimer = setTimeout(function () { try { g.classList.remove('icon-settle'); } catch (e) {} }, 240);
+        }
+      }
+    }
+  } catch (e) {}
 
   const views = {
     dashboard: viewDashboard, bookings: viewBookings, patients: viewPatients,
@@ -1460,7 +1487,8 @@ function render() {
   try {
     const viewEl = $('#view');
     const key = state.route + '|' + (state.param || '');
-    if (viewEl && key !== lastViewKey) {
+    const viewChanged = key !== lastViewKey;
+    if (viewEl && viewChanged) {
       lastViewKey = key;
       viewEl.classList.remove('view-enter');
       void viewEl.offsetWidth;
@@ -1470,7 +1498,22 @@ function render() {
       clearTimeout(viewAnimTimer);
       viewAnimTimer = setTimeout(function () {
         try { viewEl.classList.remove('view-enter'); } catch (e) {}
-      }, 520);
+      }, 340);
+    }
+    // تبويب ملف المريض: نفس الشاشة والتبويب اتغيّر → المحتوى بيدخل بحركة قصيرة بدل ما ينط
+    const tabKey = state.route + '|' + (state.patientTab || '');
+    if (tabKey !== lastTabKey) {
+      const hadTab = lastTabKey !== '';
+      lastTabKey = tabKey;
+      if (viewEl && !viewChanged && hadTab) {
+        const seg = viewEl.querySelector('.seg');
+        const card = seg && seg.closest ? seg.closest('.card') : null;
+        if (card) {
+          card.classList.add('tab-enter');
+          clearTimeout(tabAnimTimer);
+          tabAnimTimer = setTimeout(function () { try { card.classList.remove('tab-enter'); } catch (e) {} }, 260);
+        }
+      }
     }
   } catch (e) {}
   updateBell();
@@ -3426,7 +3469,7 @@ function closeModal() {
     try { if (card) card.classList.remove('modal-out'); if (scrim) scrim.classList.remove('scrim-out'); } catch (e) {}
     $('#modalBody').innerHTML = '';
     document.body.style.overflow = '';
-  }, 190);
+  }, 170);
 }
 
 // خانة تاريخ بتتكتب يوم/شهر/سنة، وبتحفظ التاريخ بصيغته الداخلية في حقل مخفي
@@ -6685,6 +6728,26 @@ function init() {
     document.addEventListener(ev, function (e) { e.preventDefault(); }, { passive: false });
   });
   document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+
+  // ردّ الأيقونة بعد الدوسة: الأيقونة بترجع بطلعة فوق 1 وبعدين تستقر.
+  // الحركة بتبدأ بعد ما الإصبع يتشال، فمفيش أي حاجة بتأخر الدوسة نفسها.
+  (function () {
+    let bounceTimer = null;
+    document.addEventListener('pointerup', function (e) {
+      try {
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const host = e.target && e.target.closest ? e.target.closest('button') : null;
+        if (!host || host.disabled) return;
+        const g = host.querySelector('svg');
+        if (!g) return;
+        g.classList.remove('glyph-bounce');
+        void g.offsetWidth;
+        g.classList.add('glyph-bounce');
+        clearTimeout(bounceTimer);
+        bounceTimer = setTimeout(function () { try { g.classList.remove('glyph-bounce'); } catch (err) {} }, 340);
+      } catch (err) {}
+    }, { passive: true });
+  })();
 
   // منع سحب المتصفح للتحديث: التطبيق مش صفحة ويب. لو إحنا في أول الصفحة والسحب لتحت، بنمسك الحركة.
   // مش بنلمس السحب العادي ولا شيتات ولا القائمة الجانبية.
