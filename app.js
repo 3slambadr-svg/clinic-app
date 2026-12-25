@@ -6132,7 +6132,7 @@ function scriptAllowed() {
   try { return location.origin === SCRIPT_ORIGIN; } catch (e) { return false; }
 }
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwfIV09q1dJBERdfQtJbIbPiiqtqVY5Ji8UTLfZsFqDVPaVwMlQHVFgEx5QMn-VJ0ZMfQ/exec';
-// السر مابقاش في الكود: بيتقرا من مستند العيادة في السحابة (clinics/main/backups/_script)،
+// السر مابقاش في الكود: بيتقرا من مستند العيادة في السحابة (clinics/main2/backups/_script)،
 // والمستند ده المدير بس يقدر يقراه. لو القراءة فشلت بنقول بصوت عالي بدل ما النسخ يسكت.
 let SCRIPT_SECRET = '';
 let scriptSecretState = 'idle';
