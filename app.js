@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.21 · 20261226AA';
+const APP_VERSION = '1.0.22 · 20261226AB';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -1293,6 +1293,9 @@ async function showApp() {
   render();
   checkNotifications();
   checkSupplyReminder();
+  // النسخة التلقائية على درايف كانت بتتنادى من startApp بس، والمسار السحابي
+  // (cloudBoot → enterCloudApp → showApp) مابيعديش على startApp، فالنسخة كانت مابتشتغلش أبدًا.
+  if (u && u.role === 'admin') autoBackupWhenReady();
 }
 
 let pendingTimer = null;
