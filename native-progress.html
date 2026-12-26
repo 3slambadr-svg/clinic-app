@@ -126,12 +126,12 @@ footer a{color:var(--blue)}
       <li class="item">
         <div class="item-head"><p class="item-name">الدفعة من غير نت</p><span class="badge b-gold">جاري</span></div>
         <p>تسجيل دفعة والتطبيق مش عليه نت، وتفضل محفوظة لحد ما النت يرجع وتطلع في مكانها.</p>
-        <p class="ev">الدليل: فرع <code>lanes/offline-fa6b29a</code> اتحرك الساعة 3:29 الليلة (<code>f9d8a7e</code>).</p>
+        <p class="ev">الدليل: الشغل مدموج في فرع الشحن <code>fix/ship</code> (دمج <code>cbc4ece</code>)، والفرع دلوقتي على <code>6f96a0b</code> — مستني تشغيل الاختبار في الطابور.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">حساب الحجز من شاشة الحجوزات</p><span class="badge b-gold">جاري</span></div>
         <p>تحسب الحجز وتقفله من شاشة الحجوزات نفسها، من غير ما تنقل لشاشة الدفع.</p>
-        <p class="ev">قيد التأكيد: آخر حركة على فرع <code>lanes/bookings-probe</code> كانت 25/12 الساعة 2:21 مساءً.</p>
+        <p class="ev">الدليل: الكود اتكتب واتدفع على فرع <code>fix/combined</code> (<code>1da7355</code>) — تشغيل القبول لسه في الطابور.</p>
       </li>
     </ul>
   </section>
@@ -149,7 +149,8 @@ footer a{color:var(--blue)}
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">الضغط مرتين</p><span class="badge b-blue">لسه</span></div>
-        <p>الضغط مرتين بيعمل حجزين أو دفعتين بدل واحدة.</p>
+        <p>الضغط مرتين بيعمل حجزين أو دفعتين بدل واحدة — في أربع نوافذ، مش نافذة واحدة.</p>
+        <p>وأوحشهم «+ زيارة» في ملف المريض: الضغطتين بيضاعفوا اللي على المريض.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">خيارين الحذف في الزيارة</p><span class="badge b-blue">لسه</span></div>
@@ -178,7 +179,8 @@ footer a{color:var(--blue)}
     <h2>الفروع على جيت هاب <span class="badge b-blue" id="liveBadge">بيتقرا دلوقتي</span></h2>
     <div class="row"><span class="k">fix/money-strict</span><span class="v" id="br-money">—</span></div>
     <div class="row"><span class="k">lanes/offline-fa6b29a</span><span class="v" id="br-offline">—</span></div>
-    <div class="row"><span class="k">lanes/bookings-probe</span><span class="v" id="br-bookings">—</span></div>
+    <div class="row"><span class="k">fix/ship</span><span class="v" id="br-ship">—</span></div>
+    <div class="row"><span class="k">fix/combined</span><span class="v" id="br-combined">—</span></div>
     <p class="api-note" id="apiNote">بنقارن الفرع اللي على جيت هاب دلوقتي باللي الصفحة اتكتبت عليه. لو الفرع اتحرك بعد كده، هيظهر جنبه إن فيه شغل جديد.</p>
   </section>
 
@@ -195,12 +197,13 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-26T03:37:00+02:00',
+    publishedAt: '2026-12-26T03:47:00+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
       'lanes/offline-fa6b29a': 'f9d8a7e',
-      'lanes/bookings-probe': 'ffef5a4'
+      'fix/ship': '6f96a0b',
+      'fix/combined': '1da7355'
     },
     // ميعاد التسليم: سيبها null لو لسه مش متحدد
     deliveryTarget: null
@@ -213,7 +216,7 @@ footer a{color:var(--blue)}
   var clockNow = $('clockNow'), pageStamp = $('pageStamp'), refreshIn = $('refreshIn');
   var deliveryValue = $('deliveryValue'), deliveryNote = $('deliveryNote');
   var apiNote = $('apiNote'), liveBadge = $('liveBadge');
-  var brEls = { 'fix/money-strict': $('br-money'), 'lanes/offline-fa6b29a': $('br-offline'), 'lanes/bookings-probe': $('br-bookings') };
+  var brEls = { 'fix/money-strict': $('br-money'), 'lanes/offline-fa6b29a': $('br-offline'), 'fix/ship': $('br-ship'), 'fix/combined': $('br-combined') };
 
   var tz = 'Africa/Cairo';
   var clockFmt = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true });
@@ -234,6 +237,18 @@ footer a{color:var(--blue)}
   } catch (e) {}
 
   pageStamp.textContent = stampFmt.format(new Date(publishedAt));
+
+  // وقت الكتابة الحقيقي من السيرفر نفسه (آخر نشر)، ولو مش متاح بنستخدم المكتوب فوق
+  fetch(window.location.pathname + '?stamp=' + Date.now(), { method: 'HEAD', cache: 'no-store' })
+    .then(function (r) {
+      var lm = r.headers.get('last-modified');
+      if (!lm) return;
+      var t = new Date(lm);
+      if (isNaN(t.getTime())) return;
+      publishedAt = t.getTime();
+      pageStamp.textContent = stampFmt.format(t);
+    })
+    .catch(function () {});
 
   function two(n) { return (n < 10 ? '0' : '') + n; }
 
