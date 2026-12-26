@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.25 · 20261226AE';
+const APP_VERSION = '1.0.26 · 20261226AF';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -44,7 +44,11 @@ function fmtDate(iso, opts) {
 function h12(h) { const x = Number(h) % 24; return x % 12 === 0 ? 12 : x % 12; }
 function fmtTime(t) {
   if (!t) return '—';
-  const s = String(t).trim();
+  // أرقام عربية-هندية («١٢:٣٠ م») كانت بتفشل في الـregex وبترجع «—»: بنطبّعها الأول.
+  const s = String(t)
+    .replace(/[\u0660-\u0669]/g, d => String.fromCharCode(d.charCodeAt(0) - 0x0660 + 48))
+    .replace(/[\u06F0-\u06F9]/g, d => String.fromCharCode(d.charCodeAt(0) - 0x06F0 + 48))
+    .trim();
   // نص 12 ساعة أصلاً («4:00 م») — ممنوع نعدّي عليه: الـregex اللي تحت بياخد 4 ويحسبها ص
   // فـ«4:00 م» كانت بتطلع «4:00 ص»، يعني بعد الضهر يبقى قبله.
   // القيمة أصلاً متعلمة ص/م: العلامة هي الحكم ومابنحسبهاش من الساعة تاني.
@@ -161,6 +165,10 @@ function followupWaText(f) {
 // ما عدا طلب المستلزمات بيروح على الواتساب العادي (com.whatsapp).
 // لو التطبيق المطلوب مش متسطب، أندرويد بيروح لرابط wa.me اللي بيفتح المتاح (أو يسأله يختار) — مش بيفشل بصمت.
 // wa.me العادي فاضل بس للنظام اللي مش أندرويد (آيفون/كمبيوتر) لأن الـ intent مش موجود هناك.
+// واتساب من صفحة ويب: على أندرويد بنبعت intent:// بـ package=com.whatsapp.w4b
+// (واتساب بزنس بالعافية)، وأي جهاز تاني بياخد wa.me — واللي بيرد على wa.me بيختاره
+// النظام مش الصفحة. يعني «بزنس بس» مضمون على أندرويد بس، واللي عايزه مضمون في كل حال
+// يبقى شغل التطبيق الأصلي. ده مش باج، ده حد الصفحة نفسها.
 const WA_PKG = { business: 'com.whatsapp.w4b', regular: 'com.whatsapp' };
 function waLink(phone, text, pkg) {
   const n = waNumber(phone);
@@ -2329,7 +2337,7 @@ function viewPatient() {
       </div>`).join('') : `<p class="muted small">مفيش متابعات.</p>`) : ''}
 
     ${tab === 'rx' ? (rxs.length ? rxs.map(r => `<div class="list-item list-row">
-        <div class="who"><b>${dmy(r.date)}</b><small>${r.items.map(i => esc(i.name)).join(' · ')}</small></div>
+        <div class="who"><b>${dmy(r.date)}</b><small>${rxItems(r).map(i => esc(i.name)).join(' · ') || 'روشتة ناقصة — افتحها واحفظها'}</small></div>
         <div class="row-acts">
           <button class="btn ghost sm" data-act="printRx" data-id="${r.id}">طباعة</button>
           <button class="btn ghost sm" data-act="openPrescription" data-id="${r.id}">فتح</button>
@@ -2471,6 +2479,12 @@ function viewExpenses() {
 }
 
 /* ---------------------------- PRESCRIPTIONS ---------------------------- */
+// روشتة من غير items (مستند قديم، استيراد ناقص، أو كتابة من نسخة قديمة من التطبيق)
+// مايوقفش الشاشة كلها: بنقراها مصفوفة فاضية وبنوريها «ناقصة» في القايمة،
+// عشان صف واحد بايظ مايخفّيش باقي الروشتات ويخلي الدكتور يفتكر إنها اتمسحت.
+function rxItems(r) { return Array.isArray(r && r.items) ? r.items.filter(it => it && it.name) : []; }
+function rxMissing(r) { return rxItems(r).length === 0; }
+
 function viewPrescriptions() {
   const list = db.prescriptions.slice().sort((a, b) => b.date.localeCompare(a.date));
   return `
@@ -2479,7 +2493,7 @@ function viewPrescriptions() {
   <div class="card">
     ${list.length ? list.map(r => `<div class="list-item list-row">
       <span class="avatar-lg">💊</span>
-      <div class="who"><b title="${esc(r.patientName)}">${esc(r.patientName)}</b><small>${dmy(r.date)} · ${r.items.length} دواء${r.items[0] ? ' · ' + esc(r.items[0].name) : ''}</small></div>
+      <div class="who"><b title="${esc(r.patientName)}">${esc(r.patientName)}</b><small>${dmy(r.date)} · ${rxMissing(r) ? '<b class="due-text">ناقصة — افتحها وضيف الدواء واحفظها</b>' : rxItems(r).length + ' دواء' + (rxItems(r)[0] ? ' · ' + esc(rxItems(r)[0].name) : '')}</small></div>
       <div class="row-acts">
         <button class="btn ghost sm" data-act="openPrescription" data-id="${r.id}">فتح</button>
         <button class="btn ghost sm" data-act="printRx" data-id="${r.id}">طباعة</button>
@@ -2511,7 +2525,7 @@ function viewPrescription() {
     <div class="row" style="margin-bottom:6px"><b class="small">الأدوية</b>
       <button type="button" class="btn ghost sm right" data-act="rxAddItem">+ دواء</button></div>
     <div id="rxItems">
-      ${(rx.items.length ? rx.items : [{ name: '', dose: '' }]).map(it => rxItemRow(it)).join('')}
+      ${(rxItems(rx).length ? rxItems(rx) : [{ name: '', dose: '' }]).map(it => rxItemRow(it)).join('')}
     </div>
     <label class="field" style="margin-top:12px"><span>ملاحظات / تعليمات</span>
       <textarea name="notes" placeholder="مثال: المضاد الحيوي بعد الأكل">${esc(rx.notes || '')}</textarea></label>
@@ -2539,6 +2553,31 @@ function rxItemRow(it) {
 function printRx(rxId) {
   const rx = db.prescriptions.find(r => r.id === rxId);
   if (!rx) return toast('الروشتة مش موجودة');
+  // الحارس ده ليه معنى تاني بعد ما الطباعة بقت على ورقة العيادة: rx-canvas بيرسم ورقة
+  // فاضية لو الروشتة ملهاش أدوية، فبنمنع طباعة ورقة فاضية بدل ما نمنع كسر جدول.
+  if (rxMissing(rx)) return toast('الروشتة ناقصة — افتحها وضيف الدواء واحفظها');
+  const p = patientById(rx.patientId) || { name: rx.patientName };
+  // نفس الورقة اللي «روشتة على صورة واتساب» بيبعتها: ورقة العيادة الحقيقية من rx-canvas،
+  // مقسومة على صفحات بنفس قاعدة التقسيم اللي في rx-canvas (7 أدوية في الصفحة) —
+  // يعني نفس عدد صفحات التطبيق، ومفيش ورقتين مختلفين لنفس الروشتة.
+  if (!window.RxCanvas || !RxCanvas.renderPages) { printRxTable(rx); return; }
+  const area = $('#printArea');
+  toast('بيجهّز الروشتة للطباعة…');
+  RxCanvas.renderPages(rx, p).then(function (canvases) {
+    area.innerHTML = '<div class="rx-sheet">' + canvases.map(function (cv) {
+      return '<div class="rx-sheet-page"><img alt="" src="' + cv.toDataURL('image/jpeg', 0.93) + '"></div>';
+    }).join('') + '</div>';
+    area.setAttribute('aria-hidden', 'false');
+    // لحظة عشان الصور تتمسك قبل ما نطبع
+    setTimeout(function () { try { window.print(); } catch (e) {} }, 120);
+  }).catch(function (e) {
+    logErr('طباعة', 'روشتة: ' + ((e && e.message) || e));
+    toast('مش قادر أجهّز الروشتة للطباعة');
+  });
+}
+
+// الاحتياطي: لو rx-canvas مش موجود (نسخة قديمة في الكاش) بنطبع الجدول القديم
+function printRxTable(rx) {
   const c = db.clinic;
   const area = $('#printArea');
   area.innerHTML = `
@@ -2560,7 +2599,7 @@ function printRx(rxId) {
     </div>
     <table>
       <thead><tr><th style="width:36px">#</th><th>الدواء</th><th>الجرعة</th></tr></thead>
-      <tbody>${rx.items.map((it, i) => `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td>${esc(it.dose || '')}</td></tr>`).join('')}</tbody>
+      <tbody>${rxItems(rx).map((it, i) => `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td>${esc(it.dose || '')}</td></tr>`).join('')}</tbody>
     </table>
     ${rx.notes ? `<p style="margin-top:12px;font-size:.9rem"><b>ملاحظات:</b> ${esc(rx.notes)}</p>` : ''}
     <div class="rx-foot">
@@ -2578,7 +2617,7 @@ function rxText(rx) {
     'المريض: ' + rx.patientName + '\n' +
     'التاريخ: ' + rx.date.split('-').reverse().join('/') + '\n' +
     '— — — — —\n' +
-    rx.items.map((it, i) => (i + 1) + '. ' + it.name + (it.dose ? ' — ' + it.dose : '')).join('\n') +
+    rxItems(rx).map((it, i) => (i + 1) + '. ' + it.name + (it.dose ? ' — ' + it.dose : '')).join('\n') +
     (rx.notes ? '\n\nملاحظات: ' + rx.notes : '') +
     '\n\n' + (c.phone ? 'ت: ' + c.phone : '');
 }
@@ -3721,10 +3760,31 @@ function cancelBookingModal(id) {
     <div class="modal-foot"><button class="btn ghost" type="button" data-act="closeModal">رجوع</button></div>`);
 }
 // المتابعة اللي الحجز ده طلع منها — من fromFollowup على الحجز، أو bookingId على المتابعة
+// الصفحة بتكتب fromFollowup = id المتابعة. التطبيق بيكتب true في نفس الحقل، وtrue معناها
+// «جاي من متابعة» بس مش عارفين أنهي واحدة — فبنروح للربط العكسي (bookingId على المتابعة)،
+// وبعدها لمطابقة واحدة مش لبس فيها: نفس المريض، ومتابعة اتعلّمت «حضر» في نفس دقايق إنشاء الحجز.
+// لو فيه أكتر من واحدة، منخمّنش — بنرجّع null وبنسيب الشاشة تقول الحقيقة.
 function bookingSourceFollowup(b) {
   if (!b) return null;
-  if (b.fromFollowup) { const f = db.followups.find(x => x.id === b.fromFollowup); if (f) return f; }
-  return db.followups.find(x => x.bookingId === b.id) || null;
+  const key = b.fromFollowup;
+  if (typeof key === 'string' && key) {
+    const f = db.followups.find(x => x.id === key);
+    if (f) return f;
+  }
+  const byLink = db.followups.find(x => x.bookingId === b.id);
+  if (byLink) return byLink;
+  if (!key) return null;
+  const madeAt = Date.parse(b.createdAt || '');
+  if (isNaN(madeAt)) return null;
+  const near = db.followups.filter(f => f && f.patientId === b.patientId
+    && f.lastAction === 'attended' && f.lastActionAt
+    && Math.abs(Date.parse(f.lastActionAt) - madeAt) <= 5 * 60 * 1000);
+  return near.length === 1 ? near[0] : null;
+}
+// جاي من متابعة أصلًا؟ (حتى لو الربط ناقص) — للكلام اللي في شاشة الحذف بس
+function bookingCameFromFollowup(b) {
+  if (!b) return false;
+  return !!b.fromFollowup || db.followups.some(x => x.bookingId === b.id);
 }
 
 function deleteBookingModal(id) {
@@ -3737,6 +3797,7 @@ function deleteBookingModal(id) {
   openModal('حذف الحجز', `
     <p class="small" style="margin:0 0 6px"><b>${esc(b.patientName)}</b> — ${dmy(b.date)} · ${fmtTime(b.time)}</p>
     ${src ? `<p class="hint" style="margin:0 0 8px">الصف ده جاي من متابعة${src.note ? ' (' + esc(src.note) + ')' : ''} — لو مسحته: الحجز يتمسح من الطابور والعدّادات، والمتابعة ترجع لقايمة المتابعات مستحقة زي ما كانت.</p>`
+      : bookingCameFromFollowup(b) ? `<p class="hint" style="margin:0 0 8px">الصف ده جاي من متابعة، بس الربط بينهم ناقص (اتعمل من نسخة قديمة من التطبيق). لو مسحته: الحجز يتمسح من الطابور والعدّادات، والمتابعة مش هترجع لوحدها — ترجّعها من ملف المريض.</p>`
       : `<p class="hint" style="margin:0 0 8px">هيتمسح خالص: هيخرج من طابور النهاردة، ومن العدّادات، ومن التقارير.</p>`}
     ${!src && fus.length ? `<p class="hint" style="margin:0 0 8px">ومعاه ${fus.length === 1 ? 'متابعة واحدة' : fus.length + ' متابعات'} اتعملوا من الحجز ده.</p>` : ''}
     ${visits.length ? `<p class="hint" style="margin:0 0 8px">الزيارة اللي اتسجلت منه بتفضل في سجل المريض — هي حساب، مش ميعاد.${pays.length ? ` وفيه ${pays.length} دفعة متسجلة عليها، مش هتتمسح.` : ''}</p>` : ''}
@@ -3765,7 +3826,9 @@ function deleteBookingNow(id) {
   db.visits.filter(v => v.bookingId === id).forEach(v => patchRec('visits', v.id, { bookingId: '' }));
   delRec('bookings', id);
   closeModal(); render();
-  toast(src ? 'الحجز اتحذف — والمتابعة رجعت للقايمة' : 'الحجز اتحذف — ' + name);
+  toast(src ? 'الحجز اتحذف — والمتابعة رجعت للقايمة'
+    : bookingCameFromFollowup(b) ? 'الحجز اتحذف — والمتابعة محتاجة ترجعها من ملف المريض'
+    : 'الحجز اتحذف — ' + name);
 }
 
 function bookingModal(id) {
@@ -5237,6 +5300,7 @@ const ACTIONS = {
   },
   waRx: (el) => {
     const rx = db.prescriptions.find(r => r.id === el.dataset.id); if (!rx) return;
+    if (rxMissing(rx)) return toast('الروشتة ناقصة — افتحها وضيف الدواء واحفظها');
     const p = patientById(rx.patientId);
     if (!p || !p.phone) return toast('مفيش رقم واتساب للمريض');
     openWa(p.phone, rxText(rx), WA_PKG.business);

@@ -137,7 +137,7 @@
   async function probe() {
     if (!booted) { try { await boot(); } catch (e) { lastError = (e && e.message) || String(e); return false; } }
     try {
-      try { await store.enableNetwork(); } catch (e) {}
+      try { await store.enableNetwork(); } catch (e) { fail(e, 'enableNetwork'); }
       await clinicDoc().get({ source: 'server' });
       online = true;
       return true;
@@ -233,6 +233,18 @@
   // طابور إعادة محاولة: أي كتابة السحابة رفضتها بتفضل في الطابور وبتتحاول تاني لوحدها
   const retryQ = [];
   let retryTimer = null;
+  // سقف المحاولات، وأخطاء معناها «مش هتنجح مهما حاولت» — الاتنين بيمنعوا طابور
+  // بيعيد للأبد على كتابة مرفوضة، وهي حاجة بتاكل حصة فايربيز ومحدش بيلاحظها.
+  const RETRY_MAX = 8;
+  const TERMINAL_CODES = ['permission-denied', 'invalid-argument', 'failed-precondition', 'not-found'];
+  const droppedWrites = [];
+  function noteDropped(item, e, why) {
+    droppedWrites.push({
+      coll: item.coll, id: item.id, tries: item.tries || 0,
+      code: (e && e.code) || '', why: why, at: new Date().toISOString()
+    });
+    while (droppedWrites.length > 20) droppedWrites.shift();
+  }
   function scheduleRetry() {
     if (retryTimer) return;
     retryTimer = setTimeout(function () {
@@ -240,12 +252,26 @@
       if (!online || !retryQ.length) return;
       const item = retryQ[0];
       clinicDoc().collection(item.coll).doc(item.id).set(clean(item.data), { merge: true })
-        .then(function () { retryQ.shift(); pendDone(item.coll, item.id); })
-        .catch(function () { /* بيفضل في الطابور */ });
+        .then(function () { retryQ.shift(); pendDone(item.coll, item.id); if (retryQ.length) scheduleRetry(); })
+        .catch(function (e) {
+          item.tries = (item.tries || 0) + 1;
+          const code = (e && e.code) || '';
+          const name = item.coll + '/' + item.id;
+          if (TERMINAL_CODES.indexOf(code) >= 0 || item.tries >= RETRY_MAX) {
+            retryQ.shift();
+            noteDropped(item, e, TERMINAL_CODES.indexOf(code) >= 0 ? 'terminal' : 'cap');
+            lastError = 'اتسابت كتابة بعد ' + item.tries + ' محاولة (' + (code || 'خطأ') + ') — ' + name;
+            if (typeof onWriteError === 'function') { try { onWriteError(lastError); } catch (err) {} }
+          } else {
+            lastError = 'إعادة محاولة ' + item.tries + '/' + RETRY_MAX + ' — ' + name;
+          }
+          scheduleRetry();
+        });
     }, 15000);
   }
   function fail(e, coll, id, data) {
     lastError = (e && (e.code || e.message)) || String(e);
+    if (coll) lastError += ' — ' + coll + (id ? '/' + id : '');
     if (coll && id) {
       retryQ.push({ coll: coll, id: id, data: data });
       scheduleRetry();
@@ -470,11 +496,14 @@
 
   async function refresh() {
     if (!booted) return false;
-    try { await store.enableNetwork(); } catch (e) {}
+    try { await store.enableNetwork(); } catch (e) { fail(e, 'enableNetwork'); }
+    // قراءة مجموعة فشلت كانت بتتبلع، والشاشة تفضل فاضية كأن مفيش داتا.
+    // دلوقتي كل مجموعة بتفشل بتتسمى في آخر خطأ.
     for (let i = 0; i < COLLS.length; i++) {
-      try { await clinicDoc().collection(COLLS[i]).get({ source: 'server' }); } catch (e) {}
+      try { await clinicDoc().collection(COLLS[i]).get({ source: 'server' }); }
+      catch (e) { fail(e, COLLS[i]); }
     }
-    try { await clinicDoc().get({ source: 'server' }); } catch (e) {}
+    try { await clinicDoc().get({ source: 'server' }); } catch (e) { fail(e, 'clinics/' + CLINIC_ID); }
     return true;
   }
 
@@ -500,6 +529,7 @@
     write: write, patch: patch, remove: remove, removeAsync: removeAsync, writeClinic: writeClinic, readDoc: readDoc,
     setPublicDoc: setPublicDoc,
     setWriteErrorHandler: setWriteErrorHandler,
+    dropped: function () { return droppedWrites.slice(); },
     startPresence: startPresence, watchPresence: watchPresence,
     pushAll: pushAll, cloudIsEmpty: cloudIsEmpty,
     refresh: refresh, backupNow: backupNow, listBackups: listBackups, restoreBackup: restoreBackup,
