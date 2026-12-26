@@ -154,17 +154,17 @@ footer a{color:var(--blue)}
 
   <section class="pct" aria-label="نسبة الشغل">
     <h2>نسبة الشغل على قايمة الليلة</h2>
-    <div class="pct-big"><b>26%</b><span>من قايمة الليلة</span></div>
-    <p class="pct-note">ده عدّ مش إحساس: 5 بنود خلصوا من 19 بند على القايمة. ومن الخمسة، <strong>واحد بس متحقق على جهاز حقيقي</strong> — والباقي أخضر في CI أو على الصفحة اللايف. وده مش نسبة التطبيق كله.</p>
-    <p class="pct-note"><strong>الـ19 دول إيه بالظبط:</strong> البنود اللي كانت مفتوحة على التطبيق النهارده — أعطال وإصلاحات وشغل ناقص — مش التطبيق كله ومش مواصفاته. أي شغل مش على القايمة دي مش محسوب في النسبة، لا في البسط ولا في المقام.</p>
-    <div class="pct-row"><span class="k">خلص</span><span class="v">5 من 19</span></div>
-    <div class="pct-row"><span class="k">شغالين عليه</span><span class="v">4 من 19</span></div>
-    <div class="pct-row"><span class="k">مستني (منك أو من نتيجة)</span><span class="v">10 من 19</span></div>
+    <div class="pct-big"><b>28%</b><span>من قايمة الليلة</span></div>
+    <p class="pct-note">ده عدّ مش إحساس: 7 بنود خلصوا من 25 بند على القايمة. ومن السبعة، <strong>أربعة متحققين على جهاز حقيقي</strong> — والباقي أخضر في CI أو على الصفحة اللايف. وده مش نسبة التطبيق كله.</p>
+    <p class="pct-note"><strong>الـ25 دول إيه بالظبط:</strong> البنود اللي كانت مفتوحة على التطبيق النهارده — أعطال وإصلاحات وشغل ناقص — مش التطبيق كله ومش مواصفاته. أي شغل مش على القايمة دي مش محسوب في النسبة، لا في البسط ولا في المقام.</p>
+    <div class="pct-row"><span class="k">خلص</span><span class="v">7 من 25</span></div>
+    <div class="pct-row"><span class="k">شغالين عليه</span><span class="v">4 من 25</span></div>
+    <div class="pct-row"><span class="k">مستني (منك أو من نتيجة)</span><span class="v">14 من 25</span></div>
     <h3>الخمسة اللي خلصوا — متحققين إزاي</h3>
-    <div class="pct-row"><span class="k">على جهاز حقيقي</span><span class="v">1 من 5</span></div>
-    <div class="pct-row"><span class="k">في CI بس</span><span class="v">3 من 5</span></div>
-    <div class="pct-row"><span class="k">على الصفحة اللايف</span><span class="v">1 من 5</span></div>
-    <p class="pct-note">الوحيد اللي اتقاس على جهاز هو زر الدخول، وده على فرعه لسه ما اتدمجش. مفيش حاجة منهم اتجربت على النسخة اللي هتتنقل على تليفونك.</p>
+    <div class="pct-row"><span class="k">على جهاز حقيقي</span><span class="v">4 من 7</span></div>
+    <div class="pct-row"><span class="k">في CI بس</span><span class="v">2 من 7</span></div>
+    <div class="pct-row"><span class="k">على الصفحة اللايف</span><span class="v">1 من 7</span></div>
+    <p class="pct-note">الأربعة اللي على جهاز اتقاسوا في تشغيل واحد (device-tests #258 على 934b87e) — وده تشغيل فاشل في 22 حالة تانية، فمش دليل على التطبيق كله. وزر الدخول لسه على فرعه ما اتدمجش. مفيش حاجة منهم اتجربت على النسخة اللي هتتنقل على تليفونك.</p>
   </section>
 
   <section class="clock" aria-label="وقت الصفحة">
@@ -179,13 +179,13 @@ footer a{color:var(--blue)}
   </section>
 
   <section class="counts" aria-label="الحصيلة">
-    <div class="count c-done"><b>5</b><span>خلص</span></div>
+    <div class="count c-done"><b>7</b><span>خلص</span></div>
     <div class="count c-work"><b>4</b><span>شغالين عليه</span></div>
-    <div class="count c-left"><b>10</b><span>مستني</span></div>
+    <div class="count c-left"><b>14</b><span>مستني</span></div>
   </section>
 
   <section aria-label="خلص">
-    <h2>✅ خلص واتأكدنا منه <span class="badge b-green">5 بنود</span></h2>
+    <h2>✅ خلص واتأكدنا منه <span class="badge b-green">7 بنود</span></h2>
     <ul class="items">
       <li class="item">
         <div class="item-head"><p class="item-name">قاعدة الفلوس</p><span class="badge b-green">خلص</span></div>
@@ -203,8 +203,8 @@ footer a{color:var(--blue)}
         <div class="item-head"><p class="item-name">الدفعة من غير نت</p><span class="badge b-green">خلص</span></div>
         <p>الدفعة بقت بتتقرا صح في التلات حالات: على الجهاز اللي سجّلها، وعلى جهاز تاني ماعندهوش غير كلام السحابة (بتطلع في الطابور)، وبعد إعادة تشغيل والتحميل فشل بتقول «هيتبعت لما النت يرجع».</p>
         <p>والأهم: السطر مابقاش يقول «اتحفظ» على دفعة السحابة لسه ما أكدتهاش.</p>
-        <p class="wait">متحقق: اختبارات وحدة + هارنس على الفرع. مش متحقق على جهاز.</p>
-        <p class="ev">الدليل: مدموجة في فرع الشحن <code>fix/ship</code> — اختبارات الوحدة 139 اختبار و0 فشل (تشغيل <code>520</code>)، والهارنس 88 نجاح و0 فشل (تشغيل <code>147</code>).</p>
+        <p class="wait">متحقق على جهاز حقيقي — الدفعة اللي اتسجلت من غير نت فضلت في الطابور بعد ما التطبيق اتقفل واتفتح من جديد (<code>150.0 CASH QUEUED</code>).</p>
+        <p class="ev">الدليل: اختبارات الوحدة 139 اختبار و0 فشل (تشغيل <code>520</code>)، والهارنس 88/0 (تشغيل <code>147</code>)، وعلى جهاز حقيقي في تشغيل <code>51984124006</code> على <code>934b87e</code>.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">صفحة الويب</p><span class="badge b-green">خلص</span></div>
@@ -219,6 +219,18 @@ footer a{color:var(--blue)}
         <p>الإثبات على نفس اللين اللي كان بيفشل: على api34-small الزر بقى بيظهر كزرار، وفي شجرة الشاشة بقى فيه نود «دخول» عند <code>[96,391][160,430]</code> جوه زر قابل للضغط — وهو مكانش موجود خالص قبل كده.</p>
         <p class="wait">متحقق: على جهاز حقيقي — بس على فرعه، لسه ما اتدمجش في فرع الشحن.</p>
         <p class="ev">الدليل: فرع <code>fix/login-ime</code> (<code>80f23bf</code>)، ملف واحد <code>Lock.kt</code>.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">رسالة «مقدرناش نقرا» بدل شاشة فاضية</p><span class="badge b-green">خلص</span></div>
+        <p>لما التطبيق يفتح من غير نت ومفيش بيانات محفوظة، بقى يقول إنه مش قادر يقرا — بدل ما يوريك عيادة فاضية وتحس إن البيانات راحت.</p>
+        <p class="wait">متحقق على جهاز حقيقي في نفس التشغيل اللي تحت.</p>
+        <p class="ev">الدليل: <code>couldNotRead()</code> رجّعت true — تشغيل <code>51984124006</code> على <code>934b87e</code>.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">«لم يحضر» مش بيقبل تاريخ في المستقبل</p><span class="badge b-green">خلص</span></div>
+        <p>لو حطيت «لم يحضر» بتاريخ في المستقبل، التطبيق بيرفضه ومابيحركش المتابعة.</p>
+        <p class="wait">متحقق على جهاز حقيقي في نفس التشغيل.</p>
+        <p class="ev">الدليل: <code>CrossFrontEndTest.missingAFutureFollowUpDoesNotMoveItEarlier</code> PASS — تشغيل <code>51984124006</code> على <code>934b87e</code>.</p>
       </li>
     </ul>
   </section>
@@ -255,7 +267,7 @@ footer a{color:var(--blue)}
   </section>
 
   <section aria-label="مستني">
-    <h2>⏳ مستني — وكل واحد مكتوب مستني إيه <span class="badge b-blue">10 بنود</span></h2>
+    <h2>⏳ مستني — وكل واحد مكتوب مستني إيه <span class="badge b-blue">14 بند</span></h2>
     <ul class="items">
       <li class="item">
         <div class="item-head"><p class="item-name">حجز المتابعة مش بيظهر في طابور النهارده</p><span class="badge b-red">جديد</span></div>
@@ -307,6 +319,26 @@ footer a{color:var(--blue)}
         <p>محتاجين منك ٣ صور: البار في شاشة القفل، التليفون في ملف المريض، واسم «ليزر» بيتكتب إزاي.</p>
         <p class="wait">مستني: الصور منك.</p>
       </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">بناء الديمو مش بيعرف يعمل بيانات على الجهاز</p><span class="badge b-blue">مستني</span></div>
+        <p>نسخة الديمو اللي بتتشغل في الاختبارات مش بتعرف تعمل بيانات على الجهاز، فاختبارات كتير بتفشل من غير ما يكون فيها عيب في التطبيق.</p>
+        <p class="wait">مستني: بناء اختبار بيعرف يعمل بيانات.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">المحاكي بيرفض مقاس 384×640</p><span class="badge b-blue">مستني</span></div>
+        <p>المحاكي مش بيقبل إعداد 384×640dp، فالاختبارات اللي محتاجة المقاس ده مابتمشيش خالص.</p>
+        <p class="wait">مستني: محاكي بيقبل المقاس، أو مقاس بديل متفق عليه.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">الخدمة اللي بتفضل شغالة مش بتشتغل في وضع الديمو</p><span class="badge b-blue">مستني</span></div>
+        <p>الخدمة اللي المفروض تفضل شغالة بعد قفل التطبيق مش بتشتغل تحت <code>DEMO_MODE</code>، فإشعاراتها مش بتتقاس.</p>
+        <p class="wait">مستني: تشغيلها في وضع الديمو.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">اختبار التحديث التلقائي بيقف من غير نت</p><span class="badge b-blue">مستني</span></div>
+        <p><code>LiveRefreshTest</code> بيقف timeout لما مفيش شبكة، فمابيحكمش على حاجة.</p>
+        <p class="wait">مستني: شبكة في بيئة الاختبار أو وقت أطول.</p>
+      </li>
     </ul>
   </section>
 
@@ -344,7 +376,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-26T20:05:00+02:00',
+    publishedAt: '2026-12-26T20:12:00+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
