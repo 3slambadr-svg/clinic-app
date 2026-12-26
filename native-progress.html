@@ -127,8 +127,8 @@ footer a{color:var(--blue)}
         <div class="item-head"><p class="item-name">الدفعة من غير نت</p><span class="badge b-gold">جاري</span></div>
         <p>تسجيل دفعة والتطبيق مش عليه نت، وتفضل محفوظة لحد ما النت يرجع وتطلع في مكانها.</p>
         <p>وكمان السطر مايقولش «اتحفظ» لدفعة السحابة لسه ما أكدتهاش: بعد إعادة التشغيل بيقول «هيتبعت لما النت يرجع».</p>
-        <p>الإصلاح ده اتجرب محليًا على نفس الكود: ٦ اختبارات — قبل الإصلاح اختبارين فشلوا والسطر كان بيقول «اتحفظ»، وبعده نجحوا كلهم. الباتش لسه محلي وما اتدفعش على فرع، وتشغيل جيت هاب لسه في الطابور.</p>
-        <p class="ev">الدليل: الشغل مدموج في فرع الشحن <code>fix/ship</code> (دمج <code>cbc4ece</code>)، والفرع دلوقتي على <code>6f96a0b</code>. تشغيل الهارنس على <code>6f96a0b</code> لسه في الطابور.</p>
+        <p>والإصلاح ده بقى مدموج في فرع الشحن <code>fix/ship</code> (<code>2b6fc50</code>) ومعاه اختباره <code>PendingLabelWiringTest</code>. اتجرب محليًا: ٦ اختبارات — قبل الإصلاح اختبارين فشلوا والسطر كان بيقول «اتحفظ»، وبعده نجحوا كلهم.</p>
+        <p class="ev">الدليل: الشغل مدموج في فرع الشحن <code>fix/ship</code> (دمج <code>cbc4ece</code>)، والفرع دلوقتي على <code>6f96a0b</code>. تشغيل الهارنس على الفرع لسه في الطابور.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">حساب الحجز من شاشة الحجوزات</p><span class="badge b-gold">جاري</span></div>
@@ -201,12 +201,12 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-26T04:06:00+02:00',
+    publishedAt: '2026-12-26T04:08:00+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
       'lanes/offline-fa6b29a': 'f9d8a7e',
-      'fix/ship': '6f96a0b',
+      'fix/ship': '2b6fc50',
       'fix/combined': '1da7355'
     },
     // ميعاد التسليم: سيبها null لو لسه مش متحدد
