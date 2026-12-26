@@ -151,6 +151,10 @@ function followupWaText(f) {
 // ما عدا طلب المستلزمات بيروح على الواتساب العادي (com.whatsapp).
 // لو التطبيق المطلوب مش متسطب، أندرويد بيروح لرابط wa.me اللي بيفتح المتاح (أو يسأله يختار) — مش بيفشل بصمت.
 // wa.me العادي فاضل بس للنظام اللي مش أندرويد (آيفون/كمبيوتر) لأن الـ intent مش موجود هناك.
+// واتساب من صفحة ويب: على أندرويد بنبعت intent:// بـ package=com.whatsapp.w4b
+// (واتساب بزنس بالعافية)، وأي جهاز تاني بياخد wa.me — واللي بيرد على wa.me بيختاره
+// النظام مش الصفحة. يعني «بزنس بس» مضمون على أندرويد بس، واللي عايزه مضمون في كل حال
+// يبقى شغل التطبيق الأصلي. ده مش باج، ده حد الصفحة نفسها.
 const WA_PKG = { business: 'com.whatsapp.w4b', regular: 'com.whatsapp' };
 function waLink(phone, text, pkg) {
   const n = waNumber(phone);
@@ -2336,7 +2340,7 @@ function viewPatient() {
       </div>`).join('') : `<p class="muted small">مفيش متابعات.</p>`) : ''}
 
     ${tab === 'rx' ? (rxs.length ? rxs.map(r => `<div class="list-item list-row">
-        <div class="who"><b>${dmy(r.date)}</b><small>${r.items.map(i => esc(i.name)).join(' · ')}</small></div>
+        <div class="who"><b>${dmy(r.date)}</b><small>${rxItems(r).map(i => esc(i.name)).join(' · ') || 'روشتة ناقصة — افتحها واحفظها'}</small></div>
         <div class="row-acts">
           <button class="btn ghost sm" data-act="printRx" data-id="${r.id}">طباعة</button>
           <button class="btn ghost sm" data-act="openPrescription" data-id="${r.id}">فتح</button>
@@ -2478,6 +2482,12 @@ function viewExpenses() {
 }
 
 /* ---------------------------- PRESCRIPTIONS ---------------------------- */
+// روشتة من غير items (مستند قديم، استيراد ناقص، أو كتابة من نسخة قديمة من التطبيق)
+// مايوقفش الشاشة كلها: بنقراها مصفوفة فاضية وبنوريها «ناقصة» في القايمة،
+// عشان صف واحد بايظ مايخفّيش باقي الروشتات ويخلي الدكتور يفتكر إنها اتمسحت.
+function rxItems(r) { return Array.isArray(r && r.items) ? r.items.filter(it => it && it.name) : []; }
+function rxMissing(r) { return rxItems(r).length === 0; }
+
 function viewPrescriptions() {
   const list = db.prescriptions.slice().sort((a, b) => b.date.localeCompare(a.date));
   return `
@@ -2486,7 +2496,7 @@ function viewPrescriptions() {
   <div class="card">
     ${list.length ? list.map(r => `<div class="list-item list-row">
       <span class="avatar-lg">💊</span>
-      <div class="who"><b title="${esc(r.patientName)}">${esc(r.patientName)}</b><small>${dmy(r.date)} · ${r.items.length} دواء${r.items[0] ? ' · ' + esc(r.items[0].name) : ''}</small></div>
+      <div class="who"><b title="${esc(r.patientName)}">${esc(r.patientName)}</b><small>${dmy(r.date)} · ${rxMissing(r) ? '<b class="due-text">ناقصة — افتحها وضيف الدواء واحفظها</b>' : rxItems(r).length + ' دواء' + (rxItems(r)[0] ? ' · ' + esc(rxItems(r)[0].name) : '')}</small></div>
       <div class="row-acts">
         <button class="btn ghost sm" data-act="openPrescription" data-id="${r.id}">فتح</button>
         <button class="btn ghost sm" data-act="printRx" data-id="${r.id}">طباعة</button>
@@ -2518,7 +2528,7 @@ function viewPrescription() {
     <div class="row" style="margin-bottom:6px"><b class="small">الأدوية</b>
       <button type="button" class="btn ghost sm right" data-act="rxAddItem">+ دواء</button></div>
     <div id="rxItems">
-      ${(rx.items.length ? rx.items : [{ name: '', dose: '' }]).map(it => rxItemRow(it)).join('')}
+      ${(rxItems(rx).length ? rxItems(rx) : [{ name: '', dose: '' }]).map(it => rxItemRow(it)).join('')}
     </div>
     <label class="field" style="margin-top:12px"><span>ملاحظات / تعليمات</span>
       <textarea name="notes" placeholder="مثال: المضاد الحيوي بعد الأكل">${esc(rx.notes || '')}</textarea></label>
@@ -2546,6 +2556,7 @@ function rxItemRow(it) {
 function printRx(rxId) {
   const rx = db.prescriptions.find(r => r.id === rxId);
   if (!rx) return toast('الروشتة مش موجودة');
+  if (rxMissing(rx)) return toast('الروشتة ناقصة — افتحها وضيف الدواء واحفظها');
   const c = db.clinic;
   const area = $('#printArea');
   area.innerHTML = `
@@ -2567,7 +2578,7 @@ function printRx(rxId) {
     </div>
     <table>
       <thead><tr><th style="width:36px">#</th><th>الدواء</th><th>الجرعة</th></tr></thead>
-      <tbody>${rx.items.map((it, i) => `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td>${esc(it.dose || '')}</td></tr>`).join('')}</tbody>
+      <tbody>${rxItems(rx).map((it, i) => `<tr><td>${i + 1}</td><td>${esc(it.name)}</td><td>${esc(it.dose || '')}</td></tr>`).join('')}</tbody>
     </table>
     ${rx.notes ? `<p style="margin-top:12px;font-size:.9rem"><b>ملاحظات:</b> ${esc(rx.notes)}</p>` : ''}
     <div class="rx-foot">
@@ -2585,7 +2596,7 @@ function rxText(rx) {
     'المريض: ' + rx.patientName + '\n' +
     'التاريخ: ' + rx.date.split('-').reverse().join('/') + '\n' +
     '— — — — —\n' +
-    rx.items.map((it, i) => (i + 1) + '. ' + it.name + (it.dose ? ' — ' + it.dose : '')).join('\n') +
+    rxItems(rx).map((it, i) => (i + 1) + '. ' + it.name + (it.dose ? ' — ' + it.dose : '')).join('\n') +
     (rx.notes ? '\n\nملاحظات: ' + rx.notes : '') +
     '\n\n' + (c.phone ? 'ت: ' + c.phone : '');
 }
@@ -5176,6 +5187,7 @@ const ACTIONS = {
   },
   waRx: (el) => {
     const rx = db.prescriptions.find(r => r.id === el.dataset.id); if (!rx) return;
+    if (rxMissing(rx)) return toast('الروشتة ناقصة — افتحها وضيف الدواء واحفظها');
     const p = patientById(rx.patientId);
     if (!p || !p.phone) return toast('مفيش رقم واتساب للمريض');
     openWa(p.phone, rxText(rx), WA_PKG.business);
