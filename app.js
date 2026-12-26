@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.22 · 20261226AB';
+const APP_VERSION = '1.0.23 · 20261226AC';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -347,6 +347,8 @@ function errArabic(kind, msg) {
       else if (/مفيش تاريخ/.test(m)) why = 'التاريخ ناقص';
       return { ar: 'زيارة ماتسجلتش — ' + why + '.', raw: m };
     }
+    case 'نشر الملخص':
+      return { ar: 'ملخص اليوم ماتنشرش على السحابة (public/digest) — الأجهزة التانية مش هتشوفه.', raw: m };
     case 'إشعارات':
       return { ar: 'الإشعارات على الجهاز ده ماشتغلتش.', raw: m };
     default:
@@ -1804,28 +1806,6 @@ function rolledNote(rec) {
 }
 
 // أرقام التقارير اللي بتتبعت في الإشعار (يوم / أسبوع / شهر / سنة)
-function digestStats() {
-  const t = todayISO();
-  const yr = t.slice(0, 4);
-  const monthStart = t.slice(0, 7) + '-01';
-  const weekStart = addDays(t, -6);
-  const paid = (from, to) => (db.payments || []).filter(p => p.date >= from && p.date <= to).reduce((a, p) => a + (Number(p.amount) || 0), 0);
-  const visitsIn = (from, to) => (db.visits || []).filter(v => v.date >= from && v.date <= to).length;
-  const bookingsIn = (from, to) => (db.bookings || []).filter(b => b.date >= from && b.date <= to && b.status !== 'cancelled').length;
-  const block = (from, to) => ({
-    from: from, to: to,
-    collected: Math.round(paid(from, to)),
-    visits: visitsIn(from, to),
-    bookings: bookingsIn(from, to)
-  });
-  return {
-    day: block(t, t),
-    week: block(weekStart, t),
-    month: block(monthStart, t),
-    year: block(yr + '-01-01', t),
-    debts: overdueList().reduce((a, o) => a + o.balance, 0)
-  };
-}
 
 function isToday(iso) {
   try { const d = new Date(iso); return !isNaN(d) && dmy(d.toISOString().slice(0, 10)) === dmy(todayISO()); } catch (e) { return false; }
@@ -2032,14 +2012,14 @@ function queueItem(b) {
 function viewBookings() {
   const bf = state.bookingFilter;
   const date = bf ? todayISO() : state.bookingDate;
-  const q = String(state.bookingQuery || '').trim().toLowerCase();
+  const q = String(state.bookingQuery || '').trim();
   // البحث بيدور في كل الأيام (مش اليوم المعروض بس) — عشان يلاقي الحجز مهما كان تاريخه
   let list = q ? db.bookings.slice() : db.bookings.filter(b => b.date === date);
   if (q) {
     list = list.filter(b => {
-      const nm = String(b.patientName || patientName(b.patientId) || '').toLowerCase();
+      const nm = String(b.patientName || patientName(b.patientId) || '');
       const ph = String((patientById(b.patientId) || {}).phone || '');
-      return nm.includes(q) || ph.includes(q);
+      return arNameHit(q, nm) || arPhoneHit(q, ph);
     });
   }
   if (bf === 'waiting') list = list.filter(b => b.status === 'arrived' || b.status === 'inchair');
@@ -2113,9 +2093,9 @@ function viewBookings() {
 /* ---------------------------- PATIENTS ---------------------------- */
 function patientQuery() { return state.patientQuery || ''; }
 function filteredPatients() {
-  const q = patientQuery().trim().toLowerCase();
+  const q = patientQuery().trim();
   let list = db.patients.slice();
-  if (q) list = list.filter(p => (p.name || '').toLowerCase().includes(q) || String(p.phone || '').includes(q));
+  if (q) list = list.filter(p => arNameHit(q, p.name) || arPhoneHit(q, p.phone));
   return list.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
 }
 
@@ -4316,18 +4296,86 @@ function updateBell() {
   setAppBadge(n);
 }
 
+/* ------------------------- تطبيع البحث العربي ------------------------- */
+// نفس تطبيع التطبيق (BookingsScreen.bnorm) بالحرف: أ/إ/آ = ا، ى/ئ = ي، ة = ه،
+// التشكيل والتطويل بيتشالوا، الأرقام العربية بتتحول لاتينية، والمسافات بتتوحّد.
+// من غيره «احمد» مابيلاقيش «أحمد» — وده نص المرضى.
+function arNorm(text) {
+  let out = '';
+  let lastSpace = false;
+  for (const raw of String(text == null ? '' : text)) {
+    let c = raw;
+    let o = c.charCodeAt(0);
+    if ((o >= 0x064B && o <= 0x065F) || o === 0x0670 || o === 0x0640) continue;
+    if (o === 0x200B || o === 0x200C || o === 0x200D || o === 0x200E || o === 0x200F || o === 0xFEFF) continue;
+    if (o === 0x0621) continue;
+    if (o === 0x0623 || o === 0x0625 || o === 0x0622 || o === 0x0671) c = 'ا';
+    else if (o === 0x0649 || o === 0x0626 || o === 0x06CC) c = 'ي';
+    else if (o === 0x0624) c = 'و';
+    else if (o === 0x0629) c = 'ه';
+    else if (o === 0x06A9) c = 'ك';
+    o = c.charCodeAt(0);
+    if (o >= 0x0660 && o <= 0x0669) c = String.fromCharCode(48 + o - 0x0660);
+    else if (o >= 0x06F0 && o <= 0x06F9) c = String.fromCharCode(48 + o - 0x06F0);
+    if (/\s/.test(c) || c === '\u00A0') {
+      if (out && !lastSpace) { out += ' '; lastSpace = true; }
+      continue;
+    }
+    out += c; lastSpace = false;
+  }
+  return out.trim().toLowerCase();
+}
+/** الحروف والأرقام بس: «عبد الرحمن» و«عبدالرحمن» يبقوا حاجة واحدة. */
+function arKey(text) { return arNorm(text).replace(/[^\p{L}\p{N}]/gu, ''); }
+function arDigits(text) {
+  const s = String(text == null ? '' : text)
+    .replace(/[\u0660-\u0669]/g, d => String.fromCharCode(d.charCodeAt(0) - 0x0660 + 48))
+    .replace(/[\u06F0-\u06F9]/g, d => String.fromCharCode(d.charCodeAt(0) - 0x06F0 + 48));
+  return (s.match(/\d/g) || []).join('');
+}
+/** الرقم المصري: من غير الصفر الأول ومن غير كود الدولة. */
+function arPhoneKey(text) {
+  let d = arDigits(text);
+  if (d.slice(0, 2) === '00') d = d.slice(2);
+  if (d.slice(0, 2) === '20' && d.length > 10) d = d.slice(2);
+  let i = 0;
+  while (i < d.length - 1 && d[i] === '0') i++;
+  return d.slice(i);
+}
+/** «ال» في أول الكلمة مش بتفرق: «السيد» و«سيد» نفس الاسم. */
+function arNoAl(t) { return t.length > 2 && t.slice(0, 2) === 'ال' ? t.slice(2) : t; }
+function arNameHit(query, name) {
+  const q = arNorm(query);
+  if (!q) return false;
+  const n = arNorm(name);
+  if (!n) return false;
+  if (n.includes(q) || n.includes(arNoAl(q))) return true;
+  const qk = arKey(query);
+  if (qk && arKey(name).includes(qk)) return true;
+  const parts = q.split(' ').filter(Boolean);
+  if (parts.length > 1 && parts.every(p => n.includes(p))) return true;
+  return false;
+}
+function arPhoneHit(query, phone) {
+  const qd = arDigits(query);
+  if (qd.length < 3) return false;
+  const qk = arPhoneKey(qd);
+  const pk = arPhoneKey(phone);
+  if (!qk || !pk) return false;
+  return pk.includes(qk) || (pk.length >= 7 && qk.includes(pk));
+}
+
 /* ---------------------------- GLOBAL SEARCH ---------------------------- */
 // البحث في الهيدر بيتظبط حسب القسم اللي إنت فيه:
 // في المرضى أو ملف المريض بيرجّع مرضى بس (اسم أو موبايل) — مفيش أدوية ولا خدمات.
 function runSearch(q) {
-  q = q.trim().toLowerCase();
+  q = String(q || '').trim();
   if (!q) return [];
-  const hit = (s) => String(s || '').toLowerCase().includes(q);
   // البحث بيرجّع المرضى بس — الأدوية والخدمات والروشتات ليهم شاشاتهم
   const out = [];
   const byPid = {};
   db.patients.forEach(p => {
-    if (hit(p.name) || hit(p.phone)) {
+    if (arNameHit(q, p.name) || arPhoneHit(q, p.phone)) {
       const bal = patientBalance(p.id);
       const row = { tag: 'مريض', label: p.name, sub: (p.phone || '') + (bal > 0 ? ' · عليه ' + Math.round(bal) + ' ج.م' : ''), route: 'patient', id: p.id };
       out.push(row);
@@ -5821,8 +5869,6 @@ const FORMS = {
       addRec('bookings', Object.assign({ id: uid('bk'), status: 'booked', createdAt: new Date().toISOString(), by: (currentUser() || {}).name || '' }, rec));
     }
     closeModal(); render(); toast(id ? 'الحجز اتعدل' : 'الحجز اتسجل');
-    // الحجز الجديد لازم يطلع للسحابة على طول عشان إشعار «حجز جديد» يوصله في أسرع وقت
-    if (!id && notifOn()) { try { publishDigest().catch(function () {}); } catch (e) {} }
   },
 
   patient: (form) => {
@@ -5860,7 +5906,7 @@ const FORMS = {
     });
     // قفل الفلوس: من غير صلاحية الحسابات مفيش أي دفعة ولا خصم — الزيارة بس
     const paid = can('accounts') ? num(d.paid) : 0;
-    if (paid > 0) { addRec('payments', { id: uid('pay'), patientId: pid, amount: paid, date: d.date, method: d.method || 'كاش', note: 'مع الزيارة', visitId: vRec.id, by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() }); notifyPaymentNow(); }
+    if (paid > 0) { addRec('payments', { id: uid('pay'), patientId: pid, amount: paid, date: d.date, method: d.method || 'كاش', note: 'مع الزيارة', visitId: vRec.id, by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() }); }
     if (extraDisc > 0 && can('accounts')) addRec('discounts', { id: uid('dsc'), patientId: pid, amount: extraDisc, date: d.date, note: 'خصم على الحساب مع زيارة ' + dmy(d.date), createdAt: new Date().toISOString() });
     closeModal(); render(); toast(extraDisc > 0 ? 'الزيارة اتسجلت — وخصم ' + moneyTxt(extraDisc) + ' على الحساب' : 'الزيارة اتسجلت');
   },
@@ -5948,7 +5994,7 @@ const FORMS = {
     const d = formData(form);
     if (!d.patientId) return toast('اختار المريض');
     addRec('payments', { id: uid('pay'), patientId: d.patientId, amount: num(d.amount), date: d.date, method: d.method || 'كاش', note: d.note || '', by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() });
-    notifyPaymentNow();
+   
     closeModal(); render(); toast('الدفعة اتسجلت');
   },
 
@@ -5971,7 +6017,7 @@ const FORMS = {
     const firstSvc = (sv.items[0] && sv.items[0].serviceId) || b.serviceId || '';
     const wasSettled = patientBalance(b.patientId) <= 0.001 && patientCharges(b.patientId) > 0.001;
     const vRec = addRec('visits', { id: uid('v'), patientId: b.patientId, date: b.date, items: sv.items, discount: visitDisc, serviceId: firstSvc, serviceName: serviceName, price: price, notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
-    if (paid > 0) { addRec('payments', { id: uid('pay'), patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', visitId: vRec.id, by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() }); notifyPaymentNow(); }
+    if (paid > 0) { addRec('payments', { id: uid('pay'), patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', visitId: vRec.id, by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() }); }
     // الجزء اللي فوق سعر الزيارة بيتسجل خصم على حساب المريض، عشان ينزل من اللي عليه فعلًا
     if (extraDisc > 0) addRec('discounts', { id: uid('dsc'), patientId: b.patientId, amount: extraDisc, date: b.date, note: 'خصم على الحساب مع زيارة ' + dmy(b.date), createdAt: new Date().toISOString() });
     patchRec('bookings', b.id, { status: 'done', doneAt: new Date().toISOString(), items: sv.items, discount: visitDisc, serviceId: firstSvc, serviceName: serviceName, price: price });
@@ -6158,7 +6204,6 @@ async function loadScriptSecret() {
   }
   return '';
 }
-const DIGEST_PUBLIC = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxdWhv+bldKsumhYXNpDMyDO3bVF3FpDCJneOZhzrqAs0QxHM0/lsGdEG0OP3g7C3HlN2JY+dI1DejpDwGkAcMlBaMP0q0C5MX91mLLvxwg9uk8yndeF+4uC48e8meS+IKFI3N1sgPunhDFvMrhVYvCsrqujHANoZhHFKjWs7InoiIM7uyYmApQbaDgTIxDl15KBBk4EIONskpeakYwUFtPeNhwk5NpXNEJk3Y/XII1dEjDdd1kaYS+OSbCeF4rEM7Vt7AvHrDL2Hc+CzV8D8mQL8wYN9WFXIHDXNGyMTTHDNWAZqXTLRI0bjr0OBrLmh+tkId7dScIO2pkN6t4SB2wIDAQAB'; // المفتاح العام لتشفير الملخص (الخاص مش هنا)
 const PUSH_PUBLIC_KEY = 'BEXMSArn82oKd3gzyipqhxFlhNmALsv4FUtXKC8sOanoGeWClAzsJdsOeEcJaqXGthmCzud41r8nERWUgq14cqQ'; // مفتاح VAPID العام (الخاص مش هنا خالص)
 
 function notifSupported() { return typeof Notification !== 'undefined' && 'serviceWorker' in navigator; }
@@ -6275,111 +6320,12 @@ async function notifPost(payload) {
   }
 }
 
-function b64u(buf) { return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 
 // تشفير الملخص: AES-256-GCM والمفتاح ملفوف بـ RSA-OAEP — اللي يقرا المستند ميشوفش غير شيفرة
-async function encryptDigest(obj) {
-  const pub = Uint8Array.from(atob(DIGEST_PUBLIC), c => c.charCodeAt(0));
-  const rsa = await crypto.subtle.importKey('spki', pub, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
-  const aesRaw = crypto.getRandomValues(new Uint8Array(32));
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const aes = await crypto.subtle.importKey('raw', aesRaw, 'AES-GCM', false, ['encrypt']);
-  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, aes, new TextEncoder().encode(JSON.stringify(obj)));
-  const wrapped = await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, rsa, aesRaw);
-  return { wrapped: b64u(wrapped), iv: b64u(iv), ct: b64u(ct) };
-}
 
 // نشر الملخص المشفّر + الاشتراك في مستند واحد مقروء للعالم
 // كل دفعة بتطلع للسحابة على طول عشان إشعار «دفعة جديدة» يوصل في نفس الدقيقة
-function notifyPaymentNow() {
-  if (!notifOn()) return;
-  try { publishDigest().catch(function () {}); } catch (e) {}
-}
 
-async function publishDigest() {
-  if (!db.settings.notifOn) return null;
-  if (!window.Cloud || !Cloud.enabled || !Cloud.user || typeof Cloud.setPublicDoc !== 'function') return null;
-  const sub = await notifSubscribe();
-  const pushLog = await readPushLog();
-  const body = {
-    at: new Date().toISOString(),
-    clinic: db.clinic.name,
-    supplies: (db.supplies || []).filter(s => s.status === 'need').map(s => ({ name: s.name, qty: Number(s.qty) || 0 })),
-    debts: overdueList().map(o => ({ id: o.patient.id, name: o.patient.name, amount: o.balance, last: o.last || '', days: o.days, mark: debtMark(o.days) })).filter(d => d.mark > 0),
-    stats: digestStats(),
-    // آخر دفعة اتسجلت — عشان إشعار «دفعة جديدة» يوصل لكل الأجهزة
-    lastPayment: (function () {
-      const list = (db.payments || []).filter(p => p && p.createdAt).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-      const p = list[0];
-      if (!p) return null;
-      return {
-        id: p.id, at: p.createdAt, name: patientName(p.patientId), amount: Number(p.amount) || 0,
-        method: p.method || 'كاش', by: p.by || '', date: p.date || '',
-        service: (function () {
-          const v = p.visitId ? (db.visits || []).find(x => x && x.id === p.visitId) : null;
-          return (v && v.serviceName) || '';
-        })(),
-        remaining: Math.max(0, Math.round(patientBalance(p.patientId) * 100) / 100)
-      };
-    })(),
-    // آخر حجز اتسجل (عشان إشعار «حجز جديد» يوصل لكل الأجهزة)
-    lastBooking: (function () {
-      const list = (db.bookings || []).filter(b => b && b.createdAt).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-      const b = list[0];
-      return b ? { id: b.id, at: b.createdAt, date: b.date || '', time: b.time || '', name: b.patientName || patientName(b.patientId), by: b.by || '' } : null;
-    })(),
-    upcoming: (db.bookings || []).filter(b => b && b.status !== 'cancelled' && b.date >= todayISO() && b.date <= addDays(todayISO(), 3))
-      .map(b => ({ date: b.date, time: b.time || '', name: b.patientName || patientName(b.patientId) })),
-    // المتابعات اللي عليها الدور (النهاردة واللي فات): عشان إشعار «متابعات النهاردة» يوصل بعد نص الليل
-    followups: (db.followups || []).filter(f => f && !f.done && !f.cancelled && f.date && f.date <= todayISO())
-      .map(f => ({ date: f.date, name: patientName(f.patientId), pid: f.patientId, every: Number(f.everyDays) || 0 })),
-    rolls: (db.bookings || []).filter(b => b && b.status === 'booked' && Number(b.rollCount) > 0 && isToday(b.rolledAt))
-      .map(b => ({ kind: 'حجز', name: b.patientName || patientName(b.patientId), from: b.origDate || '', n: Number(b.rollCount) || 0 }))
-      .concat((db.followups || []).filter(f => f && !f.done && !f.cancelled && Number(f.rollCount) > 0 && isToday(f.rolledAt))
-        .map(f => ({ kind: 'متابعة', name: patientName(f.patientId), from: f.origDate || '', n: Number(f.rollCount) || 0 }))),
-    // حالة الجهاز: آخر خطأ اتسجل، وحالة النسخة الاحتياطية — عشان الفحص اللي عندنا
-    // يقدر يبعتله إشعار لما يحصل عطل حقيقي، من غير ما يفتح حاجة بنفسه.
-    health: (function () {
-      const errs = readErrLog();
-      const last = errs.length ? errs[errs.length - 1] : null;
-      return {
-        lastPushAt: (pushLog && pushLog.at) || '',
-        lastPushTitle: (pushLog && pushLog.title) || '',
-        errors: errs.length,
-        lastErrAt: (last && last.t) || '',
-        lastErrKind: (last && last.kind) || '',
-        lastErrAr: (last && (last.ar || last.msg)) || '',
-        backupAt: db.settings.lastScriptBackupAt || '',
-        backupFailAt: db.settings.backupFailAt || ''
-      };
-    })(),
-    sub: sub && sub.toJSON ? Object.assign(sub.toJSON(), {
-      role: (currentUser() || {}).role || '', userName: (currentUser() || {}).name || ''
-    }) : null
-  };
-  try {
-    const enc = await encryptDigest(body);
-    enc.at = body.at;
-    // نسخة كاملة مشفّرة في نفس المستند: عشان النسخة الاحتياطية تتعمل من برّه
-    // (السيرفر) حتى لو التطبيق مقفول، من غير ما بيانات المرضى تبقى مقروءة لأي حد.
-    try {
-      if (window.BackupCore && BackupCore.snapshotFromDB && BackupCore.encodePayload) {
-        const snap = BackupCore.snapshotFromDB(db);
-        if (snap && snap.records) {
-          const pay = await BackupCore.encodePayload(snap);
-          enc.bak = await encryptDigest({ at: snap.takenAt, records: snap.records, encoding: pay.encoding, b64: pay.payload });
-        }
-      }
-    } catch (e) { logErr('نسخ احتياطي', 'تجهيز النسخة للسيرفر: ' + ((e && e.message) || e)); }
-    await Cloud.setPublicDoc('digest', enc);
-    db.settings.digestAt = body.at;
-    saveDB(true);
-    return true;
-  } catch (e) {
-    logErr('إشعارات', 'نشر الملخص: ' + ((e && e.message) || e));
-    return null;
-  }
-}
 
 // اشتراك الدفع (لما مفتاح فايربيز يبقى موجود) — من غير أي شاشة جوجل
 async function notifSubscribe() {
@@ -6427,7 +6373,6 @@ async function notifSyncDigest() {
     last: o.last || '', days: o.days, mark: debtMark(o.days)
   })).filter(d => d.mark > 0);
   const r = await notifPost({ action: 'digest', supplies: supplies, debts: debts, at: new Date().toISOString(), clinic: db.clinic.name });
-  try { await publishDigest(); } catch (e) {}
   if (r && r.ok) { db.settings.notifDigestAt = new Date().toISOString(); saveDB(true); }
   return r;
 }
@@ -6440,7 +6385,6 @@ async function notifEnable() {
   db.settings.notifOn = true;
   saveDB(true);
   await notifSubscribe();
-  await publishDigest();
   await notifSyncDigest();
   const n = await notifCatchUp();
   render();
@@ -6491,10 +6435,6 @@ function notifBoot() {
   notifRouteFromUrl();
   if (!notifOn()) return;
   setTimeout(function () { notifCatchUp(); }, 2500);
-  setTimeout(function () {
-    const last = db.settings.digestAt ? Date.parse(db.settings.digestAt) : 0;
-    if (!last || (Date.now() - last) > 20 * 60 * 1000) publishDigest();
-  }, 6000);
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible') { notifCatchUp(); notifSyncDigest(); }
   });
