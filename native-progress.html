@@ -68,6 +68,10 @@ li.item:last-child{border-bottom:0;padding-bottom:2px}
 .api-note{margin:8px 0 0;font-size:.8rem;color:var(--muted)}
 footer{color:var(--muted);font-size:.82rem;text-align:center;line-height:1.8;padding:2px 6px}
 footer a{color:var(--blue)}
+.win{background:#e4f4ee;border:1px solid #bfe6da}
+.win h2{color:#0f7a63;margin:0 0 6px}
+.win p{margin:0;font-size:.95rem;color:#2c4a44;line-height:1.8}
+.win code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;direction:ltr;display:inline-block;background:#fff;border-radius:6px;padding:0 5px;font-size:.85rem}
 .now{background:#123c52;color:#fff;border:0}
 .now h2{color:#fff}
 .now .row{border-bottom:1px solid #23536c}
@@ -107,10 +111,16 @@ footer a{color:var(--blue)}
 <body>
 <main>
 
-  <section class="now" aria-label="شغالين دلوقتي">
-    <div class="row"><span class="k">شغالين دلوقتي</span><span class="v">13 وكيل</span></div>
-    <div class="row"><span class="k">العدد ده اتحسب</span><span class="v">5:59 م</span></div>
-    <p class="note">ده عدد الوكلاء اللي اتحركوا في آخر ٥ دقايق وقت كتابة الصفحة — مش عدد الفريق كله. لو الرقم ناقص، يبقى ناس واقفة فعلًا.</p>
+  <section class="now" aria-label="شغال في CI دلوقتي">
+    <div class="row"><span class="k">شغال في CI دلوقتي</span><span class="v">9 تشغيل</span></div>
+    <div class="row"><span class="k">على كام فرع</span><span class="v">5 فروع</span></div>
+    <div class="row"><span class="k">العدد ده اتقرا</span><span class="v">6:29 م</span></div>
+    <p class="note">ده عدد التشغيلات اللي شغالة أو في الطابور على جيت هاب في اللحظة دي — مش عدد الوكلاء ولا عدد الفروع اللي اتدفعت. قبل كده كان مكتوب رقم وكلاء، وده كان غلط.</p>
+  </section>
+
+  <section class="win" aria-label="اللي بقى ممكن دلوقتي">
+    <h2>اللي تقدر تعمله دلوقتي ومكانش ممكن الصبح</h2>
+    <p>تفتح صفحة العيادة وتلاقي النسخة <code>20261226AE</code> واسم «ليزر» في الخدمات — والتحديث بقى يوصل للتليفون، بدل ما الكاش يمسك النسخة القديمة.</p>
   </section>
 
   <section class="ship" aria-label="حالة النسخة على تليفونك">
@@ -320,7 +330,7 @@ footer a{color:var(--blue)}
   <footer>
     كل بند مكتوب جنبه دليله: كوميت أو فرع أو تشغيل اختبارات.<br>
     اللي لسه بنتأكد منه مكتوب عليه «قيد التأكيد».<br>
-    الصفحة بتحدّث نفسها كل دقيقة، من غير ما تعمل حاجة.
+    الأرقام اللي فوق صح وقت التاريخ المكتوب في كارت الساعة. الصفحة بتعمل reload كل دقيقة، لكن المحتوى بيتغيّر لما ننشر نسخة جديدة بس — يعني لو التاريخ قديم، يبقى الأرقام قديمة.
   </footer>
 
 </main>
@@ -330,7 +340,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-26T18:00:00+02:00',
+    publishedAt: '2026-12-26T18:33:00+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
