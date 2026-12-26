@@ -59,6 +59,13 @@ function run(api, strict) {
   check('fmtTime 09:30', () => api.fmtTime('09:30'), '9:30' + NB + 'ص');
   check('fmtTime 23:59', () => api.fmtTime('23:59'), '11:59' + NB + 'م');
   check('fmtTime نص 12 ساعة أصلاً', () => api.fmtTime('4:00 م'), '4:00' + NB + 'م');
+  // القيمة اللي أصلاً معاها ص/م: العلامة هي الحكم. «12:30 ص» ممنوع تبقى «12:30 م»،
+  // والساعة بره 1..12 بتتظبط والعلامة بتفضل.
+  check('fmtTime 12:30 ص', () => api.fmtTime('12:30 ص'), '12:30' + NB + 'ص');
+  check('fmtTime 12:30 م', () => api.fmtTime('12:30 م'), '12:30' + NB + 'م');
+  check('fmtTime 0:30 ص', () => api.fmtTime('0:30 ص'), '12:30' + NB + 'ص');
+  check('fmtTime 16:30 م', () => api.fmtTime('16:30 م'), '4:30' + NB + 'م');
+  check('fmtTime 4:00 ص', () => api.fmtTime('4:00 ص'), '4:00' + NB + 'ص');
   check('fmtTime فاضي', () => api.fmtTime(''), '—');
   check('fmtTime مفيش', () => api.fmtTime(null), '—');
   check('fmtTime كلام', () => api.fmtTime('كلام'), '—');
