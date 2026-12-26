@@ -122,7 +122,7 @@ footer a{color:var(--blue)}
 
   <section class="win" aria-label="اللي بقى ممكن دلوقتي">
     <h2>اللي تقدر تعمله دلوقتي ومكانش ممكن الصبح</h2>
-    <p>تفتح صفحة العيادة وتلاقي النسخة <code id="liveVersion">—</code> واسم «ليزر» في الخدمات — والتحديث بقى يوصل للتليفون، بدل ما الكاش يمسك النسخة القديمة.</p>
+    <p>تفتح صفحة العيادة وتلاقي النسخة <code class="lv">—</code> واسم «ليزر» في الخدمات — والتحديث بقى يوصل للتليفون، بدل ما الكاش يمسك النسخة القديمة.</p>
     <p class="ver-src">الرقم ده بيتقري من <a href="version.json" target="_blank" rel="noopener">version.json</a> وقت ما تفتح الصفحة، مش مكتوب هنا بإيدينا. لو ظهر «—» يبقى مقدرناش نقراه دلوقتي.</p>
   </section>
 
@@ -208,10 +208,10 @@ footer a{color:var(--blue)}
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">صفحة الويب</p><span class="badge b-green">خلص</span></div>
-        <p>التحديث نزل فعلاً على الصفحة: النسخة <code>20261226AA</code>، و«ليزر» بقى تالت خدمة في القايمة.</p>
+        <p>التحديث نزل فعلاً على الصفحة: النسخة <code class="lv">—</code>، و«ليزر» بقى تالت خدمة في القايمة.</p>
         <p>والكاش بقى بيتكسر صح، فالتليفون مابقاش يفضل شايل النسخة القديمة.</p>
         <p class="wait">متحقق: على الصفحة اللايف نفسها.</p>
-        <p class="ev">الدليل: الصفحة اللايف بتقدّم <code>app.js?v=20261226AA</code>، والسكريبت نفسه بيقول <code>1.0.21 · 20261226AA</code>.</p>
+        <p class="ev">الدليل: النسخة اللايف دلوقتي <code class="lv">—</code>، وكاش الـ service worker <code id="liveCache">—</code>، واسم «ليزر» في الخدمات. الرقمين دول بيتقروا من <a href="version.json">version.json</a> و<a href="sw.js">sw.js</a> وقت فتح الصفحة.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">زر الدخول في الشاشات الصغيرة</p><span class="badge b-green">خلص</span></div>
@@ -376,7 +376,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-26T20:10:00+02:00',
+    publishedAt: '2026-12-26T22:32:00+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
@@ -504,14 +504,23 @@ footer a{color:var(--blue)}
       });
   }
 
-  // رقم النسخة اللايف: بيتقري من version.json وقت التحميل، مش مكتوب بإيدنا
-  var liveVersionEl = document.getElementById('liveVersion');
-  if (liveVersionEl) {
-    fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
-      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
-      .then(function (j) { liveVersionEl.textContent = (j && j.v) ? String(j.v) : '—'; })
-      .catch(function () { liveVersionEl.textContent = '—'; });
+  // النسخة اللايف وكاش الـ service worker: بيتقروا وقت التحميل، مش مكتوبين بإيدنا
+  function setAll(selector, value) {
+    var els = document.querySelectorAll(selector);
+    for (var i = 0; i < els.length; i++) { els[i].textContent = value; }
   }
+  fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+    .then(function (j) { setAll('.lv', (j && j.v) ? String(j.v) : '—'); })
+    .catch(function () { setAll('.lv', '—'); });
+
+  fetch('sw.js?t=' + Date.now(), { cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.text(); })
+    .then(function (t) {
+      var m = t.match(/CACHE\s*=\s*'([^']+)'/);
+      setAll('#liveCache', m ? m[1] : '—');
+    })
+    .catch(function () { setAll('#liveCache', '—'); });
 
   if ('requestIdleCallback' in window) { window.requestIdleCallback(loadBranches, { timeout: 3000 }); }
   else { window.setTimeout(loadBranches, 1200); }
