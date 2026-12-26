@@ -99,13 +99,13 @@ footer a{color:var(--blue)}
   </section>
 
   <section class="counts" aria-label="الحصيلة">
-    <div class="count c-done"><b>5</b><span>خلص</span></div>
+    <div class="count c-done"><b>6</b><span>خلص</span></div>
     <div class="count c-work"><b>4</b><span>شغالين عليه</span></div>
-    <div class="count c-left"><b>7</b><span>لسه</span></div>
+    <div class="count c-left"><b>6</b><span>لسه</span></div>
   </section>
 
   <section aria-label="خلص">
-    <h2>✅ خلص واتأكدنا منه <span class="badge b-green">5 بنود</span></h2>
+    <h2>✅ خلص واتأكدنا منه <span class="badge b-green">6 بنود</span></h2>
     <ul class="items">
       <li class="item">
         <div class="item-head"><p class="item-name">قاعدة الفلوس</p><span class="badge b-green">خلص</span></div>
@@ -134,6 +134,12 @@ footer a{color:var(--blue)}
         <p>الفحص كان بيقرا الشاشة من غير ما يعمل scroll، والدفعة كانت متسجلة والبرنامج قال كده بنفسه: «تحصيل النهاردة 50 ج.م · دفعة واحدة»، «3 دفعات مسجلة»، والسطر نفسه «اتحفظ على الجهاز — مستني يتبعت للسحابة».</p>
         <p>يعني الفلوس اتقبضت واتسجلت — والفحص هو اللي غلط، مش التطبيق.</p>
         <p class="ev">الدليل: نتيجة الفحص <code>results/C20/verdict.json</code>، تشغيل <code>51877811926</code>، لِين api34-small على <code>cf1035dd</code> — السطور 0 قبل و0 بعد، لكن نصوص الشاشة المسجلة في نفس اللحظة بتقول إن الدفعة موجودة.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">زر الدخول في الشاشات الصغيرة</p><span class="badge b-green">خلص</span></div>
+        <p>الزر بقى جنب خانة الباسورد بدل ما يختفي تحت الكيبورد.</p>
+        <p>الإثبات على نفس اللين اللي كان بيفشل: على api34-small الزر بقى بيظهر كزرار، وفي شجرة الشاشة بقى فيه نود «دخول» عند <code>[96,391][160,430]</code> جوه زر قابل للضغط — وهو مكانش موجود خالص قبل كده.</p>
+        <p class="ev">الدليل: فرع <code>fix/login-ime</code> (<code>80f23bf</code>)، ملف واحد <code>Lock.kt</code>. <strong>لسه ما اتدمجش في فرع الشحن، يعني مش في النسخة اللي على تليفونك.</strong></p>
       </li>
     </ul>
   </section>
@@ -167,16 +173,16 @@ footer a{color:var(--blue)}
   </section>
 
   <section aria-label="لسه">
-    <h2>⏳ لسه ما اتعملش <span class="badge b-blue">7 بنود</span></h2>
+    <h2>⏳ لسه ما اتعملش <span class="badge b-blue">6 بنود</span></h2>
     <ul class="items">
       <li class="item">
         <div class="item-head"><p class="item-name">ورقة الروشتة العربية</p><span class="badge b-red">جديد</span></div>
         <p>الورقة بقت بتتكمل وتطلع الملخص والنسخ وحجم الورق، بس الـ PDF مش بينزل على الجهاز.</p>
       </li>
       <li class="item">
-        <div class="item-head"><p class="item-name">تاب الزيارات على أندرويد 10</p><span class="badge b-red">لسه</span></div>
-        <p>على أندرويد 10 تاب الزيارات مش موجود خالص: ملف المريض بيدخل الشاشة وفي مكان فاضي، وشريط التنقل موجود، ومفيش أي سطر «الزيارات» — يعني مش موضوع scroll.</p>
-        <p>شكله متعلق بالبيانات: الملف اللي اتجرب كان فيه زيارة واحدة ومفيش دفعات.</p>
+        <div class="item-head"><p class="item-name">تاب الزيارات على أندرويد 10</p><span class="badge b-gold">قيد التأكيد</span></div>
+        <p>الفحص اللي قال إن التاب ناقص كان بيقرا الشاشة من غير scroll، ومكتبش شجرة الشاشة أصلاً — يعني مفيش دليل إنه ناقص.</p>
+        <p>والتاب نفسه آخر حاجة في العمود اللي بيتزحلق، فممكن يكون تحت الشاشة. مش هنعتبره عيب غير لو لسه ناقص بعد ما الفحص يعمل scroll — والفحص ده بيتصلح دلوقتي.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">الخط الكبير في 5 شاشات</p><span class="badge b-gold">قيد التأكيد</span></div>
@@ -190,10 +196,6 @@ footer a{color:var(--blue)}
       <li class="item">
         <div class="item-head"><p class="item-name">خيارين الحذف في الزيارة</p><span class="badge b-blue">لسه</span></div>
         <p>في الزيارة فيه خيارين حذف، ولازم يفضل واحد بس.</p>
-      </li>
-      <li class="item">
-        <div class="item-head"><p class="item-name">زر الدخول في الشاشات الصغيرة</p><span class="badge b-blue">لسه</span></div>
-        <p>زر الدخول مش باين صح في الشاشات الصغيرة.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">٣ أسئلة محتاجة صور</p><span class="badge b-red">مستني منك</span></div>
@@ -235,7 +237,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-26T04:36:00+02:00',
+    publishedAt: '2026-12-26T04:40:00+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
