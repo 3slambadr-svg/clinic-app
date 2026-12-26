@@ -53,6 +53,17 @@ service cloud.firestore {
                 && d.get('price', 0) == listPrice(cid, d.get('serviceId', ''))));
     }
 
+    // ملخص اليوم المشفّر اللي الصفحة بتنشره والسيرفر بيقراه عشان يبعت الإشعارات.
+    // اللي جوه مشفّر بالكامل ({wrapped, iv, ct} + at + bak) — مفيش أي بيانات مرضى مقروءة.
+    // القراءة عامة (السيرفر بيقرا من غير حساب)، والكتابة لعضو نشط في العيادة بس،
+    // وبمفاتيح محددة: مفيش مستند تاني يتكتب تحت public، ومفيش حذف من المتصفح.
+    match /public/digest {
+      allow read: if true;
+      allow create, update: if isMember('main2')
+        && request.resource.data.keys().hasOnly(['wrapped', 'iv', 'ct', 'at', 'bak'])
+        && request.resource.data.keys().hasAll(['wrapped', 'iv', 'ct', 'at']);
+    }
+
     match /clinics/{cid} {
 
       // أول مرة: أي مستخدم مسجل يقدر ينشئ العيادة لو مش موجودة، بشرط يكون هو المالك
