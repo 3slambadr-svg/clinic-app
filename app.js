@@ -1456,7 +1456,7 @@ function render() {
         if (g) {
           g.classList.add('icon-settle');
           clearTimeout(iconSettleTimer);
-          iconSettleTimer = setTimeout(function () { try { g.classList.remove('icon-settle'); } catch (e) {} }, 240);
+          iconSettleTimer = setTimeout(function () { try { g.classList.remove('icon-settle'); } catch (e) {} }, 250);
         }
       }
     }
@@ -6766,7 +6766,7 @@ function init() {
         void g.offsetWidth;
         g.classList.add('glyph-bounce');
         clearTimeout(bounceTimer);
-        bounceTimer = setTimeout(function () { try { g.classList.remove('glyph-bounce'); } catch (err) {} }, 340);
+        bounceTimer = setTimeout(function () { try { g.classList.remove('glyph-bounce'); } catch (err) {} }, 270);
       } catch (err) {}
     }, { passive: true });
   })();

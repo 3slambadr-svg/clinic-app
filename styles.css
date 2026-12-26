@@ -863,7 +863,7 @@ body{overscroll-behavior-y:none}
     transition:transform 60ms var(--m-press-ease);
   }
   /* الرجوع: طلعة فوق 1 (overshoot) وبعدها استقرار — ده اللي بيخلي الدوسة تتحس، مش مجرد تصغير */
-  .glyph-bounce{animation:mGlyphBounce 300ms var(--m-out) both}
+  .glyph-bounce{animation:mGlyphBounce 240ms var(--m-out) both}
   @keyframes mGlyphBounce{
     0%{transform:scale(.74)}
     45%{transform:scale(1.14)}
@@ -900,7 +900,7 @@ body{overscroll-behavior-y:none}
   .hero-cta:active svg{transform:rotate(-14deg) scale(.74)}
   .wa-btn:active svg{transform:rotate(12deg) scale(.74)}
   /* استقرار أيقونة القسم اللي اتفتح للتو: مرة واحدة مع الدوسة، مش مع كل تحديث للصفحة */
-  .icon-settle{animation:mIconSettle 300ms var(--m-out)}
+  .icon-settle{animation:mIconSettle 240ms var(--m-out)}
   @keyframes mIconSettle{
     0%{transform:scale(.74)}
     45%{transform:scale(1.15)}
