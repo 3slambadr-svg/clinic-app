@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.26 · 20261226AF';
+const APP_VERSION = '1.0.26 · 20261226AG';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -126,6 +126,18 @@ function parseDMY(txt) {
   const dt = new Date(y, mo - 1, d);
   if (dt.getDate() !== d || dt.getMonth() !== mo - 1) return null;
   return todayISO(dt);
+}
+
+// تاريخ بأي شكل بنكتبه (2026-12-31 · 31/12/2026) كـ ISO — عشان المقارنة تبقى بالقيمة مش بالحروف
+function isoOf(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  const iso = s.slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    const d = new Date(iso + 'T00:00:00');
+    return isNaN(d.getTime()) ? '' : iso;
+  }
+  return parseDMY(s) || '';
 }
 // نص بسيط للمبلغ للتوست (التوست بيحط نص عادي، مش HTML)
 function moneyTxt(n) { return plainMoney(n) + ' ج.م'; }
@@ -1867,7 +1879,9 @@ function rolloverDue() {
     move('bookings', b);
   });
   (db.followups || []).forEach(function (f) {
-    if (!f || !f.id || f.done || f.cancelled || !f.date || f.date >= t) return;
+    // التاريخ بيتقارن كقيمة: «05/01/2027» كان بيترحّل للنهاردة (0 < 2) والميعاد يتقدّم من غير ما حد يلمسه
+    const fd = f && f.date ? isoOf(f.date) : '';
+    if (!f || !f.id || f.done || f.cancelled || !fd || fd >= t) return;
     move('followups', f);
   });
   if (n) {
@@ -5218,7 +5232,9 @@ const ACTIONS = {
     if (!f) return;
     const t = todayISO();
     // ميعاد لسه ما جاءش: مش بنسجل غياب قبل يومه — الرسالة كانت بتقول «اتنقل لبكره» وهو بيتنقل لبعد يومه
-    if (f.date && f.date > t) return toast('الميعاد لسه ' + fmtDM(f.date) + ' — الغياب بيتسجل يوم الميعاد');
+    // والمقارنة بالقيمة مش بالحروف: «05/01/2027» كان بيعدّي (0 < 2) والغياب يتسجل والميعاد يتقدّم
+    const due = isoOf(f.date);
+    if (due && due > t) return toast('الميعاد لسه ' + fmtDM(due) + ' — الغياب بيتسجل يوم الميعاد');
     const base = t;
     patchRec('followups', f.id, {
       date: addDays(base, 1), missedCount: (Number(f.missedCount) || 0) + 1,
