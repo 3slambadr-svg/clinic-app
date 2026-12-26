@@ -71,6 +71,8 @@ footer a{color:var(--blue)}
 .win{background:#e4f4ee;border:1px solid #bfe6da}
 .win h2{color:#0f7a63;margin:0 0 6px}
 .win p{margin:0;font-size:.95rem;color:#2c4a44;line-height:1.8}
+.ver-src{margin:6px 0 0;font-size:.8rem;color:#3f6b60;font-weight:700}
+.ver-src a{color:#0f7a63}
 .win code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;direction:ltr;display:inline-block;background:#fff;border-radius:6px;padding:0 5px;font-size:.85rem}
 .now{background:#123c52;color:#fff;border:0}
 .now h2{color:#fff}
@@ -120,7 +122,8 @@ footer a{color:var(--blue)}
 
   <section class="win" aria-label="اللي بقى ممكن دلوقتي">
     <h2>اللي تقدر تعمله دلوقتي ومكانش ممكن الصبح</h2>
-    <p>تفتح صفحة العيادة وتلاقي النسخة <code>20261226AE</code> واسم «ليزر» في الخدمات — والتحديث بقى يوصل للتليفون، بدل ما الكاش يمسك النسخة القديمة.</p>
+    <p>تفتح صفحة العيادة وتلاقي النسخة <code id="liveVersion">—</code> واسم «ليزر» في الخدمات — والتحديث بقى يوصل للتليفون، بدل ما الكاش يمسك النسخة القديمة.</p>
+    <p class="ver-src">الرقم ده بيتقري من <a href="version.json" target="_blank" rel="noopener">version.json</a> وقت ما تفتح الصفحة، مش مكتوب هنا بإيدينا. لو ظهر «—» يبقى مقدرناش نقراه دلوقتي.</p>
   </section>
 
   <section class="ship" aria-label="حالة النسخة على تليفونك">
@@ -340,7 +343,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-26T18:33:00+02:00',
+    publishedAt: '2026-12-26T18:34:00+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
@@ -466,6 +469,15 @@ footer a{color:var(--blue)}
         liveBadge.textContent = 'مش قادرين نقرا جيت هاب دلوقتي';
         apiNote.textContent = 'القراءة من جيت هاب مش شغالة دلوقتي. الأرقام المكتوبة فوق هي آخر حاجة اتأكدنا منها وقت كتابة الصفحة.';
       });
+  }
+
+  // رقم النسخة اللايف: بيتقري من version.json وقت التحميل، مش مكتوب بإيدنا
+  var liveVersionEl = document.getElementById('liveVersion');
+  if (liveVersionEl) {
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function (j) { liveVersionEl.textContent = (j && j.v) ? String(j.v) : '—'; })
+      .catch(function () { liveVersionEl.textContent = '—'; });
   }
 
   if ('requestIdleCallback' in window) { window.requestIdleCallback(loadBranches, { timeout: 3000 }); }
