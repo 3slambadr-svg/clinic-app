@@ -68,6 +68,13 @@ li.item:last-child{border-bottom:0;padding-bottom:2px}
 .api-note{margin:8px 0 0;font-size:.8rem;color:var(--muted)}
 footer{color:var(--muted);font-size:.82rem;text-align:center;line-height:1.8;padding:2px 6px}
 footer a{color:var(--blue)}
+.now{background:#123c52;color:#fff;border:0}
+.now h2{color:#fff}
+.now .row{border-bottom:1px solid #23536c}
+.now .row .k{color:#cfe3ee}
+.now .row .v{color:#fff;font-weight:900}
+.now .note{margin:6px 0 0;font-size:.82rem;color:#cfe3ee;font-weight:600;line-height:1.7}
+.wait{margin:5px 0 0;font-size:.85rem;font-weight:800;color:#8a5206}
 .pct{background:#0b6259;color:#fff;border:0;box-shadow:0 6px 18px #0b625933}
 .pct h2{color:#fff;margin:0 0 6px}
 .pct-big{display:flex;align-items:baseline;gap:10px;justify-content:center;margin:2px 0 8px}
@@ -100,6 +107,12 @@ footer a{color:var(--blue)}
 <body>
 <main>
 
+  <section class="now" aria-label="شغالين دلوقتي">
+    <div class="row"><span class="k">شغالين دلوقتي</span><span class="v">16 وكيل</span></div>
+    <div class="row"><span class="k">العدد ده اتحسب</span><span class="v">5:45 م</span></div>
+    <p class="note">ده عدد الوكلاء اللي اتحركوا في آخر ٥ دقايق وقت كتابة الصفحة — مش عدد الفريق كله. لو الرقم ناقص، يبقى ناس واقفة فعلًا.</p>
+  </section>
+
   <section class="ship" aria-label="حالة النسخة على تليفونك">
     <h2>مفيش تحديث جديد على تليفونك</h2>
     <p>النسخة الجديدة اتبنت وعدّت الاختبارات، بس لسه ما اتركبتش على جهازك.</p>
@@ -129,15 +142,15 @@ footer a{color:var(--blue)}
   <section class="pct" aria-label="نسبة الشغل">
     <h2>نسبة الشغل على قايمة الليلة</h2>
     <div class="pct-big"><b>26%</b><span>من قايمة الليلة</span></div>
-    <p class="pct-note">ده مش نسبة التطبيق كله. القايمة دي هي اللي كان مفتوح الليلة: 19 بند، خلص منهم 5.</p>
+    <p class="pct-note">ده عدّ مش إحساس: 5 بنود خلصوا من 19 بند على القايمة. ومن الخمسة، <strong>واحد بس متحقق على جهاز حقيقي</strong> — والباقي أخضر في CI أو على الصفحة اللايف. وده مش نسبة التطبيق كله.</p>
     <div class="pct-row"><span class="k">خلص</span><span class="v">5 من 19</span></div>
     <div class="pct-row"><span class="k">شغالين عليه</span><span class="v">4 من 19</span></div>
-    <div class="pct-row"><span class="k">لسه</span><span class="v">10 من 19</span></div>
+    <div class="pct-row"><span class="k">مستني (منك أو من نتيجة)</span><span class="v">10 من 19</span></div>
     <h3>الخمسة اللي خلصوا — متحققين إزاي</h3>
     <div class="pct-row"><span class="k">على جهاز حقيقي</span><span class="v">1 من 5</span></div>
     <div class="pct-row"><span class="k">في CI بس</span><span class="v">3 من 5</span></div>
     <div class="pct-row"><span class="k">على الصفحة اللايف</span><span class="v">1 من 5</span></div>
-    <p class="pct-note">الوحيد اللي اتقاس على جهاز هو زر الدخول، وده على فرعه لسه ما اتدمجش. الباقي أخضر في CI أو على الصفحة اللايف، ومفيش حاجة منهم اتجربت على النسخة اللي هتتنقل على تليفونك.</p>
+    <p class="pct-note">الوحيد اللي اتقاس على جهاز هو زر الدخول، وده على فرعه لسه ما اتدمجش. مفيش حاجة منهم اتجربت على النسخة اللي هتتنقل على تليفونك.</p>
   </section>
 
   <section class="clock" aria-label="وقت الصفحة">
@@ -154,7 +167,7 @@ footer a{color:var(--blue)}
   <section class="counts" aria-label="الحصيلة">
     <div class="count c-done"><b>5</b><span>خلص</span></div>
     <div class="count c-work"><b>4</b><span>شغالين عليه</span></div>
-    <div class="count c-left"><b>10</b><span>لسه</span></div>
+    <div class="count c-left"><b>10</b><span>مستني</span></div>
   </section>
 
   <section aria-label="خلص">
@@ -163,30 +176,35 @@ footer a{color:var(--blue)}
       <li class="item">
         <div class="item-head"><p class="item-name">قاعدة الفلوس</p><span class="badge b-green">خلص</span></div>
         <p>الزيارة بقت بتحسب الدفعات المتسجلة عليها هي بس. الدفعة اللي على حساب المريض مبقتش تخلي الزيارة تبان نص مدفوعة.</p>
+        <p class="wait">متحقق: اختبارات وحدة على الفرع. مش متحقق على جهاز.</p>
         <p class="ev">الدليل: كوميت <code>cf1035d</code> على فرع <code>fix/money-strict</code> — تشغيل الاختبارات: 128 اختبار، 0 فشل (<code>run 51860623251</code>).</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">رفع نتيجة اختبار الجهاز</p><span class="badge b-green">خلص</span></div>
         <p>الملف اللي بيرفع نتيجة اختبار الجهاز كان بيقرا مسار غلط، فماكانش بيرفع حاجة. اتصلح وبقى يرفع الملفات كلها.</p>
+        <p class="wait">متحقق: الملف اللي بيشتغل على السيرفر. مش محتاج جهاز.</p>
         <p class="ev">الدليل: كوميت <code>6bd308a</code> على فرع <code>lanes/offline-fa6b29a</code> — المسار بقى <code>app/build/outputs/androidTest-results/**</code>.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">الدفعة من غير نت</p><span class="badge b-green">خلص</span></div>
         <p>الدفعة بقت بتتقرا صح في التلات حالات: على الجهاز اللي سجّلها، وعلى جهاز تاني ماعندهوش غير كلام السحابة (بتطلع في الطابور)، وبعد إعادة تشغيل والتحميل فشل بتقول «هيتبعت لما النت يرجع».</p>
         <p>والأهم: السطر مابقاش يقول «اتحفظ» على دفعة السحابة لسه ما أكدتهاش.</p>
-        <p class="ev">الدليل: مدموجة في فرع الشحن <code>fix/ship</code> — اختبارات الوحدة 139 اختبار و0 فشل (تشغيل <code>520</code>)، والهارنس 88 نجاح و0 فشل (تشغيل <code>147</code>). هيد الفرع بيتقري من كارت الفروع تحت.</p>
+        <p class="wait">متحقق: اختبارات وحدة + هارنس على الفرع. مش متحقق على جهاز.</p>
+        <p class="ev">الدليل: مدموجة في فرع الشحن <code>fix/ship</code> — اختبارات الوحدة 139 اختبار و0 فشل (تشغيل <code>520</code>)، والهارنس 88 نجاح و0 فشل (تشغيل <code>147</code>).</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">صفحة الويب</p><span class="badge b-green">خلص</span></div>
         <p>التحديث نزل فعلاً على الصفحة: النسخة <code>20261226AA</code>، و«ليزر» بقى تالت خدمة في القايمة.</p>
         <p>والكاش بقى بيتكسر صح، فالتليفون مابقاش يفضل شايل النسخة القديمة.</p>
+        <p class="wait">متحقق: على الصفحة اللايف نفسها.</p>
         <p class="ev">الدليل: الصفحة اللايف بتقدّم <code>app.js?v=20261226AA</code>، والسكريبت نفسه بيقول <code>1.0.21 · 20261226AA</code>.</p>
       </li>
-            <li class="item">
+      <li class="item">
         <div class="item-head"><p class="item-name">زر الدخول في الشاشات الصغيرة</p><span class="badge b-green">خلص</span></div>
         <p>الزر بقى جنب خانة الباسورد بدل ما يختفي تحت الكيبورد.</p>
         <p>الإثبات على نفس اللين اللي كان بيفشل: على api34-small الزر بقى بيظهر كزرار، وفي شجرة الشاشة بقى فيه نود «دخول» عند <code>[96,391][160,430]</code> جوه زر قابل للضغط — وهو مكانش موجود خالص قبل كده.</p>
-        <p class="ev">الدليل: فرع <code>fix/login-ime</code> (<code>80f23bf</code>)، ملف واحد <code>Lock.kt</code>. <strong>لسه ما اتدمجش في فرع الشحن، يعني مش في النسخة اللي على تليفونك.</strong></p>
+        <p class="wait">متحقق: على جهاز حقيقي — بس على فرعه، لسه ما اتدمجش في فرع الشحن.</p>
+        <p class="ev">الدليل: فرع <code>fix/login-ime</code> (<code>80f23bf</code>)، ملف واحد <code>Lock.kt</code>.</p>
       </li>
     </ul>
   </section>
@@ -197,72 +215,83 @@ footer a{color:var(--blue)}
       <li class="item">
         <div class="item-head"><p class="item-name">حساب الحجز من شاشة الحجوزات</p><span class="badge b-gold">جاري</span></div>
         <p>تحسب الحجز وتقفله من شاشة الحجوزات نفسها، من غير ما تنقل لشاشة الدفع.</p>
-        <p class="ev">الدليل: القبول عدّى على فرع <code>fix/combined</code> (<code>1da7355</code>): 131 اختبار، 0 فشل (تشغيل <code>51878412919</code>). لسه محتاج الدمج مع فرع الشحن <code>fix/ship</code>.</p>
+        <p class="wait">مستني: الدمج مع فرع الشحن.</p>
+        <p class="ev">الدليل: القبول عدّى على فرع <code>fix/combined</code> (<code>1da7355</code>): 131 اختبار، 0 فشل (تشغيل <code>51878412919</code>).</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">قسم النواقص</p><span class="badge b-gold">جاري</span></div>
         <p>القسم اتعمل واختباراته نجحت، وناقص صورة من القسم نفسه وهو فيه بيانات حقيقية قبل ما نعتبره خلص.</p>
+        <p class="wait">مستني: صورة من الشاشة ببيانات حقيقية.</p>
         <p class="ev">الدليل: تشغيل القبول <code>51877774545</code> على <code>73b79d1</code> نجح (اختبارات الوحدة + الفحوصات الثابتة).</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">الضغط مرتين</p><span class="badge b-gold">جاري</span></div>
         <p>اتصلح في تسع أماكن: الحجز، الدفع من شاشة المدفوعات، الدفع من ملف المريض، الخصم، الزيارة، المصروف في نافذتين، دفعة الاستور، والحساب.</p>
-        <p>وأوحشهم «+ زيارة» في ملف المريض: الضغطتين بيضاعفوا اللي على المريض. ومستني اختبار على جهاز.</p>
-        <p class="ev">الدليل: فرع <code>fix/dupe-money-writers</code> (<code>25b40dc</code>) — تشغيل الهارنس <code>134</code> عليه نجح. وفي تشغيل القبول <code>507</code> عشر اختبارات قفل/إعدادات فاشلة، مش في كود الكتابة — بيتشاف على الهيد الحالي.</p>
+        <p>وأوحشهم «+ زيارة» في ملف المريض: الضغطتين بيضاعفوا اللي على المريض.</p>
+        <p class="wait">مستني: اختبار على جهاز. وفيه عشر اختبارات قفل/إعدادات فاشلة في تشغيل القبول، مش في كود الكتابة، وبيتشافوا على الهيد الحالي.</p>
+        <p class="ev">الدليل: فرع <code>fix/dupe-money-writers</code> (<code>25b40dc</code>) — تشغيل الهارنس <code>134</code> عليه نجح.</p>
       </li>
       <li class="item">
-        <div class="item-head"><p class="item-name">٣ فروق بين الصفحة والتطبيق</p><span class="badge b-red">جديد</span></div>
+        <div class="item-head"><p class="item-name">٣ فروق بين الصفحة والتطبيق</p><span class="badge b-gold">جاري</span></div>
         <p>مختبر الأجهزة لقى تلات فروق حقيقية: متابعة متسجلة من الصفحة بتظهر في التطبيق فاضية بدل اسم المريض، و«حضر» في الصفحة بتحط المريض في طابور النهاردة وفي التطبيق لأ، وحجز شغال وحجز ملغي التطبيق مش بيحسبهم حجز واحد.</p>
-        <p>التلاتة بيتصلحوا في التطبيق دلوقتي.</p>
+        <p class="wait">مستني: الإصلاح في التطبيق.</p>
         <p class="ev">الدليل: تقرير مختبر الأجهزة الليلة على <code>cf1035dd</code> — <span class="flag">مؤشر</span> اتقاس على شجرة أقدم، مش على النسخة.</p>
       </li>
     </ul>
   </section>
 
-  <section aria-label="لسه">
-    <h2>⏳ لسه ما اتعملش <span class="badge b-blue">10 بنود</span></h2>
+  <section aria-label="مستني">
+    <h2>⏳ مستني — وكل واحد مكتوب مستني إيه <span class="badge b-blue">10 بنود</span></h2>
     <ul class="items">
       <li class="item">
         <div class="item-head"><p class="item-name">حجز المتابعة مش بيظهر في طابور النهارده</p><span class="badge b-red">جديد</span></div>
         <p>لما بتعمل حجز متابعة، الحجز مش بيبان في طابور النهارده زي ما المفروض.</p>
+        <p class="wait">مستني: إصلاح في التطبيق.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">تاريخ الحجز في الديالوج مش بالأرقام</p><span class="badge b-red">جديد</span></div>
         <p>خانة التاريخ في نافذة الحجز بتطلع بشكل مش أرقام، وانت عايز التواريخ أرقام.</p>
+        <p class="wait">مستني: إصلاح في التطبيق.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">أسماء الشريط السفلي بتتقص عند تكبير الخط</p><span class="badge b-red">جديد</span></div>
         <p>لما الخط يكبر، أسماء الشريط اللي تحت بتتقص ومابتبانش كاملة.</p>
+        <p class="wait">مستني: إصلاح في التطبيق.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">البيانات الطويلة بتكسر الشاشة</p><span class="badge b-red">جديد</span></div>
         <p>في ٣ حالات، لما البيانات تبقى طويلة الشاشة بتتكسر ومابتبانش صح.</p>
+        <p class="wait">مستني: إصلاح في التطبيق.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">ورقة الروشتة العربية</p><span class="badge b-red">جديد</span></div>
         <p>الورقة بقت بتتكمل وتطلع الملخص والنسخ وحجم الورق، بس الـ PDF مش بينزل على الجهاز.</p>
+        <p class="wait">مستني: إصلاح تنزيل الـ PDF على الجهاز.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">تاب الزيارات على أندرويد 10</p><span class="badge b-gold">قيد التأكيد</span></div>
         <p>الفحص اللي قال إن التاب ناقص كان بيقرا الشاشة من غير scroll، ومكتبش شجرة الشاشة أصلاً — يعني مفيش دليل إنه ناقص.</p>
-        <p>والتاب نفسه آخر حاجة في العمود اللي بيتزحلق، فممكن يكون تحت الشاشة. مش هنعتبره عيب غير لو لسه ناقص بعد ما الفحص يعمل scroll — والفحص ده بيتصلح دلوقتي.</p>
+        <p class="wait">مستني: فحص بيعمل scroll الأول. لو لسه ناقص بعد كده، يبقى عيب حقيقي.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">الخط الكبير في 5 شاشات</p><span class="badge b-gold">قيد التأكيد</span></div>
         <p>عند خط 1.3 المحتوى بيطلع بره الشاشة، فممكن يكون التاب تحت الشاشة مش ناقص أصلاً.</p>
-        <p>لسه مش محسوم — مش هنقول عيب ولا هنقول خلص.</p>
+        <p class="wait">مستني: نفس الفحص اللي بيعمل scroll.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">قواعد الأمان</p><span class="badge b-red">مستني منك</span></div>
         <p>نسخة جديدة من قواعد الأمان جاهزة، بس مش هتتنشر غير لما تشوف الفرق بينها وبين اللي شغالة دلوقتي.</p>
+        <p class="wait">مستني: إنك تشوف فرق v5 وتقول تمام.</p>
       </li>
       <li class="item">
-        <div class="item-head"><p class="item-name">خيارين الحذف في الزيارة</p><span class="badge b-blue">لسه</span></div>
+        <div class="item-head"><p class="item-name">خيارين الحذف في الزيارة</p><span class="badge b-blue">مستني</span></div>
         <p>في الزيارة فيه خيارين حذف، ولازم يفضل واحد بس.</p>
+        <p class="wait">مستني: دوره في الإصلاح.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">٣ أسئلة محتاجة صور</p><span class="badge b-red">مستني منك</span></div>
         <p>محتاجين منك ٣ صور: البار في شاشة القفل، التليفون في ملف المريض، واسم «ليزر» بيتكتب إزاي.</p>
+        <p class="wait">مستني: الصور منك.</p>
       </li>
     </ul>
   </section>
@@ -273,9 +302,9 @@ footer a{color:var(--blue)}
   </section>
 
   <section aria-label="مختبر الأجهزة">
-    <h2>مختبر الأجهزة الليلة</h2>
+    <h2>مختبر الأجهزة</h2>
     <p style="margin:0;font-size:.95rem;color:#3f555d">جهازين عدّوا الفحص كامل (api35 وpixel5) بنتيجة 41 نجاح و0 فشل و1 متخطي <span class="flag">مؤشر</span></p>
-    <p style="margin:6px 0 0;font-size:.85rem;color:var(--muted);font-weight:700">وفي اختبارين على الأجهزة متعطلين لأن السيرفر مش بيشغّل Firestore emulator — متسجلين كده، مش محسوبين أحمر. المختبر اللي فيه جهاز شاهد بيعدّي هو مختبر ليه معنى لما يقول أحمر.</p>
+    <p style="margin:6px 0 0;font-size:.85rem;color:var(--muted);font-weight:700">وفي اختبارين على الأجهزة <strong>متوقفين</strong> لأن السيرفر مش بيشغّل Firestore emulator — متسجلين كده، مش محسوبين أحمر.</p>
   </section>
 
   <section class="branches" aria-label="الفروع">
@@ -301,7 +330,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-26T13:33:00+02:00',
+    publishedAt: '2026-12-26T17:50:00+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
