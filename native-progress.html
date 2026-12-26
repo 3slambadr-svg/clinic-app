@@ -81,7 +81,7 @@ footer a{color:var(--blue)}
 
   <section class="ship" aria-label="حالة النسخة على تليفونك">
     <h2>مفيش تحديث جديد على تليفونك</h2>
-    <p>كل اللي تحت لسه بيتعمل، ومحدش بعتلك نسخة جديدة.</p>
+    <p>النسخة الجديدة اتبنت وعدّت الاختبارات، بس لسه ما اتركبتش على جهازك.</p>
     <span class="ver">النسخة اللي عندك: 1.2.84 — اتبعتت 23/12 الساعة 11:21 مساءً</span>
   </section>
 
@@ -99,13 +99,13 @@ footer a{color:var(--blue)}
   </section>
 
   <section class="counts" aria-label="الحصيلة">
-    <div class="count c-done"><b>2</b><span>خلص</span></div>
+    <div class="count c-done"><b>4</b><span>خلص</span></div>
     <div class="count c-work"><b>4</b><span>شغالين عليه</span></div>
-    <div class="count c-left"><b>8</b><span>لسه</span></div>
+    <div class="count c-left"><b>7</b><span>لسه</span></div>
   </section>
 
   <section aria-label="خلص">
-    <h2>✅ خلص واتأكدنا منه <span class="badge b-green">2 بند</span></h2>
+    <h2>✅ خلص واتأكدنا منه <span class="badge b-green">4 بنود</span></h2>
     <ul class="items">
       <li class="item">
         <div class="item-head"><p class="item-name">قاعدة الفلوس</p><span class="badge b-green">خلص</span></div>
@@ -117,19 +117,24 @@ footer a{color:var(--blue)}
         <p>الملف اللي بيرفع نتيجة اختبار الجهاز كان بيقرا مسار غلط، فماكانش بيرفع حاجة. اتصلح وبقى يرفع الملفات كلها.</p>
         <p class="ev">الدليل: كوميت <code>6bd308a</code> على فرع <code>lanes/offline-fa6b29a</code> — المسار بقى <code>app/build/outputs/androidTest-results/**</code>.</p>
       </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">الدفعة من غير نت</p><span class="badge b-green">خلص</span></div>
+        <p>الدفعة بقت بتتقرا صح في التلات حالات: على الجهاز اللي سجّلها، وعلى جهاز تاني ماعندهوش غير كلام السحابة (بتطلع في الطابور)، وبعد إعادة تشغيل والتحميل فشل بتقول «هيتبعت لما النت يرجع».</p>
+        <p>والأهم: السطر مابقاش يقول «اتحفظ» على دفعة السحابة لسه ما أكدتهاش.</p>
+        <p class="ev">الدليل: مدموجة في فرع الشحن <code>fix/ship</code> — اختبارات الوحدة 139 اختبار و0 فشل (تشغيل <code>520</code>)، والهارنس 88 نجاح و0 فشل (تشغيل <code>147</code>). هيد الفرع بيتقري من كارت الفروع تحت.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">صفحة الويب</p><span class="badge b-green">خلص</span></div>
+        <p>التحديث نزل فعلاً على الصفحة: النسخة <code>20261226AA</code>، و«ليزر» بقى تالت خدمة في القايمة.</p>
+        <p>والكاش بقى بيتكسر صح، فالتليفون مابقاش يفضل شايل النسخة القديمة.</p>
+        <p class="ev">الدليل: الصفحة اللايف بتقدّم <code>app.js?v=20261226AA</code>، والسكريبت نفسه بيقول <code>1.0.21 · 20261226AA</code>.</p>
+      </li>
     </ul>
   </section>
 
   <section aria-label="جاري">
     <h2>🔄 شغالين عليه دلوقتي <span class="badge b-gold">4 بنود</span></h2>
     <ul class="items">
-      <li class="item">
-        <div class="item-head"><p class="item-name">الدفعة من غير نت</p><span class="badge b-gold">جاري</span></div>
-        <p>تسجيل دفعة والتطبيق مش عليه نت، وتفضل محفوظة لحد ما النت يرجع وتطلع في مكانها.</p>
-        <p>وكمان السطر مايقولش «اتحفظ» لدفعة السحابة لسه ما أكدتهاش: بعد إعادة التشغيل بيقول «هيتبعت لما النت يرجع».</p>
-        <p>والإصلاح ده بقى مدموج في فرع الشحن <code>fix/ship</code> (كوميت <code>2b6fc50</code>) ومعاه اختباره <code>PendingLabelWiringTest</code>. اتجرب محليًا: ٦ اختبارات — قبل الإصلاح اختبارين فشلوا والسطر كان بيقول «اتحفظ»، وبعده نجحوا كلهم.</p>
-        <p class="ev">الدليل: الشغل مدموج في فرع الشحن <code>fix/ship</code> (دمج <code>cbc4ece</code>)، وفيه كمان تصليح حرف عربي كان بيكسر الكود. الهارنس على هيد الفرع عدّى: 84 نجاح و0 فشل (تشغيل <code>51882111943</code>). اللي وقع في تشغيل <code>140</code> كان عيب في الهارنس نفسه، وتلات فحوصات الأوراكل بتاعة الويب فيهم الأوراكل ماحملش — مش عيب في التطبيق. الـ acceptance على الهيد الحالي لسه شغال، يعني مش أخضر بعد. هيد الفرع بيتقري من كارت الفروع تحت.</p>
-      </li>
       <li class="item">
         <div class="item-head"><p class="item-name">حساب الحجز من شاشة الحجوزات</p><span class="badge b-gold">جاري</span></div>
         <p>تحسب الحجز وتقفله من شاشة الحجوزات نفسها، من غير ما تنقل لشاشة الدفع.</p>
@@ -146,11 +151,17 @@ footer a{color:var(--blue)}
         <p>وأوحشهم «+ زيارة» في ملف المريض: الضغطتين بيضاعفوا اللي على المريض. ومستني اختبار على جهاز.</p>
         <p class="ev">الدليل: فرع <code>fix/dupe-money-writers</code> (<code>25b40dc</code>) — تشغيل الهارنس <code>134</code> عليه نجح. وفي تشغيل القبول <code>507</code> عشر اختبارات قفل/إعدادات فاشلة، مش في كود الكتابة — بيتشاف على الهيد الحالي.</p>
       </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">٣ فروق بين الصفحة والتطبيق</p><span class="badge b-red">جديد</span></div>
+        <p>مختبر الأجهزة لقى تلات فروق حقيقية: متابعة متسجلة من الصفحة بتظهر في التطبيق فاضية بدل اسم المريض، و«حضر» في الصفحة بتحط المريض في طابور النهاردة وفي التطبيق لأ، وحجز شغال وحجز ملغي التطبيق مش بيحسبهم حجز واحد.</p>
+        <p>التلاتة بيتصلحوا في التطبيق دلوقتي.</p>
+        <p class="ev">الدليل: تقرير مختبر الأجهزة الليلة على <code>cf1035dd</code>.</p>
+      </li>
     </ul>
   </section>
 
   <section aria-label="لسه">
-    <h2>⏳ لسه ما اتعملش <span class="badge b-blue">8 بنود</span></h2>
+    <h2>⏳ لسه ما اتعملش <span class="badge b-blue">7 بنود</span></h2>
     <ul class="items">
       <li class="item">
         <div class="item-head"><p class="item-name">الدفعة في الشاشات الصغيرة</p><span class="badge b-red">جديد</span></div>
@@ -182,10 +193,6 @@ footer a{color:var(--blue)}
         <div class="item-head"><p class="item-name">٣ أسئلة محتاجة صور</p><span class="badge b-red">مستني منك</span></div>
         <p>محتاجين منك ٣ صور: البار في شاشة القفل، التليفون في ملف المريض، واسم «ليزر» بيتكتب إزاي.</p>
       </li>
-      <li class="item">
-        <div class="item-head"><p class="item-name">صفحة الويب</p><span class="badge b-blue">لسه</span></div>
-        <p>تحديث صفحة الويب يتنشر، واسم «ليزر» يتغير في مكانه.</p>
-      </li>
     </ul>
   </section>
 
@@ -197,7 +204,7 @@ footer a{color:var(--blue)}
   <section aria-label="مختبر الأجهزة">
     <h2>مختبر الأجهزة الليلة</h2>
     <p style="margin:0;font-size:.95rem;color:#3f555d">جهازين عدّوا الفحص كامل (api35 وpixel5) بنتيجة 41 نجاح و0 فشل و1 متخطي.</p>
-    <p style="margin:6px 0 0;font-size:.85rem;color:var(--muted);font-weight:700">المختبر اللي فيه جهاز شاهد بيعدّي هو مختبر ليه معنى لما يقول أحمر.</p>
+    <p style="margin:6px 0 0;font-size:.85rem;color:var(--muted);font-weight:700">وفي اختبارين على الأجهزة متعطلين لأن السيرفر مش بيشغّل Firestore emulator — متسجلين كده، مش محسوبين أحمر. المختبر اللي فيه جهاز شاهد بيعدّي هو مختبر ليه معنى لما يقول أحمر.</p>
   </section>
 
   <section class="branches" aria-label="الفروع">
@@ -222,12 +229,12 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-26T04:18:00+02:00',
+    publishedAt: '2026-12-26T04:34:00+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
       'lanes/offline-fa6b29a': 'f9d8a7e',
-      'fix/ship': '6ed52a8',
+      'fix/ship': '89f6098',
       'fix/combined': '1da7355'
     },
     // ميعاد التسليم: سيبها null لو لسه مش متحدد
