@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.23 · 20261226AC';
+const APP_VERSION = '1.0.24 · 20261226AD';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -44,9 +44,17 @@ function fmtDate(iso, opts) {
 function h12(h) { const x = Number(h) % 24; return x % 12 === 0 ? 12 : x % 12; }
 function fmtTime(t) {
   if (!t) return '—';
-  const m = String(t).trim().match(/^(\d{1,2}):(\d{2})/);
-  if (!m) return String(t).slice(0, 5);
-  return h12(m[1]) + ':' + m[2] + '\u00A0' + (Number(m[1]) < 12 ? 'ص' : 'م');
+  const s = String(t).trim();
+  // نص 12 ساعة أصلاً («4:00 م») — ممنوع نعدّي عليه: الـregex اللي تحت بياخد 4 ويحسبها ص
+  // فـ«4:00 م» كانت بتطلع «4:00 ص»، يعني بعد الضهر يبقى قبله.
+  const done = s.match(/^(\d{1,2}):(\d{2})\s*(ص|م)$/);
+  if (done) return done[1] + ':' + done[2] + '\u00A0' + done[3];
+  const m = s.match(/^(\d{1,2}):(\d{2})/);
+  if (m) return h12(m[1]) + ':' + m[2] + '\u00A0' + (Number(m[1]) < 12 ? 'ص' : 'م');
+  // ISO أو تاريخ كامل جاي من مكان تاني
+  const d = new Date(s);
+  if (!isNaN(d)) return fmtHM(d);
+  return '—';
 }
 // وقت من تاريخ/آخر تحديث — بنفس نظام 12 ساعة
 function fmtHM(iso) {
@@ -86,8 +94,8 @@ function fmtStamp(iso) {
   if (isNaN(d)) return '—';
   const p = (n) => String(n).padStart(2, '0');
   const h = d.getHours();
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(h12) + ':' + p(d.getMinutes()) + ' ' + (h < 12 ? 'ص' : 'م');
+  // نفس شكل fmtTime بالحرف: ساعة من غير صفر، ومسافة غير قابلة للكسر قبل ص/م (SPEC 107)
+  return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + h12(h) + ':' + p(d.getMinutes()) + '\u00A0' + (h < 12 ? 'ص' : 'م');
 }
 // شهر بالشكل شهر/سنة (12/2026)
 function myOf(iso) { const p = String(iso || '').split('-'); return p.length >= 2 ? p[1] + '/' + p[0] : ''; }

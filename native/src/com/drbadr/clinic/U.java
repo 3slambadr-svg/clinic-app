@@ -114,7 +114,7 @@ public class U {
         catch (Exception e) { return hhmm; }
         int h12 = h % 12;
         if (h12 == 0) h12 = 12;
-        return h12 + ":" + m + " " + (h < 12 ? "ص" : "م");
+        return h12 + ":" + m + "\u00A0" + (h < 12 ? "ص" : "م");
     }
 
     public static String two(int v) { return v < 10 ? "0" + v : String.valueOf(v); }

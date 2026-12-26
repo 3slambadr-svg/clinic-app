@@ -1,0 +1,19 @@
+# فحص الساعة 12 ساعة في الصفحة.
+#
+# الدوال الحقيقية من app.js بتتاخد بالاسم وبتتشغّل في node، والحكم بيتجرّب على
+# منسّق 24 ساعة لازم يفشل — الفحص اللي مابيفشلش مش فحص.
+name: time12
+on:
+  push:
+    branches: [ main, 'feat/**', 'fix/**', 'time12/**' ]
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 12-hour clock check
+        run: node tools/time12_check.js --strict
