@@ -100,8 +100,8 @@ footer a{color:var(--blue)}
 
   <section class="counts" aria-label="الحصيلة">
     <div class="count c-done"><b>2</b><span>خلص</span></div>
-    <div class="count c-work"><b>3</b><span>شغالين عليه</span></div>
-    <div class="count c-left"><b>7</b><span>لسه</span></div>
+    <div class="count c-work"><b>4</b><span>شغالين عليه</span></div>
+    <div class="count c-left"><b>6</b><span>لسه</span></div>
   </section>
 
   <section aria-label="خلص">
@@ -121,12 +121,13 @@ footer a{color:var(--blue)}
   </section>
 
   <section aria-label="جاري">
-    <h2>🔄 شغالين عليه دلوقتي <span class="badge b-gold">3 بنود</span></h2>
+    <h2>🔄 شغالين عليه دلوقتي <span class="badge b-gold">4 بنود</span></h2>
     <ul class="items">
       <li class="item">
         <div class="item-head"><p class="item-name">الدفعة من غير نت</p><span class="badge b-gold">جاري</span></div>
         <p>تسجيل دفعة والتطبيق مش عليه نت، وتفضل محفوظة لحد ما النت يرجع وتطلع في مكانها.</p>
-        <p class="ev">الدليل: الشغل مدموج في فرع الشحن <code>fix/ship</code> (دمج <code>cbc4ece</code>)، والفرع دلوقتي على <code>6f96a0b</code> — مستني تشغيل الاختبار في الطابور.</p>
+        <p>وكمان السطر بقى مايقولش «اتحفظ» لدفعة السحابة لسه ما أكدتهاش: بعد إعادة التشغيل بيقول «هيتبعت لما النت يرجع».</p>
+        <p class="ev">الدليل: الشغل مدموج في فرع الشحن <code>fix/ship</code> (دمج <code>cbc4ece</code>)، والفرع دلوقتي على <code>6f96a0b</code>. تشغيل الهارنس على <code>6f96a0b</code> لسه في الطابور.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">حساب الحجز من شاشة الحجوزات</p><span class="badge b-gold">جاري</span></div>
@@ -138,11 +139,17 @@ footer a{color:var(--blue)}
         <p>القسم اتعمل واختباراته نجحت، وناقص صورة من القسم نفسه وهو فيه بيانات حقيقية قبل ما نعتبره خلص.</p>
         <p class="ev">الدليل: تشغيل القبول <code>51877774545</code> على <code>73b79d1</code> نجح (اختبارات الوحدة + الفحوصات الثابتة).</p>
       </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">الضغط مرتين</p><span class="badge b-gold">جاري</span></div>
+        <p>اتصلح في تسع أماكن: الحجز، الدفع من شاشة المدفوعات، الدفع من ملف المريض، الخصم، الزيارة، المصروف في نافذتين، دفعة الاستور، والحساب.</p>
+        <p>وأوحشهم «+ زيارة» في ملف المريض: الضغطتين بيضاعفوا اللي على المريض. ومستني اختبار على جهاز.</p>
+        <p class="ev">الدليل: فرع <code>fix/dupe-money-writers</code> (<code>25b40dc</code>) — تشغيل الهارنس <code>134</code> عليه نجح.</p>
+      </li>
     </ul>
   </section>
 
   <section aria-label="لسه">
-    <h2>⏳ لسه ما اتعملش <span class="badge b-blue">7 بنود</span></h2>
+    <h2>⏳ لسه ما اتعملش <span class="badge b-blue">6 بنود</span></h2>
     <ul class="items">
       <li class="item">
         <div class="item-head"><p class="item-name">الخط الكبير في 5 شاشات</p><span class="badge b-blue">لسه</span></div>
@@ -151,11 +158,6 @@ footer a{color:var(--blue)}
       <li class="item">
         <div class="item-head"><p class="item-name">قواعد الأمان</p><span class="badge b-red">مستني منك</span></div>
         <p>نسخة جديدة من قواعد الأمان جاهزة، بس مش هتتنشر غير لما تشوف الفرق بينها وبين اللي شغالة دلوقتي.</p>
-      </li>
-      <li class="item">
-        <div class="item-head"><p class="item-name">الضغط مرتين</p><span class="badge b-blue">لسه</span></div>
-        <p>الضغط مرتين بيعمل حجزين أو دفعتين بدل واحدة — في أربع نوافذ، مش نافذة واحدة.</p>
-        <p>وأوحشهم «+ زيارة» في ملف المريض: الضغطتين بيضاعفوا اللي على المريض.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">خيارين الحذف في الزيارة</p><span class="badge b-blue">لسه</span></div>
@@ -198,7 +200,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-26T03:56:00+02:00',
+    publishedAt: '2026-12-26T04:02:00+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
