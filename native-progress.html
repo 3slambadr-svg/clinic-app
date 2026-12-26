@@ -100,8 +100,8 @@ footer a{color:var(--blue)}
 
   <section class="counts" aria-label="الحصيلة">
     <div class="count c-done"><b>2</b><span>خلص</span></div>
-    <div class="count c-work"><b>2</b><span>شغالين عليه</span></div>
-    <div class="count c-left"><b>8</b><span>لسه</span></div>
+    <div class="count c-work"><b>3</b><span>شغالين عليه</span></div>
+    <div class="count c-left"><b>7</b><span>لسه</span></div>
   </section>
 
   <section aria-label="خلص">
@@ -121,7 +121,7 @@ footer a{color:var(--blue)}
   </section>
 
   <section aria-label="جاري">
-    <h2>🔄 شغالين عليه دلوقتي <span class="badge b-gold">2 بند</span></h2>
+    <h2>🔄 شغالين عليه دلوقتي <span class="badge b-gold">3 بنود</span></h2>
     <ul class="items">
       <li class="item">
         <div class="item-head"><p class="item-name">الدفعة من غير نت</p><span class="badge b-gold">جاري</span></div>
@@ -131,13 +131,18 @@ footer a{color:var(--blue)}
       <li class="item">
         <div class="item-head"><p class="item-name">حساب الحجز من شاشة الحجوزات</p><span class="badge b-gold">جاري</span></div>
         <p>تحسب الحجز وتقفله من شاشة الحجوزات نفسها، من غير ما تنقل لشاشة الدفع.</p>
-        <p class="ev">الدليل: الكود اتكتب واتدفع على فرع <code>fix/combined</code> (<code>1da7355</code>) — تشغيل القبول لسه في الطابور.</p>
+        <p class="ev">الدليل: القبول عدّى على فرع <code>fix/combined</code> (<code>1da7355</code>): 131 اختبار، 0 فشل (تشغيل <code>51878412919</code>). لسه محتاج الدمج مع فرع الشحن <code>fix/ship</code>.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">قسم النواقص</p><span class="badge b-gold">جاري</span></div>
+        <p>القسم اتعمل واختباراته نجحت، وناقص صورة من القسم نفسه وهو فيه بيانات حقيقية قبل ما نعتبره خلص.</p>
+        <p class="ev">الدليل: تشغيل القبول <code>51877774545</code> على <code>73b79d1</code> نجح (اختبارات الوحدة + الفحوصات الثابتة).</p>
       </li>
     </ul>
   </section>
 
   <section aria-label="لسه">
-    <h2>⏳ لسه ما اتعملش <span class="badge b-blue">8 بنود</span></h2>
+    <h2>⏳ لسه ما اتعملش <span class="badge b-blue">7 بنود</span></h2>
     <ul class="items">
       <li class="item">
         <div class="item-head"><p class="item-name">الخط الكبير في 5 شاشات</p><span class="badge b-blue">لسه</span></div>
@@ -168,10 +173,6 @@ footer a{color:var(--blue)}
         <div class="item-head"><p class="item-name">صفحة الويب</p><span class="badge b-blue">لسه</span></div>
         <p>تحديث صفحة الويب يتنشر، واسم «ليزر» يتغير في مكانه.</p>
       </li>
-      <li class="item">
-        <div class="item-head"><p class="item-name">قسم النواقص</p><span class="badge b-blue">لسه</span></div>
-        <p>قسم النواقص في التطبيق لسه ما اتعملش.</p>
-      </li>
     </ul>
   </section>
 
@@ -197,7 +198,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-26T03:47:00+02:00',
+    publishedAt: '2026-12-26T03:56:00+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
