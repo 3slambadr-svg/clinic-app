@@ -68,6 +68,16 @@ li.item:last-child{border-bottom:0;padding-bottom:2px}
 .api-note{margin:8px 0 0;font-size:.8rem;color:var(--muted)}
 footer{color:var(--muted);font-size:.82rem;text-align:center;line-height:1.8;padding:2px 6px}
 footer a{color:var(--blue)}
+.measured{border:2px solid #d9c48a;background:#fffdf6}
+.measured h2{color:#7a4d05}
+.m-row{padding:9px 0;border-bottom:1px solid #efe3c6}
+.m-row:last-of-type{border-bottom:0}
+.m-k{display:block;font-weight:900;font-size:.92rem;margin-bottom:2px;color:#7a4d05}
+.m-row p{margin:0;font-size:.93rem;color:#3f555d}
+.m-old .m-k{color:#8a5206}
+.m-none .m-k{color:#9c2b22}
+.m-note{margin:8px 0 0;font-size:.86rem;font-weight:800;color:#7a4d05;background:#fff4dc;border-radius:10px;padding:8px 10px}
+.flag{font-size:.75rem;font-weight:800;color:#8a5206;background:#fff4dc;border:1px solid #f0dcae;border-radius:999px;padding:1px 8px;white-space:nowrap}
 @media(max-width:400px){
   main{width:calc(100% - 16px);padding-top:12px}
   section{padding:13px 14px}
@@ -87,6 +97,23 @@ footer a{color:var(--blue)}
 
   <h1>متابعة شغل تطبيق العيادة</h1>
 
+  <section class="measured" aria-label="إيه اللي متقاس على إيه">
+    <h2>إيه اللي متقاس على النسخة، وإيه اللي لسه</h2>
+    <div class="m-row">
+      <span class="m-k">متقاس على النسخة (<code>4ce49b6</code>)</span>
+      <p>الكود بيتبني، و146 اختبار بيمشوا من غير ولا فشل (تشغيل <code>527</code>)، والفحوصات الثابتة عدّت. وفيه 97 اختبار على محاكي حقيقي — 7 فيهم فاشلين على pixel5، و6 على الشاشة الصغيرة، و7 على الخط الكبير.</p>
+    </div>
+    <div class="m-row m-old">
+      <span class="m-k">متقاس على نسخة قديمة</span>
+      <p>كل أرقام البوابة اللي شفتها الليلة (C20 وC21 وC24) اتقاست على شجرة أقدم، مش على النسخة. والدفعة في الشاشة الصغيرة: الفحص كان على شجرة أقدم، ولسه ماتقاسش على النسخة.</p>
+    </div>
+    <div class="m-row m-none">
+      <span class="m-k">لسه ماتقاسش</span>
+      <p>البوابة نفسها على النسخة. مفيش ولا تشغيل ليها.</p>
+    </div>
+    <p class="m-note">البوابة بتمشي على النسخة لما تطلع على main. لحد ساعتها أي أخضر منها هو مؤشر، مش نتيجة.</p>
+  </section>
+
   <section class="clock" aria-label="وقت الصفحة">
     <div class="row"><span class="k">الساعة دلوقتي</span><span class="v" id="clockNow">—</span></div>
     <div class="row"><span class="k">الصفحة دي اتكتبت</span><span class="v" id="pageStamp">—</span></div>
@@ -99,13 +126,13 @@ footer a{color:var(--blue)}
   </section>
 
   <section class="counts" aria-label="الحصيلة">
-    <div class="count c-done"><b>6</b><span>خلص</span></div>
+    <div class="count c-done"><b>5</b><span>خلص</span></div>
     <div class="count c-work"><b>4</b><span>شغالين عليه</span></div>
-    <div class="count c-left"><b>6</b><span>لسه</span></div>
+    <div class="count c-left"><b>10</b><span>لسه</span></div>
   </section>
 
   <section aria-label="خلص">
-    <h2>✅ خلص واتأكدنا منه <span class="badge b-green">6 بنود</span></h2>
+    <h2>✅ خلص واتأكدنا منه <span class="badge b-green">5 بنود</span></h2>
     <ul class="items">
       <li class="item">
         <div class="item-head"><p class="item-name">قاعدة الفلوس</p><span class="badge b-green">خلص</span></div>
@@ -129,13 +156,7 @@ footer a{color:var(--blue)}
         <p>والكاش بقى بيتكسر صح، فالتليفون مابقاش يفضل شايل النسخة القديمة.</p>
         <p class="ev">الدليل: الصفحة اللايف بتقدّم <code>app.js?v=20261226AA</code>، والسكريبت نفسه بيقول <code>1.0.21 · 20261226AA</code>.</p>
       </li>
-      <li class="item">
-        <div class="item-head"><p class="item-name">الدفعة في الشاشات الصغيرة — مش عيب</p><span class="badge b-green">اتأكدنا</span></div>
-        <p>الفحص كان بيقرا الشاشة من غير ما يعمل scroll، والدفعة كانت متسجلة والبرنامج قال كده بنفسه: «تحصيل النهاردة 50 ج.م · دفعة واحدة»، «3 دفعات مسجلة»، والسطر نفسه «اتحفظ على الجهاز — مستني يتبعت للسحابة».</p>
-        <p>يعني الفلوس اتقبضت واتسجلت — والفحص هو اللي غلط، مش التطبيق.</p>
-        <p class="ev">الدليل: نتيجة الفحص <code>results/C20/verdict.json</code>، تشغيل <code>51877811926</code>، لِين api34-small على <code>cf1035dd</code> — السطور 0 قبل و0 بعد، لكن نصوص الشاشة المسجلة في نفس اللحظة بتقول إن الدفعة موجودة.</p>
-      </li>
-      <li class="item">
+            <li class="item">
         <div class="item-head"><p class="item-name">زر الدخول في الشاشات الصغيرة</p><span class="badge b-green">خلص</span></div>
         <p>الزر بقى جنب خانة الباسورد بدل ما يختفي تحت الكيبورد.</p>
         <p>الإثبات على نفس اللين اللي كان بيفشل: على api34-small الزر بقى بيظهر كزرار، وفي شجرة الشاشة بقى فيه نود «دخول» عند <code>[96,391][160,430]</code> جوه زر قابل للضغط — وهو مكانش موجود خالص قبل كده.</p>
@@ -167,14 +188,30 @@ footer a{color:var(--blue)}
         <div class="item-head"><p class="item-name">٣ فروق بين الصفحة والتطبيق</p><span class="badge b-red">جديد</span></div>
         <p>مختبر الأجهزة لقى تلات فروق حقيقية: متابعة متسجلة من الصفحة بتظهر في التطبيق فاضية بدل اسم المريض، و«حضر» في الصفحة بتحط المريض في طابور النهاردة وفي التطبيق لأ، وحجز شغال وحجز ملغي التطبيق مش بيحسبهم حجز واحد.</p>
         <p>التلاتة بيتصلحوا في التطبيق دلوقتي.</p>
-        <p class="ev">الدليل: تقرير مختبر الأجهزة الليلة على <code>cf1035dd</code>.</p>
+        <p class="ev">الدليل: تقرير مختبر الأجهزة الليلة على <code>cf1035dd</code> — <span class="flag">مؤشر</span> اتقاس على شجرة أقدم، مش على النسخة.</p>
       </li>
     </ul>
   </section>
 
   <section aria-label="لسه">
-    <h2>⏳ لسه ما اتعملش <span class="badge b-blue">6 بنود</span></h2>
+    <h2>⏳ لسه ما اتعملش <span class="badge b-blue">10 بنود</span></h2>
     <ul class="items">
+      <li class="item">
+        <div class="item-head"><p class="item-name">حجز المتابعة مش بيظهر في طابور النهارده</p><span class="badge b-red">جديد</span></div>
+        <p>لما بتعمل حجز متابعة، الحجز مش بيبان في طابور النهارده زي ما المفروض.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">تاريخ الحجز في الديالوج مش بالأرقام</p><span class="badge b-red">جديد</span></div>
+        <p>خانة التاريخ في نافذة الحجز بتطلع بشكل مش أرقام، وانت عايز التواريخ أرقام.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">أسماء الشريط السفلي بتتقص عند تكبير الخط</p><span class="badge b-red">جديد</span></div>
+        <p>لما الخط يكبر، أسماء الشريط اللي تحت بتتقص ومابتبانش كاملة.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">البيانات الطويلة بتكسر الشاشة</p><span class="badge b-red">جديد</span></div>
+        <p>في ٣ حالات، لما البيانات تبقى طويلة الشاشة بتتكسر ومابتبانش صح.</p>
+      </li>
       <li class="item">
         <div class="item-head"><p class="item-name">ورقة الروشتة العربية</p><span class="badge b-red">جديد</span></div>
         <p>الورقة بقت بتتكمل وتطلع الملخص والنسخ وحجم الورق، بس الـ PDF مش بينزل على الجهاز.</p>
@@ -211,7 +248,7 @@ footer a{color:var(--blue)}
 
   <section aria-label="مختبر الأجهزة">
     <h2>مختبر الأجهزة الليلة</h2>
-    <p style="margin:0;font-size:.95rem;color:#3f555d">جهازين عدّوا الفحص كامل (api35 وpixel5) بنتيجة 41 نجاح و0 فشل و1 متخطي.</p>
+    <p style="margin:0;font-size:.95rem;color:#3f555d">جهازين عدّوا الفحص كامل (api35 وpixel5) بنتيجة 41 نجاح و0 فشل و1 متخطي <span class="flag">مؤشر</span></p>
     <p style="margin:6px 0 0;font-size:.85rem;color:var(--muted);font-weight:700">وفي اختبارين على الأجهزة متعطلين لأن السيرفر مش بيشغّل Firestore emulator — متسجلين كده، مش محسوبين أحمر. المختبر اللي فيه جهاز شاهد بيعدّي هو مختبر ليه معنى لما يقول أحمر.</p>
   </section>
 
@@ -220,6 +257,7 @@ footer a{color:var(--blue)}
     <div class="row"><span class="k">fix/money-strict</span><span class="v" id="br-money">—</span></div>
     <div class="row"><span class="k">lanes/offline-fa6b29a</span><span class="v" id="br-offline">—</span></div>
     <div class="row"><span class="k">fix/ship</span><span class="v" id="br-ship">—</span></div>
+    <div class="row"><span class="k">fix/integration</span><span class="v" id="br-integration">—</span></div>
     <div class="row"><span class="k">fix/combined</span><span class="v" id="br-combined">—</span></div>
     <p class="api-note" id="apiNote">بنقارن الفرع اللي على جيت هاب دلوقتي باللي الصفحة اتكتبت عليه. لو الفرع اتحرك بعد كده، هيظهر جنبه إن فيه شغل جديد.</p>
   </section>
@@ -237,12 +275,13 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-26T04:40:00+02:00',
+    publishedAt: '2026-12-26T06:26:00+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
       'lanes/offline-fa6b29a': 'f9d8a7e',
       'fix/ship': '89f6098',
+      'fix/integration': '4ce49b6',
       'fix/combined': '1da7355'
     },
     // ميعاد التسليم: سيبها null لو لسه مش متحدد
@@ -256,7 +295,7 @@ footer a{color:var(--blue)}
   var clockNow = $('clockNow'), pageStamp = $('pageStamp'), refreshIn = $('refreshIn');
   var deliveryValue = $('deliveryValue'), deliveryNote = $('deliveryNote');
   var apiNote = $('apiNote'), liveBadge = $('liveBadge');
-  var brEls = { 'fix/money-strict': $('br-money'), 'lanes/offline-fa6b29a': $('br-offline'), 'fix/ship': $('br-ship'), 'fix/combined': $('br-combined') };
+  var brEls = { 'fix/money-strict': $('br-money'), 'lanes/offline-fa6b29a': $('br-offline'), 'fix/ship': $('br-ship'), 'fix/integration': $('br-integration'), 'fix/combined': $('br-combined') };
 
   var tz = 'Africa/Cairo';
   var clockFmt = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true });
