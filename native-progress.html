@@ -5,180 +5,312 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>متابعة شغل تطبيق العيادة</title>
 <style>
-:root{color-scheme:light;--bg:#f3f6f7;--card:#fff;--line:#dfe7e9;--ink:#16303a;--muted:#5e727a;--green:#117d70;--green-bg:#e5f5f1;--blue:#325f9a;--blue-bg:#edf4ff;--gold:#9a5a08;--gold-bg:#fff4dc}
+:root{
+  color-scheme:light;
+  --bg:#f2f5f6;--card:#fff;--line:#dde6e8;--ink:#152b34;--muted:#5b7078;
+  --green:#0f7a63;--green-bg:#e4f4ee;--green-line:#bfe6da;
+  --gold:#8a5206;--gold-bg:#fff5de;--gold-line:#f0dcae;
+  --blue:#2d5b95;--blue-bg:#eef4fd;--blue-line:#d3e1f4;
+  --red:#9c2b22;--red-bg:#fdecea;--red-line:#f4c9c3;
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:"Cairo","Segoe UI",Tahoma,system-ui,sans-serif;font-size:16px;line-height:1.7}
-main{width:min(100% - 24px,640px);margin:0 auto;padding:18px 0 30px}
-h1{font-size:1.3rem;line-height:1.5;margin:0 0 12px}
-.deadline{background:#0b6259;color:#fff;border:0;padding:16px 17px;box-shadow:0 5px 18px #0b625933}
-.deadline h2{color:#fff;font-size:1rem;text-align:center;margin:0 0 4px}
-.deadline-time{display:block;text-align:center;font-size:1.18rem;line-height:1.45;font-weight:900;white-space:nowrap;direction:rtl;color:#fff}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Cairo","Segoe UI",Tahoma,system-ui,sans-serif;font-size:16px;line-height:1.75;-webkit-text-size-adjust:100%}
+main{width:min(100% - 22px,660px);margin:0 auto;padding:16px 0 34px}
+h1{font-size:1.28rem;line-height:1.5;margin:0 0 12px}
 section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:15px 17px;margin:0 0 12px;box-shadow:0 3px 12px #17323a0a}
-h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
-.counts{padding:7px 17px}
-.count-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
-.count-row:last-child{border-bottom:0}
-.count-num{font-family:"Noto Sans Arabic","Cairo","Segoe UI",Tahoma,system-ui,sans-serif;font-size:1.45rem;font-weight:900;color:var(--green);min-width:2.3em}
-.count-label{flex:1;font-weight:700}
-.items{list-style:none;margin:0;padding:0}
-.item{padding:11px 0;border-bottom:1px solid var(--line)}
-.item:last-child{border-bottom:0;padding-bottom:0}
+h2{font-size:1.02rem;margin:0 0 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.badge{font-size:.72rem;font-weight:700;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.b-green{color:var(--green);background:var(--green-bg);border:1px solid var(--green-line)}
+.b-gold{color:var(--gold);background:var(--gold-bg);border:1px solid var(--gold-line)}
+.b-blue{color:var(--blue);background:var(--blue-bg);border:1px solid var(--blue-line)}
+.b-red{color:var(--red);background:var(--red-bg);border:1px solid var(--red-line)}
+
+/* الشريط اللي فوق */
+.ship{background:#8c2f27;color:#fff;border:0;padding:15px 17px;box-shadow:0 6px 20px #8c2f2733}
+.ship h2{color:#fff;margin:0 0 6px;font-size:1.05rem}
+.ship p{margin:0;font-size:.95rem;color:#ffe9e5;line-height:1.7}
+.ship .ver{display:block;font-weight:900;font-size:1.1rem;color:#fff;margin-top:4px}
+
+/* الساعة */
+.clock{background:var(--green-bg);border-color:var(--green-line)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid #cbe8dd}
+.row:last-child{border-bottom:0}
+.row .k{color:var(--muted);font-weight:600}
+.row .v{font-weight:800;color:var(--green);white-space:nowrap;font-size:1.03rem}
+.delivery{background:var(--gold-bg);border-color:var(--gold-line)}
+.delivery .v{color:var(--gold)}
+.delivery .note{margin:6px 0 0;color:var(--gold);font-size:.85rem;font-weight:700}
+
+/* الأرقام */
+.counts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:12px}
+.count{text-align:center;border-radius:14px;padding:10px 6px}
+.count b{display:block;font-size:1.6rem;line-height:1.2}
+.count span{font-size:.8rem;font-weight:700}
+.c-done{background:var(--green-bg);color:var(--green)}
+.c-work{background:var(--gold-bg);color:var(--gold)}
+.c-left{background:var(--blue-bg);color:var(--blue)}
+
+/* البنود */
+ul.items{list-style:none;margin:0;padding:0}
+li.item{padding:12px 0;border-bottom:1px solid var(--line)}
+li.item:last-child{border-bottom:0;padding-bottom:2px}
 .item-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.item-name{font-size:1rem;font-weight:800;margin:0}
-.state{flex:0 0 auto;font-size:.75rem;font-weight:700;padding:2px 9px;border-radius:999px;white-space:nowrap}
-.done{color:#136b42;background:#e8f6ee}
-.ready{color:var(--blue);background:var(--blue-bg)}
-.work{color:var(--gold);background:var(--gold-bg)}
-.item p{margin:4px 0 0;color:var(--muted);font-size:.95rem}
-.now{background:var(--green-bg);border-color:#c5e8df}
-.ready-group{background:#f7faff;border-color:#d6e2f4}
-.work-group{background:#fffaf0;border-color:#f0dfb6}
-.wait{background:#fffaf0;border-color:#f0dfb6}
-.stamp{display:block;font-weight:800;font-size:1.05rem}
-.clock{background:var(--green-bg);border-color:#c5e8df}
-.clock-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #c5e8df}
-.clock-row:last-of-type{border-bottom:0}
-.clock-label{color:var(--muted);font-weight:600}
-.clock-value{font-size:1.04rem;font-weight:800;color:var(--green);white-space:nowrap}
-.clock-note{margin:5px 0 0;color:var(--gold);font-size:.85rem;font-weight:700}
-@media(max-width:380px){main{width:calc(100% - 18px);padding-top:13px}section{padding:13px 14px}.item p{font-size:.92rem}.state{font-size:.69rem;padding:2px 7px}}
-@media(max-width:520px){.deadline{padding:13px 8px}.deadline-time{font-size:clamp(11px,3.5vw,14px)}}
-@media(max-width:380px){.deadline{padding:13px 6px}.deadline-time{font-size:clamp(10px,3.5vw,13px)}}
+.item-name{margin:0;font-size:1rem;font-weight:800}
+.item p{margin:5px 0 0;color:#3f555d;font-size:.95rem}
+.ev{margin:6px 0 0;font-size:.8rem;color:var(--muted);font-weight:700}
+.ev code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;direction:ltr;display:inline-block;background:#f1f4f5;border-radius:6px;padding:0 5px;font-size:.78rem}
+
+/* الفروع */
+.branches .row .v{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;direction:ltr;font-size:.85rem;color:var(--ink)}
+.branches .row .k{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;direction:ltr;font-size:.82rem}
+.moved{color:var(--gold);font-weight:800;font-size:.78rem}
+.same{color:var(--green);font-weight:700;font-size:.78rem}
+.api-note{margin:8px 0 0;font-size:.8rem;color:var(--muted)}
+footer{color:var(--muted);font-size:.82rem;text-align:center;line-height:1.8;padding:2px 6px}
+footer a{color:var(--blue)}
+@media(max-width:400px){
+  main{width:calc(100% - 16px);padding-top:12px}
+  section{padding:13px 14px}
+  .item p{font-size:.93rem}
+  .count b{font-size:1.4rem}
+}
 </style>
 </head>
 <body>
 <main>
-  <section class='deadline' aria-label='موعد التسليم'>
-    <h2>موعد التسليم</h2>
-    <span class='deadline-time'>ميعاد التسليم لسه مش متحدد</span>
+
+  <section class="ship" aria-label="حالة النسخة على تليفونك">
+    <h2>مفيش تحديث جديد على تليفونك</h2>
+    <p>كل اللي تحت لسه بيتعمل، ومحدش بعتلك نسخة جديدة.</p>
+    <span class="ver">النسخة اللي عندك: 1.2.84 — اتبعتت 23/12 الساعة 11:21 مساءً</span>
   </section>
+
   <h1>متابعة شغل تطبيق العيادة</h1>
-  <section class='clock' aria-label='وقت الصفحة'>
-    <div class='clock-row'><span class='clock-label'>الساعة دلوقتي</span><time class='clock-value' id='clockNow'>الساعة</time></div>
-    <div class='clock-row'><span class='clock-label'>آخر تحديث</span><time class='clock-value' id='clockLast'>الوقت</time></div>
-    <div class='clock-row'><span class='clock-label'>التحديث الجاي بعد</span><time class='clock-value' id='refreshCountdown'>١:٠٠</time></div>
-    <p class='clock-note' id='refreshDue' hidden>التحديث مستني</p>
+
+  <section class="clock" aria-label="وقت الصفحة">
+    <div class="row"><span class="k">الساعة دلوقتي</span><span class="v" id="clockNow">—</span></div>
+    <div class="row"><span class="k">الصفحة دي اتكتبت</span><span class="v" id="pageStamp">—</span></div>
+    <div class="row"><span class="k">التحديث الجاي بعد</span><span class="v" id="refreshIn">—</span></div>
   </section>
-  <section>
-    <h2>متأكدين منه على جهاز حقيقي: 2 من 21، من ضمن الـ16 اللي الكود موجود فيها</h2>
-    <ul class='items'>
-      <li class='item'>إلغاء الحجز</li>
-      <li class='item'>مسح ملف المريض كله</li>
+
+  <section class="delivery" aria-label="ميعاد التسليم">
+    <div class="row"><span class="k">ميعاد التسليم</span><span class="v" id="deliveryValue">لسه مش متحدد</span></div>
+    <p class="note" id="deliveryNote">لما الفريق يحدد ميعاد، هيظهر هنا بالعد التنازلي.</p>
+  </section>
+
+  <section class="counts" aria-label="الحصيلة">
+    <div class="count c-done"><b>2</b><span>خلص</span></div>
+    <div class="count c-work"><b>2</b><span>شغالين عليه</span></div>
+    <div class="count c-left"><b>8</b><span>لسه</span></div>
+  </section>
+
+  <section aria-label="خلص">
+    <h2>✅ خلص واتأكدنا منه <span class="badge b-green">2 بند</span></h2>
+    <ul class="items">
+      <li class="item">
+        <div class="item-head"><p class="item-name">قاعدة الفلوس</p><span class="badge b-green">خلص</span></div>
+        <p>الزيارة بقت بتحسب الدفعات المتسجلة عليها هي بس. الدفعة اللي على حساب المريض مبقتش تخلي الزيارة تبان نص مدفوعة.</p>
+        <p class="ev">الدليل: كوميت <code>cf1035d</code> على فرع <code>fix/money-strict</code> — تشغيل الاختبارات: 128 اختبار، 0 فشل (<code>run 51860623251</code>).</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">رفع نتيجة اختبار الجهاز</p><span class="badge b-green">خلص</span></div>
+        <p>الملف اللي بيرفع نتيجة اختبار الجهاز كان بيقرا مسار غلط، فماكانش بيرفع حاجة. اتصلح وبقى يرفع الملفات كلها.</p>
+        <p class="ev">الدليل: كوميت <code>6bd308a</code> على فرع <code>lanes/offline-fa6b29a</code> — المسار بقى <code>app/build/outputs/androidTest-results/**</code>.</p>
+      </li>
     </ul>
   </section>
-  <section>
-    <h2>مبني: 16 من 21</h2>
-    <p>الكود موجود، ولسه بيتختبر.</p>
+
+  <section aria-label="جاري">
+    <h2>🔄 شغالين عليه دلوقتي <span class="badge b-gold">2 بند</span></h2>
+    <ul class="items">
+      <li class="item">
+        <div class="item-head"><p class="item-name">الدفعة من غير نت</p><span class="badge b-gold">جاري</span></div>
+        <p>تسجيل دفعة والتطبيق مش عليه نت، وتفضل محفوظة لحد ما النت يرجع وتطلع في مكانها.</p>
+        <p class="ev">الدليل: فرع <code>lanes/offline-fa6b29a</code> اتحرك الساعة 3:29 الليلة (<code>f9d8a7e</code>).</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">حساب الحجز من شاشة الحجوزات</p><span class="badge b-gold">جاري</span></div>
+        <p>تحسب الحجز وتقفله من شاشة الحجوزات نفسها، من غير ما تنقل لشاشة الدفع.</p>
+        <p class="ev">قيد التأكيد: آخر حركة على فرع <code>lanes/bookings-probe</code> كانت 25/12 الساعة 2:21 مساءً.</p>
+      </li>
+    </ul>
   </section>
-  <section>
-    <h2>لسه ناقص: 5 بنود.</h2>
+
+  <section aria-label="لسه">
+    <h2>⏳ لسه ما اتعملش <span class="badge b-blue">8 بنود</span></h2>
+    <ul class="items">
+      <li class="item">
+        <div class="item-head"><p class="item-name">الخط الكبير في 5 شاشات</p><span class="badge b-blue">لسه</span></div>
+        <p>الخط طلع كبير في ٥ شاشات، ولسه محدش عرف السبب.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">قواعد الأمان</p><span class="badge b-red">مستني منك</span></div>
+        <p>نسخة جديدة من قواعد الأمان جاهزة، بس مش هتتنشر غير لما تشوف الفرق بينها وبين اللي شغالة دلوقتي.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">الضغط مرتين</p><span class="badge b-blue">لسه</span></div>
+        <p>الضغط مرتين بيعمل حجزين أو دفعتين بدل واحدة.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">خيارين الحذف في الزيارة</p><span class="badge b-blue">لسه</span></div>
+        <p>في الزيارة فيه خيارين حذف، ولازم يفضل واحد بس.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">زر الدخول في الشاشات الصغيرة</p><span class="badge b-blue">لسه</span></div>
+        <p>زر الدخول مش باين صح في الشاشات الصغيرة.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">٣ أسئلة محتاجة صور</p><span class="badge b-red">مستني منك</span></div>
+        <p>محتاجين منك ٣ صور: البار في شاشة القفل، التليفون في ملف المريض، واسم «ليزر» بيتكتب إزاي.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">صفحة الويب</p><span class="badge b-blue">لسه</span></div>
+        <p>تحديث صفحة الويب يتنشر، واسم «ليزر» يتغير في مكانه.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">قسم النواقص</p><span class="badge b-blue">لسه</span></div>
+        <p>قسم النواقص في التطبيق لسه ما اتعملش.</p>
+      </li>
+    </ul>
   </section>
-  <section>
-    <p>فيه فحوصات على أجهزة حقيقية بتفشل من قبل النهارده، وبنراجعها دلوقتي.</p>
+
+  <section class="branches" aria-label="الفروع">
+    <h2>الفروع على جيت هاب <span class="badge b-blue" id="liveBadge">بيتقرا دلوقتي</span></h2>
+    <div class="row"><span class="k">fix/money-strict</span><span class="v" id="br-money">—</span></div>
+    <div class="row"><span class="k">lanes/offline-fa6b29a</span><span class="v" id="br-offline">—</span></div>
+    <div class="row"><span class="k">lanes/bookings-probe</span><span class="v" id="br-bookings">—</span></div>
+    <p class="api-note" id="apiNote">بنقارن الفرع اللي على جيت هاب دلوقتي باللي الصفحة اتكتبت عليه. لو الفرع اتحرك بعد كده، هيظهر جنبه إن فيه شغل جديد.</p>
   </section>
-  <section>
-    <p>التطبيق لسه مش جاهز يتنقل عليه العيادة.</p>
-  </section>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>متابعة شغل تطبيق العيادة</title>
-<style>
-:root{color-scheme:light;--bg:#f3f6f7;--card:#fff;--line:#dfe7e9;--ink:#16303a;--muted:#5e727a;--green:#117d70;--green-bg:#e5f5f1;--blue:#325f9a;--blue-bg:#edf4ff;--gold:#9a5a08;--gold-bg:#fff4dc}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:"Cairo","Segoe UI",Tahoma,system-ui,sans-serif;font-size:16px;line-height:1.7}
-main{width:min(100% - 24px,640px);margin:0 auto;padding:18px 0 30px}
-h1{font-size:1.3rem;line-height:1.5;margin:0 0 12px}
-.deadline{background:#0b6259;color:#fff;border:0;padding:16px 17px;box-shadow:0 5px 18px #0b625933}
-.deadline h2{color:#fff;font-size:1rem;text-align:center;margin:0 0 4px}
-.deadline-time{display:block;text-align:center;font-size:1.18rem;line-height:1.45;font-weight:900;white-space:nowrap;direction:rtl;color:#fff}
-section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:15px 17px;margin:0 0 12px;box-shadow:0 3px 12px #17323a0a}
-h2{font-size:1rem;margin:0 0 8px;color:var(--green)}
-.counts{padding:7px 17px}
-.count-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
-.count-row:last-child{border-bottom:0}
-.count-num{font-family:"Noto Sans Arabic","Cairo","Segoe UI",Tahoma,system-ui,sans-serif;font-size:1.45rem;font-weight:900;color:var(--green);min-width:2.3em}
-.count-label{flex:1;font-weight:700}
-.items{list-style:none;margin:0;padding:0}
-.item{padding:11px 0;border-bottom:1px solid var(--line)}
-.item:last-child{border-bottom:0;padding-bottom:0}
-.item-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.item-name{font-size:1rem;font-weight:800;margin:0}
-.state{flex:0 0 auto;font-size:.75rem;font-weight:700;padding:2px 9px;border-radius:999px;white-space:nowrap}
-.done{color:#136b42;background:#e8f6ee}
-.ready{color:var(--blue);background:var(--blue-bg)}
-.work{color:var(--gold);background:var(--gold-bg)}
-.item p{margin:4px 0 0;color:var(--muted);font-size:.95rem}
-.now{background:var(--green-bg);border-color:#c5e8df}
-.ready-group{background:#f7faff;border-color:#d6e2f4}
-.work-group{background:#fffaf0;border-color:#f0dfb6}
-.wait{background:#fffaf0;border-color:#f0dfb6}
-.stamp{display:block;font-weight:800;font-size:1.05rem}
-.clock{background:var(--green-bg);border-color:#c5e8df}
-.clock-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #c5e8df}
-.clock-row:last-of-type{border-bottom:0}
-.clock-label{color:var(--muted);font-weight:600}
-.clock-value{font-size:1.04rem;font-weight:800;color:var(--green);white-space:nowrap}
-.clock-note{margin:5px 0 0;color:var(--gold);font-size:.85rem;font-weight:700}
-@media(max-width:380px){main{width:calc(100% - 18px);padding-top:13px}section{padding:13px 14px}.item p{font-size:.92rem}.state{font-size:.69rem;padding:2px 7px}}
-@media(max-width:520px){.deadline{padding:13px 8px}.deadline-time{font-size:clamp(11px,3.5vw,14px)}}
-@media(max-width:380px){.deadline{padding:13px 6px}.deadline-time{font-size:clamp(10px,3.5vw,13px)}}
-</style>
-</head>
-<body>
-<section>
-    <h2>آخر تحديث</h2>
-    <time class='stamp' id='pageUpdated' datetime='2026-12-25T14:24:32+02:00'>25/12</time>
-  </section>
-</main><script>
+
+  <footer>
+    كل بند مكتوب جنبه دليله: كوميت أو فرع أو تشغيل اختبارات.<br>
+    اللي لسه بنتأكد منه مكتوب عليه «قيد التأكيد».<br>
+    الصفحة بتحدّث نفسها كل دقيقة، من غير ما تعمل حاجة.
+  </footer>
+
+</main>
+<script>
 (function () {
-  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-  const updated = document.getElementById('pageUpdated');
-  const nowView = document.getElementById('clockNow');
-  const lastView = document.getElementById('clockLast');
-  const countdown = document.getElementById('refreshCountdown');
-  const due = document.getElementById('refreshDue');
-  const updatedAt = new Date(updated.dateTime).getTime();
-  const cycleStart = Date.now();
-  const nextUpdateAt = cycleStart + 60 * 1000;
-  const timeOptions = {timeZone:'Africa/Cairo', hour:'numeric', minute:'2-digit', hour12:true};
-  const currentTime = new Intl.DateTimeFormat('ar-EG-u-nu-arab', {...timeOptions, second:'2-digit'});
-  const shortTime = new Intl.DateTimeFormat('ar-EG-u-nu-arab', timeOptions);
-  const arabicDigits = value => String(value).replace(/[0-9]/g, digit => '٠١٢٣٤٥٦٧٨٩'[Number(digit)]);
-  let reloadStarted = false;
+  'use strict';
+
+  // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
+  var SNAPSHOT = {
+    publishedAt: '2026-12-26T03:45:00+02:00',
+    repo: '3slambadr-svg/my-clinic-android',
+    branches: {
+      'fix/money-strict': 'cf1035d',
+      'lanes/offline-fa6b29a': 'f9d8a7e',
+      'lanes/bookings-probe': 'ffef5a4'
+    },
+    // ميعاد التسليم: سيبها null لو لسه مش متحدد
+    deliveryTarget: null
+  };
+
+  var REFRESH_SECONDS = 60;
+  var API_THROTTLE_MS = 10 * 60 * 1000;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var clockNow = $('clockNow'), pageStamp = $('pageStamp'), refreshIn = $('refreshIn');
+  var deliveryValue = $('deliveryValue'), deliveryNote = $('deliveryNote');
+  var apiNote = $('apiNote'), liveBadge = $('liveBadge');
+  var brEls = { 'fix/money-strict': $('br-money'), 'lanes/offline-fa6b29a': $('br-offline'), 'lanes/bookings-probe': $('br-bookings') };
+
+  var tz = 'Africa/Cairo';
+  var clockFmt = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true });
+  var stampFmt = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: tz, day: '2-digit', month: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true });
+  var publishedAt = new Date(SNAPSHOT.publishedAt).getTime();
+  var nextRefreshAt = Date.now() + REFRESH_SECONDS * 1000;
+  var reloading = false;
+
+  // استرجاع مكان التمرير بعد التحديث
   try {
-    const savedScroll = sessionStorage.getItem('progressScrollY');
-    if (savedScroll !== null) {
-      window.addEventListener('load', () => {
-        window.scrollTo(0, Number(savedScroll));
+    var savedY = sessionStorage.getItem('progressScrollY');
+    if (savedY !== null) {
+      window.addEventListener('load', function () {
+        window.scrollTo(0, Number(savedY));
         sessionStorage.removeItem('progressScrollY');
-      }, {once:true});
+      }, { once: true });
     }
-  } catch (_) {}
-  function updateClock() {
-    const now = new Date();
-    nowView.textContent = currentTime.format(now);
-    lastView.textContent = shortTime.format(new Date(updatedAt));
-    const remaining = nextUpdateAt - Date.now();
-    if (remaining <= 0) {
-      countdown.textContent = '٠:٠٠';
-      due.hidden = true;
-      if (!reloadStarted) {
-        reloadStarted = true;
-        try { sessionStorage.setItem('progressScrollY', String(window.scrollY)); } catch (_) {}
-        window.setTimeout(() => window.location.replace(window.location.pathname + '?t=' + Date.now()), 150);
+  } catch (e) {}
+
+  pageStamp.textContent = stampFmt.format(new Date(publishedAt));
+
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+
+  function tick() {
+    var now = Date.now();
+    clockNow.textContent = clockFmt.format(new Date(now));
+
+    var left = Math.ceil((nextRefreshAt - now) / 1000);
+    if (left <= 0) {
+      refreshIn.textContent = '0:00';
+      if (!reloading) {
+        reloading = true;
+        try { sessionStorage.setItem('progressScrollY', String(window.scrollY)); } catch (e) {}
+        window.setTimeout(function () {
+          window.location.replace(window.location.pathname + '?t=' + Date.now());
+        }, 120);
       }
       return;
     }
-    const totalSeconds = Math.ceil(remaining / 1000);
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = String(totalSeconds % 60).padStart(2, '0');
-    countdown.textContent = arabicDigits(minutes) + ':' + arabicDigits(seconds);
-    due.hidden = true;
+    refreshIn.textContent = Math.floor(left / 60) + ':' + two(left % 60);
+
+    if (SNAPSHOT.deliveryTarget) {
+      deliveryNote.textContent = 'باقي على ميعاد التسليم اللي الفريق حاططه.';
+      var t = new Date(SNAPSHOT.deliveryTarget).getTime() - now;
+      if (t <= 0) {
+        deliveryValue.textContent = 'وصل ميعاد التسليم';
+        deliveryNote.textContent = 'بنشوف آخر حالة دلوقتي.';
+      } else {
+        var h = Math.floor(t / 3600000), m = Math.floor((t % 3600000) / 60000), s = Math.floor((t % 60000) / 1000);
+        deliveryValue.textContent = h + ':' + two(m) + ':' + two(s) + ' باقي';
+      }
+    }
   }
-  updateClock();
-  window.setInterval(updateClock, 1000);
+  tick();
+  window.setInterval(tick, 1000);
+
+  // ===== قراءة الفروع من جيت هاب =====
+  function renderBranches(map) {
+    Object.keys(brEls).forEach(function (name) {
+      var el = brEls[name];
+      if (!el) return;
+      var live = map[name];
+      var shot = SNAPSHOT.branches[name];
+      if (!live) { el.textContent = shot || '—'; return; }
+      if (shot && live.indexOf(shot) !== 0 && shot.indexOf(live) !== 0) {
+        el.innerHTML = live + ' <span class="moved">اتحرك بعد كده</span>';
+      } else {
+        el.innerHTML = live + ' <span class="same">زي الصفحة</span>';
+      }
+    });
+    liveBadge.textContent = 'متقري من جيت هاب';
+    apiNote.textContent = 'الفرع اللي على جيت هاب دلوقتي، مقارنة باللي الصفحة اتكتبت عليه. «اتحرك بعد كده» معناه فيه شغل جديد لسه ما دخلش الصفحة.';
+  }
+
+  function loadBranches() {
+    var cached = null;
+    try { cached = JSON.parse(localStorage.getItem('progressBranchesV1') || 'null'); } catch (e) {}
+    if (cached && cached.at && (Date.now() - cached.at) < API_THROTTLE_MS) { renderBranches(cached.map); return; }
+
+    fetch('https://api.github.com/repos/' + SNAPSHOT.repo + '/branches?per_page=100', { headers: { 'Accept': 'application/vnd.github+json' } })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function (list) {
+        var map = {};
+        (list || []).forEach(function (b) {
+          if (b && b.name && b.commit && b.commit.sha) map[b.name] = b.commit.sha.slice(0, 7);
+        });
+        try { localStorage.setItem('progressBranchesV1', JSON.stringify({ at: Date.now(), map: map })); } catch (e) {}
+        renderBranches(map);
+      })
+      .catch(function () {
+        liveBadge.textContent = 'مش قادرين نقرا جيت هاب دلوقتي';
+        apiNote.textContent = 'القراءة من جيت هاب مش شغالة دلوقتي. الأرقام المكتوبة فوق هي آخر حاجة اتأكدنا منها وقت كتابة الصفحة.';
+      });
+  }
+
+  if ('requestIdleCallback' in window) { window.requestIdleCallback(loadBranches, { timeout: 3000 }); }
+  else { window.setTimeout(loadBranches, 1200); }
 })();
 </script>
 </body>
