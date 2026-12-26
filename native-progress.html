@@ -99,13 +99,13 @@ footer a{color:var(--blue)}
   </section>
 
   <section class="counts" aria-label="الحصيلة">
-    <div class="count c-done"><b>4</b><span>خلص</span></div>
+    <div class="count c-done"><b>5</b><span>خلص</span></div>
     <div class="count c-work"><b>4</b><span>شغالين عليه</span></div>
     <div class="count c-left"><b>7</b><span>لسه</span></div>
   </section>
 
   <section aria-label="خلص">
-    <h2>✅ خلص واتأكدنا منه <span class="badge b-green">4 بنود</span></h2>
+    <h2>✅ خلص واتأكدنا منه <span class="badge b-green">5 بنود</span></h2>
     <ul class="items">
       <li class="item">
         <div class="item-head"><p class="item-name">قاعدة الفلوس</p><span class="badge b-green">خلص</span></div>
@@ -128,6 +128,12 @@ footer a{color:var(--blue)}
         <p>التحديث نزل فعلاً على الصفحة: النسخة <code>20261226AA</code>، و«ليزر» بقى تالت خدمة في القايمة.</p>
         <p>والكاش بقى بيتكسر صح، فالتليفون مابقاش يفضل شايل النسخة القديمة.</p>
         <p class="ev">الدليل: الصفحة اللايف بتقدّم <code>app.js?v=20261226AA</code>، والسكريبت نفسه بيقول <code>1.0.21 · 20261226AA</code>.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">الدفعة في الشاشات الصغيرة — مش عيب</p><span class="badge b-green">اتأكدنا</span></div>
+        <p>الفحص كان بيقرا الشاشة من غير ما يعمل scroll، والدفعة كانت متسجلة والبرنامج قال كده بنفسه: «تحصيل النهاردة 50 ج.م · دفعة واحدة»، «3 دفعات مسجلة»، والسطر نفسه «اتحفظ على الجهاز — مستني يتبعت للسحابة».</p>
+        <p>يعني الفلوس اتقبضت واتسجلت — والفحص هو اللي غلط، مش التطبيق.</p>
+        <p class="ev">الدليل: نتيجة الفحص <code>results/C20/verdict.json</code>، تشغيل <code>51877811926</code>، لِين api34-small على <code>cf1035dd</code> — السطور 0 قبل و0 بعد، لكن نصوص الشاشة المسجلة في نفس اللحظة بتقول إن الدفعة موجودة.</p>
       </li>
     </ul>
   </section>
@@ -164,18 +170,18 @@ footer a{color:var(--blue)}
     <h2>⏳ لسه ما اتعملش <span class="badge b-blue">7 بنود</span></h2>
     <ul class="items">
       <li class="item">
-        <div class="item-head"><p class="item-name">الدفعة في الشاشات الصغيرة</p><span class="badge b-red">جديد</span></div>
-        <p>في شاشة صغيرة (768×1280) المساعد بيسجل دفعة، الحوار بياخد «50» و«فودافون كاش» ويقفل، والسطر مش بيظهر خالص — يعني فلوس اتقبضت ومش باينة.</p>
-        <p>نفس الفحص عدّى على باقي الأجهزة، فالمشكلة في المقاس ده تحديدًا.</p>
-      </li>
-      <li class="item">
         <div class="item-head"><p class="item-name">ورقة الروشتة العربية</p><span class="badge b-red">جديد</span></div>
         <p>الورقة بقت بتتكمل وتطلع الملخص والنسخ وحجم الورق، بس الـ PDF مش بينزل على الجهاز.</p>
       </li>
       <li class="item">
-        <div class="item-head"><p class="item-name">الخط الكبير في 5 شاشات</p><span class="badge b-blue">لسه</span></div>
-        <p>السبب بقى معروف: تاب الزيارات بيختفي خالص عند خط 1.3 وعلى أندرويد 10، وعند مقاس 768×1280 التاب بيفضل وسطوره هي اللي بتنقص.</p>
-        <p>عيب واحد: اللي مش بيدخل الشاشة مش بيترسم أصلاً.</p>
+        <div class="item-head"><p class="item-name">تاب الزيارات على أندرويد 10</p><span class="badge b-red">لسه</span></div>
+        <p>على أندرويد 10 تاب الزيارات مش موجود خالص: ملف المريض بيدخل الشاشة وفي مكان فاضي، وشريط التنقل موجود، ومفيش أي سطر «الزيارات» — يعني مش موضوع scroll.</p>
+        <p>شكله متعلق بالبيانات: الملف اللي اتجرب كان فيه زيارة واحدة ومفيش دفعات.</p>
+      </li>
+      <li class="item">
+        <div class="item-head"><p class="item-name">الخط الكبير في 5 شاشات</p><span class="badge b-gold">قيد التأكيد</span></div>
+        <p>عند خط 1.3 المحتوى بيطلع بره الشاشة، فممكن يكون التاب تحت الشاشة مش ناقص أصلاً.</p>
+        <p>لسه مش محسوم — مش هنقول عيب ولا هنقول خلص.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">قواعد الأمان</p><span class="badge b-red">مستني منك</span></div>
@@ -229,7 +235,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-26T04:34:00+02:00',
+    publishedAt: '2026-12-26T04:36:00+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
