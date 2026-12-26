@@ -127,8 +127,8 @@ footer a{color:var(--blue)}
         <div class="item-head"><p class="item-name">الدفعة من غير نت</p><span class="badge b-gold">جاري</span></div>
         <p>تسجيل دفعة والتطبيق مش عليه نت، وتفضل محفوظة لحد ما النت يرجع وتطلع في مكانها.</p>
         <p>وكمان السطر مايقولش «اتحفظ» لدفعة السحابة لسه ما أكدتهاش: بعد إعادة التشغيل بيقول «هيتبعت لما النت يرجع».</p>
-        <p>والإصلاح ده بقى مدموج في فرع الشحن <code>fix/ship</code> (<code>2b6fc50</code>) ومعاه اختباره <code>PendingLabelWiringTest</code>. اتجرب محليًا: ٦ اختبارات — قبل الإصلاح اختبارين فشلوا والسطر كان بيقول «اتحفظ»، وبعده نجحوا كلهم.</p>
-        <p class="ev">الدليل: الشغل مدموج في فرع الشحن <code>fix/ship</code> (دمج <code>cbc4ece</code>)، والفرع دلوقتي على <code>2b6fc50</code>. تشغيل الهارنس <code>131</code> على <code>6f96a0b</code> نجح، لكن على <code>2b6fc50</code> تشغيل <code>136</code> وقع عند خطوة الترجمة نفسها — فمحتاج تصليح قبل ما نعتبره أخضر.</p>
+        <p>والإصلاح ده بقى مدموج في فرع الشحن <code>fix/ship</code> (كوميت <code>2b6fc50</code>) ومعاه اختباره <code>PendingLabelWiringTest</code>. اتجرب محليًا: ٦ اختبارات — قبل الإصلاح اختبارين فشلوا والسطر كان بيقول «اتحفظ»، وبعده نجحوا كلهم.</p>
+        <p class="ev">الدليل: الشغل مدموج في فرع الشحن <code>fix/ship</code> (دمج <code>cbc4ece</code>)، والفرع بقى <code>b9ce683</code> وفيه كمان تصليح حرف عربي كان بيكسر الكود. الهارنس على <code>b9ce683</code> ترجم وعدّى خطوة الترجمة، لكن سيناريو وقع في تشغيل <code>140</code>، والـ acceptance (<code>513</code>) لسه شغال — يعني مش أخضر بعد.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">حساب الحجز من شاشة الحجوزات</p><span class="badge b-gold">جاري</span></div>
@@ -144,7 +144,7 @@ footer a{color:var(--blue)}
         <div class="item-head"><p class="item-name">الضغط مرتين</p><span class="badge b-gold">جاري</span></div>
         <p>اتصلح في تسع أماكن: الحجز، الدفع من شاشة المدفوعات، الدفع من ملف المريض، الخصم، الزيارة، المصروف في نافذتين، دفعة الاستور، والحساب.</p>
         <p>وأوحشهم «+ زيارة» في ملف المريض: الضغطتين بيضاعفوا اللي على المريض. ومستني اختبار على جهاز.</p>
-        <p class="ev">الدليل: فرع <code>fix/dupe-money-writers</code> (<code>25b40dc</code>) — تشغيل الهارنس <code>134</code> عليه نجح.</p>
+        <p class="ev">الدليل: فرع <code>fix/dupe-money-writers</code> (<code>25b40dc</code>) — تشغيل الهارنس <code>134</code> عليه نجح. وفي تشغيل القبول <code>507</code> عشر اختبارات قفل/إعدادات فاشلة، مش في كود الكتابة — بيتشاف على الهيد الحالي.</p>
       </li>
     </ul>
   </section>
@@ -189,6 +189,11 @@ footer a{color:var(--blue)}
     </ul>
   </section>
 
+  <section aria-label="التطابق">
+    <h2>التطابق بين الصفحة والتطبيق</h2>
+    <p style="margin:0;font-size:.95rem;color:#3f555d">كل فحوصات التطابق عدّت على هيد الشحن: الصفحة والتطبيق متفقين على نفس السجل بعد الـ overlay، والـ overlay ماغيّرش أي رقم.</p>
+  </section>
+
   <section aria-label="مختبر الأجهزة">
     <h2>مختبر الأجهزة الليلة</h2>
     <p style="margin:0;font-size:.95rem;color:#3f555d">جهازين عدّوا الفحص كامل (api35 وpixel5) بنتيجة 41 نجاح و0 فشل و1 متخطي.</p>
@@ -217,12 +222,12 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-26T04:12:00+02:00',
+    publishedAt: '2026-12-26T04:16:00+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
       'lanes/offline-fa6b29a': 'f9d8a7e',
-      'fix/ship': '2b6fc50',
+      'fix/ship': 'b9ce683',
       'fix/combined': '1da7355'
     },
     // ميعاد التسليم: سيبها null لو لسه مش متحدد
