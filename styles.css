@@ -639,6 +639,8 @@ body{overscroll-behavior-y:none}
 .money-row .mr-amt:focus{outline:none; border-color:var(--primary)}
 .money-row .mr-del{grid-area:del; color:var(--muted)}
 .money-row .mr-del:hover{color:var(--danger); background:var(--danger-weak)}
+/* الزيارة مالهاش حذف من الشاشة دي: الخانة فاضية عشان خانة المبلغ تفضل على نفس السطر مع الدفعات */
+.money-row .mr-spacer{grid-area:del}
 @media(max-width:400px){ .money-row{grid-template-columns:minmax(0,1fr) 78px 24px} }
 /* جدول الزيارات على الموبايل: عمود الملاحظات بيتشال عشان «الباقي» يبان كامل */
 @media(max-width:480px){

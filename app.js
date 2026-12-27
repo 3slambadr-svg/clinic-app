@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.26 · 20261226AH';
+const APP_VERSION = '1.0.26 · 20261226AI';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -3267,16 +3267,16 @@ function viewSettings() {
 
   ${isAdmin || can('prices') ? `<div class="card">
     <div class="row"><h3 style="margin:0">الخدمات والأسعار</h3>
-      <button class="btn soft sm right" data-act="addService">+ خدمة</button></div>
+      ${isAdmin ? '<button class="btn soft sm right" data-act="addService">+ خدمة</button>' : ''}</div>
     <div class="table-wrap" style="margin-top:10px"><table>
       <thead><tr><th>الخدمة</th><th>السعر</th><th></th></tr></thead>
       <tbody>${orderedServices().map(s => `<tr>
         <td>${esc(s.name)}${s.active === false ? ' <span class="pill">متوقف</span>' : ''}</td>
         <td>${money(s.price)}</td>
-        <td class="actions"><button class="icon-btn" data-act="editService" data-id="${s.id}">${icon('edit', 15)}</button>
-          <button class="icon-btn" data-act="delService" data-id="${s.id}">${icon('trash', 15)}</button></td></tr>`).join('')}
+        ${isAdmin ? `<td class="actions"><button class="icon-btn" data-act="editService" data-id="${s.id}">${icon('edit', 15)}</button>
+          <button class="icon-btn" data-act="delService" data-id="${s.id}">${icon('trash', 15)}</button></td>` : ''}</tr>`).join('')}
       </tbody></table></div>
-    <p class="hint">تقدر تضيف خدمة بسعر مخصص وقت الحجز أو الزيارة من غير ما تحفظها هنا.</p>
+    <p class="hint">${isAdmin ? 'تقدر تضيف خدمة بسعر مخصص وقت الحجز أو الزيارة من غير ما تحفظها هنا.' : 'القايمة دي للعرض — تغيير الأسعار للمدير، وصلاحية «الأسعار» معناها إنك تشوفها.'}</p>
   </div>` : ''}
 
   <div class="card">
@@ -3951,6 +3951,8 @@ function moneyModal(pid) {
   const p = patientById(pid);
   if (!p) return;
   const visits = patientVisits(pid);
+  // الزيارة مالهاش زرار حذف في الشاشة دي — ليها واحد بس: جدول الزيارات في الملف،
+  // والتأكيد بتاعه بيقول الدفعات هتعمل إيه. الشاشة دي للأرقام بس، والحفظ مابيمسحش أي زيارة.
   const pays = patientPayments(pid);
   const discs = patientDiscounts(pid);
   const bal = patientBalance(pid);
@@ -3964,7 +3966,7 @@ function moneyModal(pid) {
       <span class="mr-name">${esc(recNames(v) || v.serviceName || 'خدمة')}${recDiscount(v) > 0 ? `<span class="mr-sub">خصم − ${money(recDiscount(v))}</span>` : ''}</span>
       <span class="mr-date">${dmy(v.date)}</span>
       <input class="mr-amt" type="number" step="1" min="0" inputmode="numeric" value="${Number(v.price) || 0}" aria-label="سعر الزيارة">
-      <button class="icon-btn mr-del" type="button" data-act="moneyDel" aria-label="امسح الزيارة">${icon('trash', 15)}</button>
+      <span class="mr-spacer" aria-hidden="true"></span>
     </div>`).join('') : `<div class="empty-act">
       <p class="muted small">مفيش زيارات لسه على المريض ده.</p>
       <button class="btn" type="button" data-act="addVisit" data-id="${pid}">+ زيارة / خدمة</button>
@@ -3990,7 +3992,7 @@ function moneyModal(pid) {
       <button class="btn soft" type="button" data-act="addPayment" data-id="${pid}">+ دفعة</button>
     </div>`}
     <p class="hint" id="moneySum" style="margin-top:12px"></p>
-    <p class="hint">لو محتاج تغيّر الخدمة نفسها، امسح الزيارة وضيفها من جديد — هنا بيتعدل المبلغ بس. علامة 🗑 بتشيل السطر، والحفظ بيطبّق كل اللي في الشاشة.</p>
+    <p class="hint">لو محتاج تغيّر الخدمة نفسها، امسح الزيارة من جدول الزيارات في الملف وضيفها من جديد — هنا بيتعدل المبلغ بس. علامة 🗑 على الدفعات والخصومات بتشيل السطر، والحفظ بيطبّق كل اللي في الشاشة.</p>
     <div class="modal-foot"><button class="btn" type="submit">حفظ التعديلات</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);
@@ -6051,18 +6053,17 @@ const FORMS = {
         }
       }
     });
-    const keepV = rows.filter(r => r.dataset.kind === 'visit').map(r => r.dataset.id);
     const keepP = rows.filter(r => r.dataset.kind === 'pay').map(r => r.dataset.id);
     const keepD = rows.filter(r => r.dataset.kind === 'disc').map(r => r.dataset.id);
-    const goneV = db.visits.filter(v => v.patientId === pid && keepV.indexOf(v.id) < 0).map(v => v.id);
+    // الزيارة مابقتش بتتمسح من الشاشة دي خالص — كان ده بيسيب دفعة متعلقة بزيارة متمسوحة،
+    // وكان بيمسح زيارة اتسجلت على تليفون تاني والت sheet مفتوح. حذف الزيارة له مسار واحد بس: جدول الزيارات.
     const goneP = db.payments.filter(x => x.patientId === pid && keepP.indexOf(x.id) < 0).map(x => x.id);
     const goneD = (db.discounts || []).filter(x => x.patientId === pid && keepD.indexOf(x.id) < 0).map(x => x.id);
     // المسح محتاج «الحسابات» + «المسح» زي ما القواعد بتطلب، وأزرار المسح في القوايم مخفية
     // من غير الصلاحية — فشيل السطر من الجدول هنا لازم يتبع نفس الشرط، ويقول السبب لو مش مسموح.
-    const goneAll = goneV.length + goneP.length + goneD.length;
+    const goneAll = goneP.length + goneD.length;
     const canDel = can('delete');
     if (canDel) {
-      goneV.forEach(id => delRec('visits', id));
       goneP.forEach(id => delRec('payments', id));
       goneD.forEach(id => delRec('discounts', id));
     }
@@ -6126,14 +6127,30 @@ const FORMS = {
     // من غير الصلاحية: الزيارة والدفعة بيتسجلوا، والخصم ما بيتسجلش، وبنقولها للمستخدم صريحة.
     const discBlocked = extraDisc > 0 && !can('accounts');
     if (extraDisc > 0 && can('accounts')) addRec('discounts', { id: uid('dsc'), patientId: b.patientId, amount: extraDisc, date: b.date, note: 'خصم على الحساب مع زيارة ' + dmy(b.date), createdAt: new Date().toISOString() });
-    patchRec('bookings', b.id, { status: 'done', doneAt: new Date().toISOString(), items: sv.items, discount: visitDisc, serviceId: firstSvc, serviceName: serviceName, price: price });
+    // القواعد بتسمح لعضو من غير «الحسابات» يغيّر حالة الحجز بس، بشرط ما يلمسش الخدمة ولا الخصم ولا السعر.
+    // فلو لمستهم، منبعتش تحديث الحجز خالص: السحابة كانت بترفضه في نص الليل والسجل يفضل «محجوز» عند المدير
+    // والجهاز يفضل فاكره «خلص». الأفضل إن الاتنين يتفقوا على إن الحجز لسه محجوز، ونقولها للمستخدم بالاسم.
+    const canonItems = (arr) => JSON.stringify((Array.isArray(arr) ? arr : []).map(i => {
+      const o = {};
+      Object.keys(i || {}).sort().forEach(k => { const v = i[k]; o[k] = typeof v === 'number' ? Math.round(v * 100) / 100 : v; });
+      return o;
+    }));
+    const bookDiff = canonItems(sv.items) !== canonItems(b.items)
+      || Math.abs(Number(visitDisc) - Number(b.discount || 0)) > 0.001
+      || Math.abs(Number(price) - Number(b.price || 0)) > 0.001;
+    const bookBlocked = !can('accounts') && bookDiff;
+    if (!bookBlocked) patchRec('bookings', b.id, { status: 'done', doneAt: new Date().toISOString(), items: sv.items, discount: visitDisc, serviceId: firstSvc, serviceName: serviceName, price: price });
     closeModal(); render();
     const left = Math.round((price - paid) * 100) / 100;
     const after = Math.round(patientBalance(b.patientId) * 100) / 100;
     // من غير صلاحية الحسابات: رسالة من غير أي مبلغ
-    if (!can('accounts')) return toast(discBlocked
-      ? 'الزيارة اتسجلت — مش عندك صلاحية الخصم، فمفيش خصم اتسجل على الحساب. الحساب عند المدير'
-      : 'الزيارة اتسجلت — الحساب عند المدير');
+    if (!can('accounts')) return toast(bookBlocked
+      ? (discBlocked
+        ? 'الزيارة اتسجلت — مش عندك صلاحية الخصم فمفيش خصم اتسجل، والحجز نفسه ما اتقفلش: تعديل الخدمة أو الخصم أو السعر محتاج صلاحية الحسابات، والحجز لسه محجوز عند المدير'
+        : 'الزيارة اتسجلت — بس الحجز نفسه ما اتقفلش: تعديل الخدمة أو الخصم أو السعر محتاج صلاحية الحسابات، والحجز لسه محجوز عند المدير')
+      : (discBlocked
+        ? 'الزيارة اتسجلت — مش عندك صلاحية الخصم، فمفيش خصم اتسجل على الحساب. الحساب عند المدير'
+        : 'الزيارة اتسجلت — الحساب عند المدير'));
     toast(!price
       ? (paid > 0
         ? 'الزيارة اتسجلت متابعة — اتحصل ' + moneyTxt(paid) + (after > 0.001 ? '، الباقي عليه ' + moneyTxt(after) : '، الحساب مسدد')
