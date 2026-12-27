@@ -441,6 +441,15 @@ footer a{color:var(--blue)}
     <p class="note">القياسات اللي كانت بتقول إن الشريط على 2.0 بيرسم أربع أسماء أو بيطلع بره الشاشة كانت بتقرا <strong>الدرج المقفول</strong> مش الشريط — عشان كده الأرقام دي متشالة. الصورة الحقيقية من نفس التشغيل بتقول: على 2.0 اسم واحد بس مرسوم، جوه الحبة وجوه الشاشة، و«المزيد» موجود وبيشتغل. <strong>يعني الشريط مش متأكد إنه مكسور ولا إنه سليم من التشغيل ده</strong> — الفحص نفسه هو اللي بيتصلح دلوقتي، وبعدها هيبقى فيه حكم.</p>
     <p class="note">وحاجتين مالهاش دليل في تشغيل النهاردة، فمش بنقول إنهم تمام ولا إنهم باظوا: نقطة الإشعار على أيقونة التطبيق، والخطوط الفاصلة بين الكروت.</p>
     <p class="note">والهيد بقى <code>b5d5410a</code> وفيه أربع تصليحات من الليلة. ومفيش APK جديد للهيد: اللي في الدرايف مبني من شجرة ورا الهيد بـ 21 كوميت.</p>
+
+  <section class="delivery" aria-label="اللي مش قياس الليلة">
+    <div class="row"><span class="k">اللي مش قياس الليلة</span><span class="v">كل رقم اتقاس تحت القفل مش قياس</span></div>
+    <p class="note"><strong>كل رقم اتقاس الليلة تحت القفل مش قياس أصلاً.</strong> إصلاح كلمة السر (<code>lock_drawer</code>) مكانش مطبّق على الشجرة اللي اللينات قاست عليها: باتشات الـoverlay كانت بتتطابق بـsubstring على <code>gate/drive.py</code>، والهيد غيّر الصياغة، فالباتش كان بيطبع <code>PATCH-SKIPPED</code> ويسكت. و<code>C21</code> كمان رمى <code>NameError</code> فماقاسش حاجة.</p>
+    <p class="note">الحكم على التشغيلات: lanes A <code>52170991778</code> — سلسلة القفل <strong>measured=no</strong>. lanes B <code>52171075026</code> — <strong>measured=no</strong>. lanes #170 <code>52177701267</code> — <strong>measured=no</strong>، و<code>C21</code> مش قياس. أما device-tests #379/#380/#381/#384 فمش متأثرين — سويت androidTest ومابيستخدموش <code>drive.py</code>.</p>
+    <p class="note">واللي يفضل صالح من #170: C05/C06/C08–C11، C19/C19b/C20، C24، C29 — بس مش أي حاجة تحت القفل، ومش C21.</p>
+    <p class="note">واللي اتصلح في الأدوات: <code>patch_gate.py</code> — كل باتش بيطبع سطره، و<code>gate/patch-status.json</code> بيتكتب مع الشجرة، وباتش متخطّى <strong>بيوقف الـpush</strong>. و«الهيد بيعملها بالفعل» بقت لازم تجيب <strong>السطر ورقمه</strong> (<code>drive.py:3373</code>، <code>drive.py:2859</code>)، وإلا الحكم <code>skipped</code>. «مش لاقي» مابقتش «موجود».</p>
+    <p class="note">وأول رقم مقبول للقفل هو <strong>#172</strong> (<code>lanes/v3fix2-012f55e</code> = <code>2ff3d1570</code>) — لسه شغال، ومفيش رقم منه على الصفحة قبل ما يخلص.</p>
+  </section>
   </section>
 
   <section class="counts" aria-label="الحصيلة">
@@ -642,7 +651,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-28T00:48:29+02:00',
+    publishedAt: '2026-12-28T01:01:02+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
