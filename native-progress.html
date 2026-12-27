@@ -630,7 +630,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-27T22:24:05+02:00',
+    publishedAt: '2026-12-27T22:26:08+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
@@ -792,8 +792,9 @@ footer a{color:var(--blue)}
         renderBranches(map, at);
       })
       .catch(function () {
-        if (measuredLive) { measuredLive.textContent = '— ' + NOT_READ; }
-        liveBadge.textContent = 'مش قادرين نقرا جيت هاب دلوقتي';
+        // فشل قايمة الفروع مش بيمسح هيد اتقرا من مساره المخصوص
+        if (!liveLeadHead && measuredLive) { measuredLive.textContent = '— ' + NOT_READ; }
+        if (!liveLeadHead) { liveBadge.textContent = 'مش قادرين نقرا جيت هاب دلوقتي'; }
         apiNote.textContent = 'القراءة من جيت هاب مش شغالة دلوقتي. الأرقام المكتوبة فوق هي آخر حاجة اتأكدنا منها وقت كتابة الصفحة.';
       });
   }
