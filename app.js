@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.26 · 20261226AG';
+const APP_VERSION = '1.0.26 · 20261226AH';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -4566,6 +4566,7 @@ function supplyMessage(storeId) {
 // (قبل كده كانت بتتحفظ على الجهاز بس، فأول ما نسخة السحابة تنزل كانت تتمسح)
 function ensureSeedStores() {
   if (!db) return 0;
+  if (!can('expenses')) return 0;   // الكتابة في stores محتاجة «المصروفات» — من غيرها منحاولش أصلًا
   if (db.settings && db.settings.storesCleared) return 0;
   if (!window.Cloud || !Cloud.online) return 0;
   let n = 0;
@@ -6056,13 +6057,25 @@ const FORMS = {
     const goneV = db.visits.filter(v => v.patientId === pid && keepV.indexOf(v.id) < 0).map(v => v.id);
     const goneP = db.payments.filter(x => x.patientId === pid && keepP.indexOf(x.id) < 0).map(x => x.id);
     const goneD = (db.discounts || []).filter(x => x.patientId === pid && keepD.indexOf(x.id) < 0).map(x => x.id);
-    goneV.forEach(id => delRec('visits', id));
-    goneP.forEach(id => delRec('payments', id));
-    goneD.forEach(id => delRec('discounts', id));
+    // المسح محتاج «الحسابات» + «المسح» زي ما القواعد بتطلب، وأزرار المسح في القوايم مخفية
+    // من غير الصلاحية — فشيل السطر من الجدول هنا لازم يتبع نفس الشرط، ويقول السبب لو مش مسموح.
+    const goneAll = goneV.length + goneP.length + goneD.length;
+    const canDel = can('delete');
+    if (canDel) {
+      goneV.forEach(id => delRec('visits', id));
+      goneP.forEach(id => delRec('payments', id));
+      goneD.forEach(id => delRec('discounts', id));
+    }
     closeModal(); render();
-    const removed = goneV.length + goneP.length + goneD.length;
-    if (!changed && !removed) return toast('مفيش حاجة اتغيرت');
-    toast((changed ? 'اتعدل ' + changed + ' مبلغ' : '') + (changed && removed ? ' و' : '') + (removed ? 'اتمسح ' + removed + ' سطر' : ''));
+    const removed = canDel ? goneAll : 0;
+    const blockedNote = (!canDel && goneAll > 0)
+      ? ' — ' + goneAll + ' سطر اتشال من الجدول وما اتمسحش (مش عندك صلاحية المسح)' : '';
+    if (!changed && !removed) {
+      return toast(blockedNote
+        ? 'مش عندك صلاحية المسح — ' + goneAll + ' سطر اتشال من الجدول وما اتمسحش'
+        : 'مفيش حاجة اتغيرت');
+    }
+    toast((changed ? 'اتعدل ' + changed + ' مبلغ' : '') + (changed && removed ? ' و' : '') + (removed ? 'اتمسح ' + removed + ' سطر' : '') + blockedNote);
   },
 
   discount: (form) => {
@@ -6109,13 +6122,18 @@ const FORMS = {
     const vRec = addRec('visits', { id: uid('v'), patientId: b.patientId, date: b.date, items: sv.items, discount: visitDisc, serviceId: firstSvc, serviceName: serviceName, price: price, notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
     if (paid > 0) { addRec('payments', { id: uid('pay'), patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', visitId: vRec.id, by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() }); }
     // الجزء اللي فوق سعر الزيارة بيتسجل خصم على حساب المريض، عشان ينزل من اللي عليه فعلًا
-    if (extraDisc > 0) addRec('discounts', { id: uid('dsc'), patientId: b.patientId, amount: extraDisc, date: b.date, note: 'خصم على الحساب مع زيارة ' + dmy(b.date), createdAt: new Date().toISOString() });
+    // الخصم بيلغي فلوس، فمحتاج صلاحية «الحسابات» — نفس شرط مسار تسجيل الزيارة فوق.
+    // من غير الصلاحية: الزيارة والدفعة بيتسجلوا، والخصم ما بيتسجلش، وبنقولها للمستخدم صريحة.
+    const discBlocked = extraDisc > 0 && !can('accounts');
+    if (extraDisc > 0 && can('accounts')) addRec('discounts', { id: uid('dsc'), patientId: b.patientId, amount: extraDisc, date: b.date, note: 'خصم على الحساب مع زيارة ' + dmy(b.date), createdAt: new Date().toISOString() });
     patchRec('bookings', b.id, { status: 'done', doneAt: new Date().toISOString(), items: sv.items, discount: visitDisc, serviceId: firstSvc, serviceName: serviceName, price: price });
     closeModal(); render();
     const left = Math.round((price - paid) * 100) / 100;
     const after = Math.round(patientBalance(b.patientId) * 100) / 100;
     // من غير صلاحية الحسابات: رسالة من غير أي مبلغ
-    if (!can('accounts')) return toast('الزيارة اتسجلت — الحساب عند المدير');
+    if (!can('accounts')) return toast(discBlocked
+      ? 'الزيارة اتسجلت — مش عندك صلاحية الخصم، فمفيش خصم اتسجل على الحساب. الحساب عند المدير'
+      : 'الزيارة اتسجلت — الحساب عند المدير');
     toast(!price
       ? (paid > 0
         ? 'الزيارة اتسجلت متابعة — اتحصل ' + moneyTxt(paid) + (after > 0.001 ? '، الباقي عليه ' + moneyTxt(after) : '، الحساب مسدد')
