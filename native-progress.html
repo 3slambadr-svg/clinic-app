@@ -631,7 +631,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-27T23:10:27+02:00',
+    publishedAt: '2026-12-27T23:11:24+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
@@ -763,14 +763,14 @@ footer a{color:var(--blue)}
     });
     if (measuredLive) {
       var head = map['v3/nightly'];
-      liveLeadHead = head || null;
-      if (sumHead && (!leadHeadAt || !readAt || readAt >= leadHeadAt)) { sumHead.textContent = head || NOT_READ; }
-      updateSumLag();
+      // القايمة فيها أول 100 فرع بس، وv3/nightly مش بينهم. لو الفرع مش في القايمة، منلمسش هيد
+      // اتقرا خلاص من مساره المخصوص — القايمة الناقصة مش دليل إن مفيش هيد.
       if (head && (!leadHeadAt || !readAt || readAt >= leadHeadAt)) {
         liveLeadHead = head; leadHeadAt = readAt || Date.now();
         measuredLive.textContent = '— الهيد دلوقتي ' + head + ' (اتقري ' + clockFmt.format(new Date(leadHeadAt)) + ')';
+        if (sumHead) { sumHead.textContent = head + ' (اتقري ' + clockFmt.format(new Date(leadHeadAt)) + ')'; }
+        updateSumLag();
       }
-      else { measuredLive.textContent = '— ' + NOT_READ; }
     }
     liveBadge.textContent = 'متقري من جيت هاب' + (readAt ? ' الساعة ' + clockFmt.format(new Date(readAt)) : '');
     apiNote.textContent = 'الفرع اللي على جيت هاب دلوقتي، مقارنة باللي الصفحة اتكتبت عليه. «اتحرك بعد كده» معناه فيه شغل جديد لسه ما دخلش الصفحة.';
