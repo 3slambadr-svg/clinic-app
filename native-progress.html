@@ -145,8 +145,8 @@ footer a{color:var(--blue)}
   <section class="v3" aria-label="بناء الليل">
     <h2>بناء الليل</h2>
     <p>النسخة اللي في إيدك فيها عيوب، وناقصها حاجات من طلباتك. والمختبرين لقوا عيوب تانية في نفس النسخة. الشغل مقسوم بالمجموعات دي، وكل بند مكتوب حالةه ومين عليه.</p>
-    <div class="v3-count"><b id="v3left">لسه بيتحسب</b><span>باقي على آخر اليوم — ده تقدير، مفيش ميعاد متفق عليه</span></div>
-    <p class="v3-note">الوعد: البناء النهاردة بالليل. ولو مش هيلحق، هتعرف قبلها بساعتين — مش بعد الميعاد. والعداد اللي فوق تقدير لآخر اليوم، مش ميعاد اتوعدت بيه.</p>
+    <div class="v3-count"><b>خلص الوقت</b><span>العداد اللي كان هنا كان تقدير لآخر اليوم، وخلص — ومفيش تسليم الليلة.</span></div>
+    <p class="v3-note">مفيش تسليم الليلة. التحقق من الشجرة اللي بتتشحن شغال دلوقتي وهيكمل بعد نص الليل، ومفيش APK جديد للهيد الحالي لسه — اللي في الدرايف ورا الهيد بـ 18 كوميت. الصفحة هتقول ساعة ما واحد يتبني ويتقاس، ومش هتحط ميعاد من عندها.</p>
     <p class="v3-note">الحالة بتتغير لما تشغيل أو بناء يثبتها، مش لما حد يقول إنها خلصت. ولو حاجة اتأخرت، الصفحة بتقول اتأخرت. والصفحة مش بتقول أحسن من الواقع: اللي اتسحب بيتسحب منها، واللي مش متصلح مكتوب عليه إنه مش متصلح.</p>
 
     <div class="v3-group">
@@ -157,7 +157,7 @@ footer a{color:var(--blue)}
         <li class="item">
           <div class="item-head"><p class="item-name">١. الشريط الأبيض تحت البار</p><span class="badge b-red">محتاجة صورة من التشغيل</span></div>
           <p>تحت شريط التنقل اللي في تحت الشاشة بيبان شريط أبيض فاضي، والمفروض ياخد لون الشاشة نفسه.</p>
-          <p class="wait">مش متصلحة الليلة. اللي عليها قال إنه مش قادر يحدد السبب من غير صورة من التشغيل، ومش هيدفع بتخمين.</p>
+          <p class="wait">مش متصلحة. السبب اتحدد في الكود على فرع البناء (النافذة أضيق من الشاشة، مش تقيل الخط)، بس لينة خط 2.0 قاست الشريط على الشجرة اللي بتشحن وطلع لسه مكسور: تاب «المزيد» مش موجود في الشريط، واسم التاب النشط بيطلع بره الشاشة. مفيش حاجة بتثبت إنه اتصلح على تليفون.</p>
         </li>
         <li class="item">
           <div class="item-head"><p class="item-name">٢. زرار الرجوع مش بيمشي لحتة خالص</p><span class="badge b-gold">شغالين عليه</span></div>
@@ -428,8 +428,8 @@ footer a{color:var(--blue)}
   </section>
 
   <section class="delivery" aria-label="ميعاد التسليم">
-    <div class="row"><span class="k">ميعاد التسليم</span><span class="v" id="deliveryValue">لسه مش متحدد</span></div>
-    <p class="note" id="deliveryNote">لما الفريق يحدد ميعاد، هيظهر هنا بالعد التنازلي.</p>
+    <div class="row"><span class="k">ميعاد التسليم</span><span class="v" id="deliveryValue">مفيش تسليم الليلة</span></div>
+    <p class="note" id="deliveryNote">التحقق من الشجرة اللي بتتشحن شغال دلوقتي وهيكمل بعد نص الليل. مفيش APK جديد للهيد الحالي — اللي في الدرايف مبني من شجرة ورا الهيد بـ 18 كوميت. مفيش ميعاد جديد على الصفحة؛ هتقول ساعة ما واحد يتبني ويتقاس.</p>
   </section>
 
   <section class="counts" aria-label="الحصيلة">
@@ -631,7 +631,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-27T23:11:24+02:00',
+    publishedAt: '2026-12-27T23:14:50+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
@@ -1032,21 +1032,7 @@ footer a{color:var(--blue)}
       });
   }
 
-  // العد التنازلي لآخر اليوم (توقيت القاهرة +02:00 في ديسمبر)
-  function tickV3() {
-    var el = document.getElementById('v3left');
-    if (!el) { return; }
-    var cairoNow = Date.now() + (120 * 60000);
-    var dayMs = 86400000;
-    var dayStart = Math.floor(cairoNow / dayMs) * dayMs;
-    var target = dayStart + dayMs - 1000;
-    var left = target - cairoNow;
-    if (left <= 0) { el.textContent = 'خلص اليوم'; return; }
-    var h = Math.floor(left / 3600000), m = Math.floor((left % 3600000) / 60000), s2 = Math.floor((left % 60000) / 1000);
-    el.textContent = two(h) + ':' + two(m) + ':' + two(s2);
-  }
-  tickV3();
-  window.setInterval(tickV3, 1000);
+  // العد التنازلي لآخر اليوم اتشال: الوقت التقديري خلص، ومفيش ميعاد تسليم جديد على الصفحة.
 
   // «فاضل في المجموعة» بيتحسب من البادجات اللي على الشاشة، مش مكتوب بإيدنا
   (function () {
