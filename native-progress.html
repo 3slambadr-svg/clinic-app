@@ -92,6 +92,10 @@ footer a{color:var(--blue)}
 .pct-row .k{font-weight:700;font-size:.93rem;color:#eaf7f3}
 .pct-row .v{font-weight:900;font-size:1rem;color:#fff;white-space:nowrap}
 .pct h3{margin:12px 0 4px;font-size:.95rem;color:#fff}
+.ondex{border:2px solid #d9c48a;background:#fffdf6}
+.ondex h2{color:#7a4d05;margin:0 0 6px;font-size:1.05rem}
+.ondex p{margin:0;font-size:.93rem;color:#3f555d;line-height:1.8}
+.ondex .note{margin:6px 0 0;font-size:.85rem;color:#7a4d05;font-weight:700}
 .measured{border:2px solid #d9c48a;background:#fffdf6}
 .measured h2{color:#7a4d05}
 .m-row{padding:9px 0;border-bottom:1px solid #efe3c6}
@@ -114,22 +118,29 @@ footer a{color:var(--blue)}
 <main>
 
   <section class="now" aria-label="شغال في CI دلوقتي">
-    <div class="row"><span class="k">شغال في CI دلوقتي</span><span class="v">0 تشغيل</span></div>
-    <div class="row"><span class="k">على كام فرع</span><span class="v">0 فروع</span></div>
-    <div class="row"><span class="k">العدد ده اتقرا</span><span class="v">8:02 م</span></div>
-    <p class="note">ده عدد التشغيلات اللي شغالة أو في الطابور على جيت هاب في اللحظة دي — مش عدد الوكلاء ولا عدد الفروع اللي اتدفعت. قبل كده كان مكتوب رقم وكلاء، وده كان غلط.</p>
+    <div class="row"><span class="k">شغال في CI دلوقتي</span><span class="v" id="ciRuns">مقدرناش نقراه دلوقتي</span></div>
+    <div class="row"><span class="k">على كام فرع</span><span class="v" id="ciBranches">مقدرناش نقراه دلوقتي</span></div>
+    <div class="row"><span class="k">العدد ده اتقرا</span><span class="v" id="ciReadAt">لسه ماتقراش</span></div>
+    <div class="row"><span class="k">التشغيلات اللي اتعدت</span><span class="v" id="ciIds">لسه ماتقراش</span></div>
+    <p class="note" id="ciNote">ده عدد التشغيلات اللي شغالة أو في الطابور على جيت هاب في اللحظة دي — مش عدد الوكلاء ولا عدد الفروع اللي اتدفعت. الرقم ده بيتقري من جيت هاب وقت فتح الصفحة. لو مش مقدرين نقراه، هتلاقي مكتوب مكانه «مقدرناش نقراه دلوقتي» — مش صفر.</p>
   </section>
 
   <section class="win" aria-label="اللي بقى ممكن دلوقتي">
     <h2>اللي تقدر تعمله دلوقتي ومكانش ممكن الصبح</h2>
-    <p>تفتح صفحة العيادة وتلاقي النسخة <code class="lv">—</code> واسم «ليزر» في الخدمات — والتحديث بقى يوصل للتليفون، بدل ما الكاش يمسك النسخة القديمة.</p>
-    <p class="ver-src">الرقم ده بيتقري من <a href="version.json" target="_blank" rel="noopener">version.json</a> وقت ما تفتح الصفحة، مش مكتوب هنا بإيدينا. لو ظهر «—» يبقى مقدرناش نقراه دلوقتي.</p>
+    <p>تفتح صفحة العيادة وتلاقي النسخة <code class="lv">مقدرناش نقراه دلوقتي</code> واسم «ليزر» في الخدمات — والتحديث بقى يوصل للتليفون، بدل ما الكاش يمسك النسخة القديمة.</p>
+    <p class="ver-src">الرقم ده بيتقري من <a href="version.json" target="_blank" rel="noopener">version.json</a> وقت ما تفتح الصفحة، مش مكتوب هنا بإيدينا. لو مكانش مقروء هتلاقي مكتوب مكانه «مقدرناش نقراه دلوقتي» — مش شرطة ومش صفر.</p>
   </section>
 
   <section class="ship" aria-label="حالة النسخة على تليفونك">
-    <h2>مفيش تحديث جديد على تليفونك</h2>
-    <p>النسخة الجديدة اتبنت وعدّت الاختبارات، بس لسه ما اتركبتش على جهازك.</p>
-    <span class="ver">النسخة اللي عندك: 1.2.84 — اتبعتت 23/12 الساعة 11:21 مساءً</span>
+    <h2>مفيش أي نسخة من التطبيق على تليفونك</h2>
+    <p>كلامك أنت الليلة: مفيش نسخة متسطبة على تليفونك خالص. كل اللي اتبنى لحد دلوقتي ملفات APK في الدرايف، ولسه ما اتركبش ولا واحد منهم على جهازك.</p>
+    <span class="ver">آخر ملف APK في الدرايف: clinic-1.0.0-readonly-69d668b.apk — اتحفظ 24/12 الساعة 12:17 م (اتقرا من الدرايف 27/12 الساعة 2:14 ص)</span>
+  </section>
+
+  <section class="ondex" aria-label="على جهاز حقيقي ولا في CI">
+    <h2>إيه اللي على جهاز حقيقي وإيه اللي أخضر في CI بس</h2>
+    <p>مفيش ولا حاجة منهم اتجربت على تليفون في إيدك. كل «خلص» فوق اتحقق منه في واحد من تلاتة: تشغيل device-tests على محاكي أندرويد على السيرفر، أو اختبارات وحدة في CI، أو الصفحة اللايف نفسها.</p>
+    <p class="note">يعني كلمة «شغال» على الصفحة دي معناها شغال في الاختبارات — مش شغال على تليفونك، لأن مفيش نسخة عليه أصلاً.</p>
   </section>
 
   <h1>متابعة شغل تطبيق العيادة</h1>
@@ -137,7 +148,7 @@ footer a{color:var(--blue)}
   <section class="measured" aria-label="إيه اللي متقاس على إيه">
     <h2>إيه اللي متقاس على النسخة، وإيه اللي لسه</h2>
     <div class="m-row">
-      <span class="m-k">متقاس على النسخة (<code>4ce49b6</code>)</span>
+      <span class="m-k">متقاس على <code>4ce49b6</code> <span id="measuredLive">— الهيد بيتقري من جيت هاب</span></span>
       <p>الكود بيتبني، و146 اختبار بيمشوا من غير ولا فشل (تشغيل <code>527</code>)، والفحوصات الثابتة عدّت. وفيه 97 اختبار اتمشوا على محاكي حقيقي في ٣ نسخ. الفشل: 19 على pixel5، و19 على الشاشة الصغيرة، و20 على الخط الكبير. منهم 7 و6 و7 من التطبيق نفسه — والباقي مش من التطبيق: ٣ محتاجين محاكي Firestore مش موجود على السيرفر، و٢ فيهم غلطة في الاختبار نفسه، و٣ بيسألوا سؤال في المواصفات، و٣ لسه محتاجين سطر واحد يحسمهم.</p>
       <p class="m-note" style="margin-top:6px">يعني الأحمر أكتر مما يبان، وأقل مما يخضّ — سبعة من التطبيق، واتناشر مش من التطبيق.</p>
     </div>
@@ -155,22 +166,22 @@ footer a{color:var(--blue)}
   <section class="pct" aria-label="نسبة الشغل">
     <h2>نسبة الشغل على قايمة الليلة</h2>
     <div class="pct-big"><b>28%</b><span>من قايمة الليلة</span></div>
-    <p class="pct-note">ده عدّ مش إحساس: 7 بنود خلصوا من 25 بند على القايمة. ومن السبعة، <strong>أربعة متحققين على جهاز حقيقي</strong> — والباقي أخضر في CI أو على الصفحة اللايف. وده مش نسبة التطبيق كله.</p>
+    <p class="pct-note">ده عدّ مش إحساس: 7 بنود خلصوا من 25 بند على القايمة. ومن السبعة، <strong>أربعة متحققين على محاكي أندرويد في تشغيل device-tests</strong> — والباقي أخضر في CI أو على الصفحة اللايف. وده مش نسبة التطبيق كله.</p>
     <p class="pct-note"><strong>الـ25 دول إيه بالظبط:</strong> البنود اللي كانت مفتوحة على التطبيق النهارده — أعطال وإصلاحات وشغل ناقص — مش التطبيق كله ومش مواصفاته. أي شغل مش على القايمة دي مش محسوب في النسبة، لا في البسط ولا في المقام.</p>
     <div class="pct-row"><span class="k">خلص</span><span class="v">7 من 25</span></div>
     <div class="pct-row"><span class="k">شغالين عليه</span><span class="v">4 من 25</span></div>
     <div class="pct-row"><span class="k">مستني (منك أو من نتيجة)</span><span class="v">14 من 25</span></div>
     <h3>السبعة اللي خلصوا — متحققين إزاي</h3>
-    <div class="pct-row"><span class="k">على جهاز حقيقي</span><span class="v">4 من 7</span></div>
+    <div class="pct-row"><span class="k">على محاكي في CI (device-tests)</span><span class="v">4 من 7</span></div>
     <div class="pct-row"><span class="k">في CI بس</span><span class="v">2 من 7</span></div>
     <div class="pct-row"><span class="k">على الصفحة اللايف</span><span class="v">1 من 7</span></div>
-    <p class="pct-note">الأربعة اللي على جهاز اتقاسوا في تشغيل واحد (device-tests #258 على 934b87e) — وده تشغيل فاشل في 22 حالة تانية، فمش دليل على التطبيق كله. وزر الدخول لسه على فرعه ما اتدمجش. مفيش حاجة منهم اتجربت على النسخة اللي هتتنقل على تليفونك.</p>
+    <p class="pct-note">الأربعة اللي في device-tests اتأكدوا على محاكي أندرويد على السيرفر، مش على تليفون في إيدك، واتقاسوا في تشغيل واحد (#258 على 934b87e) — وده تشغيل فاشل في 22 حالة تانية، فمش دليل على التطبيق كله. وزر الدخول لسه على فرعه ما اتدمجش. مفيش حاجة منهم اتجربت على النسخة اللي هتتنقل على تليفونك، ومفيش أي نسخة على تليفونك دلوقتي.</p>
   </section>
 
   <section class="clock" aria-label="وقت الصفحة">
-    <div class="row"><span class="k">الساعة دلوقتي</span><span class="v" id="clockNow">—</span></div>
-    <div class="row"><span class="k">الصفحة دي اتكتبت</span><span class="v" id="pageStamp">—</span></div>
-    <div class="row"><span class="k">التحديث الجاي بعد</span><span class="v" id="refreshIn">—</span></div>
+    <div class="row"><span class="k">الساعة دلوقتي</span><span class="v" id="clockNow">لسه بيتحسب</span></div>
+    <div class="row"><span class="k">الصفحة دي اتكتبت</span><span class="v" id="pageStamp">مقدرناش نقراه دلوقتي</span></div>
+    <div class="row"><span class="k">التحديث الجاي بعد</span><span class="v" id="refreshIn">لسه بيتحسب</span></div>
   </section>
 
   <section class="delivery" aria-label="ميعاد التسليم">
@@ -208,10 +219,10 @@ footer a{color:var(--blue)}
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">صفحة الويب</p><span class="badge b-green">خلص</span></div>
-        <p>التحديث نزل فعلاً على الصفحة: النسخة <code class="lv">—</code>، و«ليزر» بقى تالت خدمة في القايمة.</p>
+        <p>التحديث نزل فعلاً على الصفحة: النسخة <code class="lv">مقدرناش نقراه دلوقتي</code>، و«ليزر» بقى تالت خدمة في القايمة.</p>
         <p>والكاش بقى بيتكسر صح، فالتليفون مابقاش يفضل شايل النسخة القديمة.</p>
         <p class="wait">متحقق: على الصفحة اللايف نفسها.</p>
-        <p class="ev">الدليل: النسخة اللايف دلوقتي <code class="lv">—</code>، وكاش الـ service worker <code id="liveCache">—</code>، واسم «ليزر» في الخدمات. الرقمين دول بيتقروا من <a href="version.json">version.json</a> و<a href="sw.js">sw.js</a> وقت فتح الصفحة.</p>
+        <p class="ev">الدليل: النسخة اللايف دلوقتي <code class="lv">مقدرناش نقراه دلوقتي</code>، وكاش الـ service worker <code id="liveCache">مقدرناش نقراه دلوقتي</code>، واسم «ليزر» في الخدمات. الرقمين دول بيتقروا من <a href="version.json">version.json</a> و<a href="sw.js">sw.js</a> وقت فتح الصفحة.</p>
       </li>
       <li class="item">
         <div class="item-head"><p class="item-name">زر الدخول في الشاشات الصغيرة</p><span class="badge b-green">خلص</span></div>
@@ -355,11 +366,11 @@ footer a{color:var(--blue)}
 
   <section class="branches" aria-label="الفروع">
     <h2>الفروع على جيت هاب <span class="badge b-blue" id="liveBadge">بيتقرا دلوقتي</span></h2>
-    <div class="row"><span class="k">fix/money-strict</span><span class="v" id="br-money">—</span></div>
-    <div class="row"><span class="k">lanes/offline-fa6b29a</span><span class="v" id="br-offline">—</span></div>
-    <div class="row"><span class="k">fix/ship</span><span class="v" id="br-ship">—</span></div>
-    <div class="row"><span class="k">fix/integration</span><span class="v" id="br-integration">—</span></div>
-    <div class="row"><span class="k">fix/combined</span><span class="v" id="br-combined">—</span></div>
+    <div class="row"><span class="k">fix/money-strict</span><span class="v" id="br-money">مقدرناش نقراه دلوقتي</span></div>
+    <div class="row"><span class="k">lanes/offline-fa6b29a</span><span class="v" id="br-offline">مقدرناش نقراه دلوقتي</span></div>
+    <div class="row"><span class="k">fix/ship</span><span class="v" id="br-ship">مقدرناش نقراه دلوقتي</span></div>
+    <div class="row"><span class="k">fix/integration</span><span class="v" id="br-integration">مقدرناش نقراه دلوقتي</span></div>
+    <div class="row"><span class="k">fix/combined</span><span class="v" id="br-combined">مقدرناش نقراه دلوقتي</span></div>
     <p class="api-note" id="apiNote">بنقارن الفرع اللي على جيت هاب دلوقتي باللي الصفحة اتكتبت عليه. لو الفرع اتحرك بعد كده، هيظهر جنبه إن فيه شغل جديد.</p>
   </section>
 
@@ -376,7 +387,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-26T22:32:00+02:00',
+    publishedAt: '2026-12-27T02:14:46+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
@@ -397,6 +408,9 @@ footer a{color:var(--blue)}
   var deliveryValue = $('deliveryValue'), deliveryNote = $('deliveryNote');
   var apiNote = $('apiNote'), liveBadge = $('liveBadge');
   var brEls = { 'fix/money-strict': $('br-money'), 'lanes/offline-fa6b29a': $('br-offline'), 'fix/ship': $('br-ship'), 'fix/integration': $('br-integration'), 'fix/combined': $('br-combined') };
+  var ciRuns = $('ciRuns'), ciBranches = $('ciBranches'), ciReadAt = $('ciReadAt'), ciIds = $('ciIds'), ciNote = $('ciNote'), measuredLive = $('measuredLive');
+  var CI_THROTTLE_MS = 5 * 60 * 1000;
+  var NOT_READ = 'مقدرناش نقراه دلوقتي';
 
   var tz = 'Africa/Cairo';
   var clockFmt = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true });
@@ -472,13 +486,18 @@ footer a{color:var(--blue)}
       if (!el) return;
       var live = map[name];
       var shot = SNAPSHOT.branches[name];
-      if (!live) { el.textContent = shot || '—'; return; }
+      if (!live) { el.textContent = shot || NOT_READ; return; }
       if (shot && live.indexOf(shot) !== 0 && shot.indexOf(live) !== 0) {
         el.innerHTML = live + ' <span class="moved">اتحرك بعد كده</span>';
       } else {
         el.innerHTML = live + ' <span class="same">زي الصفحة</span>';
       }
     });
+    if (measuredLive) {
+      var head = map['fix/integration'];
+      if (head) { measuredLive.textContent = '— الهيد دلوقتي ' + head; }
+      else { measuredLive.textContent = '— ' + NOT_READ; }
+    }
     liveBadge.textContent = 'متقري من جيت هاب';
     apiNote.textContent = 'الفرع اللي على جيت هاب دلوقتي، مقارنة باللي الصفحة اتكتبت عليه. «اتحرك بعد كده» معناه فيه شغل جديد لسه ما دخلش الصفحة.';
   }
@@ -499,6 +518,7 @@ footer a{color:var(--blue)}
         renderBranches(map);
       })
       .catch(function () {
+        if (measuredLive) { measuredLive.textContent = '— ' + NOT_READ; }
         liveBadge.textContent = 'مش قادرين نقرا جيت هاب دلوقتي';
         apiNote.textContent = 'القراءة من جيت هاب مش شغالة دلوقتي. الأرقام المكتوبة فوق هي آخر حاجة اتأكدنا منها وقت كتابة الصفحة.';
       });
@@ -511,19 +531,55 @@ footer a{color:var(--blue)}
   }
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
     .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
-    .then(function (j) { setAll('.lv', (j && j.v) ? String(j.v) : '—'); })
-    .catch(function () { setAll('.lv', '—'); });
+    .then(function (j) { setAll('.lv', (j && j.v) ? String(j.v) : NOT_READ); })
+    .catch(function () { setAll('.lv', NOT_READ); });
 
   fetch('sw.js?t=' + Date.now(), { cache: 'no-store' })
     .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.text(); })
     .then(function (t) {
       var m = t.match(/CACHE\s*=\s*'([^']+)'/);
-      setAll('#liveCache', m ? m[1] : '—');
+      setAll('#liveCache', m ? m[1] : NOT_READ);
     })
-    .catch(function () { setAll('#liveCache', '—'); });
+    .catch(function () { setAll('#liveCache', NOT_READ); });
 
-  if ('requestIdleCallback' in window) { window.requestIdleCallback(loadBranches, { timeout: 3000 }); }
-  else { window.setTimeout(loadBranches, 1200); }
+  // عدد التشغيلات الشغالة/في الطابور على جيت هاب: بيتقري وقت فتح الصفحة، ولو مقدرناش بنقولها بالكلام
+  function renderCI(data) {
+    var ids = data.ids || [];
+    var brs = data.branches || [];
+    ciRuns.textContent = String(data.count) + (data.count === 1 ? ' تشغيل' : ' تشغيل');
+    ciBranches.textContent = String(brs.length) + (brs.length === 1 ? ' فرع' : ' فروع');
+    ciReadAt.textContent = clockFmt.format(new Date(data.at));
+    ciIds.textContent = ids.length ? ids.join(' · ') : 'مفيش تشغيل شغال دلوقتي';
+    ciNote.textContent = 'العدد ده اتقرا من جيت هاب الساعة ' + clockFmt.format(new Date(data.at)) + '، والفروع: ' + (brs.length ? brs.join(' · ') : 'مفيش').trim() + '. لو الصفحة اتقفلت قبل ما يخلص القرا، هتلاقي مكتوب «' + NOT_READ + '» — مش صفر.';
+  }
+
+  function loadCI() {
+    var cached = null;
+    try { cached = JSON.parse(localStorage.getItem('progressCIV1') || 'null'); } catch (e) {}
+    if (cached && cached.at && (Date.now() - cached.at) < CI_THROTTLE_MS) { renderCI(cached); return; }
+
+    fetch('https://api.github.com/repos/' + SNAPSHOT.repo + '/actions/runs?per_page=100', { headers: { 'Accept': 'application/vnd.github+json' } })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function (j) {
+        var runs = (j && j.workflow_runs) || [];
+        var active = runs.filter(function (r) { return r && (r.status === 'in_progress' || r.status === 'queued' || r.status === 'pending'); });
+        var branches = [];
+        active.forEach(function (r) { if (r.head_branch && branches.indexOf(r.head_branch) < 0) branches.push(r.head_branch); });
+        var data = { at: Date.now(), count: active.length, branches: branches, ids: active.map(function (r) { return String(r.id); }) };
+        try { localStorage.setItem('progressCIV1', JSON.stringify(data)); } catch (e) {}
+        renderCI(data);
+      })
+      .catch(function () {
+        ciRuns.textContent = NOT_READ;
+        ciBranches.textContent = NOT_READ;
+        ciReadAt.textContent = 'لسه ماتقراش';
+        ciIds.textContent = NOT_READ;
+        ciNote.textContent = 'مقدرناش نقرا جيت هاب دلوقتي، فمش بنكتب صفر ومش بنكتب رقم من دماغنا. الرقم الحقيقي ممكن يكون أكتر من صفر.';
+      });
+  }
+
+  if ('requestIdleCallback' in window) { window.requestIdleCallback(loadBranches, { timeout: 3000 }); window.requestIdleCallback(loadCI, { timeout: 3000 }); }
+  else { window.setTimeout(loadBranches, 1200); window.setTimeout(loadCI, 1400); }
 })();
 </script>
 </body>
