@@ -630,7 +630,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-27T19:21:50+02:00',
+    publishedAt: '2026-12-27T19:24:19+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
@@ -748,6 +748,8 @@ footer a{color:var(--blue)}
     Object.keys(brEls).forEach(function (name) {
       var el = brEls[name];
       if (!el) return;
+      // صف فرع البناء بيتكتب من القراية المخصوصة بتاعته، مش من قايمة الفروع
+      if (name === 'v3/nightly') { return; }
       var live = map[name];
       var shot = SNAPSHOT.branches[name];
       if (!live) { el.textContent = shot || NOT_READ; return; }
