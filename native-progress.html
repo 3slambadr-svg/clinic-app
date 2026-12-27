@@ -94,6 +94,12 @@ footer a{color:var(--blue)}
 .pct-row .k{font-weight:700;font-size:.93rem;color:#eaf7f3}
 .pct-row .v{font-weight:900;font-size:1rem;color:#fff;white-space:nowrap}
 .pct h3{margin:12px 0 4px;font-size:.95rem;color:#fff}
+.redhead{border:2px solid #e0b4ae;background:#fdf3f1}
+.redhead h2{color:#8c2f27;margin:0 0 6px;font-size:1.05rem}
+.redhead .row{border-bottom:1px solid #f0d7d3}
+.redhead ul{margin:8px 0 0;padding-inline-start:18px}
+.redhead li{font-size:.9rem;color:#5c2b26;line-height:1.7;margin:0 0 6px}
+.redhead .note{margin:6px 0 0;font-size:.8rem;color:#8c2f27;font-weight:700}
 .sumblock{border:2px solid #b9d7e6;background:#f4fafd}
 .sumblock h2{color:#0d4a63;margin:0 0 6px;font-size:1.05rem}
 .sumblock .row{border-bottom:1px solid #d6e8f0}
@@ -130,6 +136,13 @@ footer a{color:var(--blue)}
     <div class="row"><span class="k">العدد ده اتقرا</span><span class="v" id="ciReadAt">لسه ماتقراش</span></div>
     <div class="row ids"><span class="k">التشغيلات اللي اتعدت</span><span class="v" id="ciIds">لسه ماتقراش</span></div>
     <p class="note" id="ciNote">ده عدد التشغيلات اللي شغالة أو في الطابور على جيت هاب في اللحظة دي — مش عدد الوكلاء ولا عدد الفروع اللي اتدفعت. الرقم ده بيتقري من جيت هاب وقت فتح الصفحة. لو مش مقدرين نقراه، هتلاقي مكتوب مكانه «مقدرناش نقراه دلوقتي» — مش صفر.</p>
+  </section>
+
+  <section class="redhead" aria-label="أحمر على الشجرة اللي فوق">
+    <h2>أحمر على الشجرة اللي فوق</h2>
+    <div class="row"><span class="k">الشجرة</span><span class="v" id="redSha">مقدرناش نقراه دلوقتي</span></div>
+    <ul id="redList"><li>لسه ماقريناش ملخص الشجرة دي.</li></ul>
+    <p class="note" id="redNote">ده بيتقري من ملخص البوابة بتاع نفس الشجرة، مش من عندنا. لو مفيش ملخص لسه، بنقولها بالكلام ومش بنحط أحمر ولا أخضر.</p>
   </section>
 
   <section class="win" aria-label="اللي بقى ممكن دلوقتي">
@@ -413,7 +426,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-27T04:10:51+02:00',
+    publishedAt: '2026-12-27T04:53:57+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
@@ -435,6 +448,7 @@ footer a{color:var(--blue)}
   var brEls = { 'fix/patient-name-and-lane-script': $('br-lead'), 'fix/money-strict': $('br-money'), 'lanes/offline-fa6b29a': $('br-offline'), 'fix/ship': $('br-ship'), 'fix/combined': $('br-combined') };
   var ciRuns = $('ciRuns'), ciBranches = $('ciBranches'), ciReadAt = $('ciReadAt'), ciIds = $('ciIds'), ciNote = $('ciNote'), measuredLive = $('measuredLive');
   var sumSha = $('sumSha'), sumHead = $('sumHead'), sumLag = $('sumLag'), sumBody = $('sumBody'), sumLatest = $('sumLatest');
+  var redSha = $('redSha'), redList = $('redList'), redNote = $('redNote');
   var EVIDENCE_BASE = 'https://raw.githubusercontent.com/3slambadr-svg/my-clinic-android/gate-evidence/results/';
   var liveLeadHead = null;
   var leadHeadAt = null;
@@ -707,16 +721,51 @@ footer a{color:var(--blue)}
           : 'الملخص اللي جبناه للسفرة ' + s7 + ' مكتوب جواه شجرة تانية' + (got ? ' (' + got.slice(0, 7) + ')' : '') + ' — فمش بنحط أرقامه كأنها للشجرة اللي فوق. اتقرا الساعة ' + clockFmt.format(new Date()) + '.';
         var lines = txt.split('\n');
         sumBody.textContent = lines.slice(0, 26).join('\n') + (lines.length > 26 ? '\n…' : '');
+        renderRed(txt, s7, false);
       })
       .catch(function (e) {
         if (e && e.missing) {
           sumLag.textContent = 'مفيش ملخص للشجرة دي لسه — جربنا ' + url + ' الساعة ' + clockFmt.format(new Date()) + '. ده عادي بعد دفعة جديدة، ومش بنحط أرقام شجرة تانية مكانه.';
           sumBody.textContent = NOT_READ + ' — المسار اللي جريناه: ' + url;
+          renderRed(null, s7, true);
         } else {
           sumLag.textContent = 'جربنا ' + url + ' الساعة ' + clockFmt.format(new Date()) + ' — ' + ((e && e.message) ? e.message : 'القرا فشل') + '. مش بنكتب صفر ومش بنحط أرقام شجرة تانية.';
           sumBody.textContent = NOT_READ + ' — المسار اللي جريناه: ' + url;
         }
       });
+  }
+
+  function renderRed(txt, s7, missing) {
+    if (!redList || !redSha) { return; }
+    redSha.textContent = s7 || NOT_READ;
+    redList.innerHTML = '';
+    if (missing || !txt) {
+      var li0 = document.createElement('li');
+      li0.textContent = 'مفيش ملخص للشجرة دي لسه، فمش بنقول أحمر ولا أخضر. اتقري الساعة ' + clockFmt.format(new Date()) + '.';
+      redList.appendChild(li0);
+      redNote.textContent = 'لما الملخص يوصل، السطور الحمرا بتظهر هنا زي ما البوابة كتبتها.';
+      return;
+    }
+    var part = txt.split(/^##\s*red\s*$/im)[1] || '';
+    var items = part.split('\n').map(function (l) { return l.replace(/^\s*[-*]\s*/, '').trim(); })
+      .filter(function (l) { return l && l.charAt(0) !== '#'; });
+    var none = items.length === 1 && /^none\b/i.test(items[0]);
+    if (!items.length) {
+      var liA = document.createElement('li');
+      liA.textContent = 'الملخص مش فيه جزء أحمر — فمش بنقول أخضر ولا أحمر من عندنا.';
+      redList.appendChild(liA);
+    } else if (none) {
+      var liB = document.createElement('li');
+      liB.textContent = 'مفيش أحمر في الملخص (' + s7 + ').';
+      redList.appendChild(liB);
+    } else {
+      items.forEach(function (line) {
+        var li = document.createElement('li');
+        li.textContent = line;
+        redList.appendChild(li);
+      });
+    }
+    redNote.textContent = 'دي سطور البوابة نفسها على الشجرة ' + s7 + '، زي ما هي. اتقرت الساعة ' + clockFmt.format(new Date()) + '.';
   }
 
   function loadLatestSummary() {
