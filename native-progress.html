@@ -176,14 +176,15 @@ footer a{color:var(--blue)}
     <p class="m-note">البوابة بتمشي على النسخة لما تطلع على main. لحد ساعتها أي أخضر منها هو مؤشر، مش نتيجة.</p>
   </section>
 
-  <section class="sumblock" aria-label="ملخص البوابة على الخط الأساسي">
-    <h2>ملخص البوابة على الخط الأساسي</h2>
-    <p class="m-note">بيتقرا وقت فتح الصفحة من <a href="https://raw.githubusercontent.com/3slambadr-svg/my-clinic-android/gate-evidence/results/summary.md" target="_blank" rel="noopener">results/summary.md على فرع gate-evidence</a>. الملف ده بيكتبه التشغيل نفسه في آخر كل تشغيل قبول، وفيه الشجرة والتشغيل والأرقام.</p>
-    <div class="row"><span class="k">الملخص ده على أنهي شجرة</span><span class="v" id="sumSha">مقدرناش نقراه دلوقتي</span></div>
+  <section class="sumblock" aria-label="ملخص البوابة على الشجرة اللي فوق">
+    <h2>ملخص البوابة على الشجرة اللي فوق</h2>
+    <p class="m-note">الصفحة بتقرا الهيد بنفسها من جيت هاب، وبعدين تجيب ملف الملخص بتاع نفس الشجرة: <code>results/summary-&lt;sha&gt;.md</code> على فرع <code>gate-evidence</code>. ملف لكل شجرة، مش ملف واحد بيتبدل — فالأرقام تحت بتاعة الشجرة المكتوبة فوق بالظبط.</p>
+    <div class="row"><span class="k">الشجرة اللي بنقرا لها</span><span class="v" id="sumSha">مقدرناش نقراه دلوقتي</span></div>
     <div class="row"><span class="k">الهيد على جيت هاب</span><span class="v" id="sumHead">مقدرناش نقراه دلوقتي</span></div>
     <p class="m-note" id="sumLag">لسه ماقريناش الملخص.</p>
     <pre id="sumBody">مقدرناش نقراه دلوقتي</pre>
-    <p class="m-note">لو الملف مش موجود أو مش مقروء، بتلاقي مكتوب «مقدرناش نقراه دلوقتي» مع المسار اللي جريناه — مش رقم من عندنا ومش أرقام 25/12.</p>
+    <p class="m-note" id="sumLatest">آخر تشغيل، مش بالضرورة الشجرة اللي فوق: لسه ماقريناهوش.</p>
+    <p class="m-note">لو مفيش ملف للشجرة دي لسه، بتلاقي مكتوب كده مع المسار اللي جريناه — مش أرقام شجرة تانية ومش صفر.</p>
   </section>
 
   <section class="pct" aria-label="نسبة الشغل">
@@ -412,7 +413,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-27T02:35:39+02:00',
+    publishedAt: '2026-12-27T02:42:52+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
@@ -433,8 +434,8 @@ footer a{color:var(--blue)}
   var apiNote = $('apiNote'), liveBadge = $('liveBadge');
   var brEls = { 'fix/patient-name-and-lane-script': $('br-lead'), 'fix/money-strict': $('br-money'), 'lanes/offline-fa6b29a': $('br-offline'), 'fix/ship': $('br-ship'), 'fix/combined': $('br-combined') };
   var ciRuns = $('ciRuns'), ciBranches = $('ciBranches'), ciReadAt = $('ciReadAt'), ciIds = $('ciIds'), ciNote = $('ciNote'), measuredLive = $('measuredLive');
-  var sumSha = $('sumSha'), sumHead = $('sumHead'), sumLag = $('sumLag'), sumBody = $('sumBody');
-  var SUM_URL = 'https://raw.githubusercontent.com/3slambadr-svg/my-clinic-android/gate-evidence/results/summary.md';
+  var sumSha = $('sumSha'), sumHead = $('sumHead'), sumLag = $('sumLag'), sumBody = $('sumBody'), sumLatest = $('sumLatest');
+  var EVIDENCE_BASE = 'https://raw.githubusercontent.com/3slambadr-svg/my-clinic-android/gate-evidence/results/';
   var liveLeadHead = null;
   var leadHeadAt = null;
   var summarySha = null;
@@ -663,46 +664,82 @@ footer a{color:var(--blue)}
     var el = brEls['fix/patient-name-and-lane-script'];
     if (el) { el.innerHTML = sha + ' <span class="same">اتقري ' + when + '</span>'; }
     updateSumLag();
+    loadSummaryFor(sha);
   }
 
-  // ملخص البوابة اللي التشغيل نفسه بيكتبه: بيتقري زي ما هو، والشجرة اللي بيتكلم عنها بتظهر جنبه
-  function showSummaryFail(why) {
-    sumSha.textContent = NOT_READ;
-    sumLag.textContent = 'جربنا ' + SUM_URL + ' الساعة ' + clockFmt.format(new Date()) + ' — ' + why + '. مش بنكتب صفر ومش بنرجع لأرقام 25/12.';
-    sumBody.textContent = NOT_READ + ' — المسار اللي جريناه: ' + SUM_URL;
+  // ملخص البوابة لكل شجرة على حدة: بنجيب ملف الشجرة اللي الصفحة بتعرضها بالظبط
+  function shaIn(txt) {
+    var cand = txt.match(/\b[0-9a-f]{40}\b/ig) || [];
+    var named = txt.match(/(?:sha|commit|head|tree)[^\n]{0,24}?\b([0-9a-f]{7,40})\b/ig) || [];
+    var sha = null, i, k, m;
+    for (i = 0; i < cand.length && !sha; i++) { if (/[a-f]/i.test(cand[i])) { sha = cand[i]; } }
+    for (i = 0; i < named.length && !sha; i++) {
+      m = named[i].match(/\b([0-9a-f]{7,40})\b/ig) || [];
+      for (k = 0; k < m.length; k++) { if (/[a-f]/i.test(m[k])) { sha = m[k]; break; } }
+    }
+    return sha;
   }
 
-  function loadSummary() {
-    fetch(SUM_URL + '?t=' + Date.now(), { cache: 'no-store' })
+  function loadSummaryFor(sha) {
+    if (!sha) {
+      sumSha.textContent = NOT_READ;
+      sumLag.textContent = 'مش قادرين نقرا الهيد، فمش بنجيب ملخص شجرة تانية بالغلط. اتقري الساعة ' + clockFmt.format(new Date()) + '.';
+      sumBody.textContent = NOT_READ;
+      return;
+    }
+    var s7 = sha.slice(0, 7);
+    var url = EVIDENCE_BASE + 'summary-' + s7 + '.md';
+    sumSha.textContent = s7;
+    fetch(url + '?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 404) { throw { missing: true }; }
+        if (!r.ok) { throw new Error('http ' + r.status); }
+        return r.text();
+      })
+      .then(function (txt) {
+        if (!txt || txt.length < 20) { throw new Error('الملف فاضي'); }
+        var got = shaIn(txt);
+        var same = got && (got.indexOf(s7) === 0 || s7.indexOf(got.slice(0, 7)) === 0);
+        sumSha.textContent = s7 + (got ? ' (الملف مكتوب فيه ' + got.slice(0, 7) + ')' : '');
+        sumLag.textContent = same
+          ? 'الملخص ده على نفس الشجرة اللي فوق (' + s7 + ') — اتقرا الساعة ' + clockFmt.format(new Date()) + '.'
+          : 'الملخص اللي جبناه للسفرة ' + s7 + ' مكتوب جواه شجرة تانية' + (got ? ' (' + got.slice(0, 7) + ')' : '') + ' — فمش بنحط أرقامه كأنها للشجرة اللي فوق. اتقرا الساعة ' + clockFmt.format(new Date()) + '.';
+        var lines = txt.split('\n');
+        sumBody.textContent = lines.slice(0, 26).join('\n') + (lines.length > 26 ? '\n…' : '');
+      })
+      .catch(function (e) {
+        if (e && e.missing) {
+          sumLag.textContent = 'مفيش ملخص للشجرة دي لسه — جربنا ' + url + ' الساعة ' + clockFmt.format(new Date()) + '. ده عادي بعد دفعة جديدة، ومش بنحط أرقام شجرة تانية مكانه.';
+          sumBody.textContent = NOT_READ + ' — المسار اللي جريناه: ' + url;
+        } else {
+          sumLag.textContent = 'جربنا ' + url + ' الساعة ' + clockFmt.format(new Date()) + ' — ' + ((e && e.message) ? e.message : 'القرا فشل') + '. مش بنكتب صفر ومش بنحط أرقام شجرة تانية.';
+          sumBody.textContent = NOT_READ + ' — المسار اللي جريناه: ' + url;
+        }
+      });
+  }
+
+  function loadLatestSummary() {
+    if (!sumLatest) { return; }
+    var url = EVIDENCE_BASE + 'latest.md';
+    fetch(url + '?t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.text(); })
       .then(function (txt) {
-        if (!txt || txt.length < 20) { showSummaryFail('الملف فاضي'); return; }
-        // الشجرة: بناخد 40 حرف hex لو موجودين، وإلا hex جنب كلمة sha/commit/head — ومش رقم تشغيل كله أرقام
-        var cand = txt.match(/\b[0-9a-f]{40}\b/ig) || [];
-        var named = txt.match(/(?:sha|commit|head|tree)[^\n]{0,24}?\b([0-9a-f]{7,40})\b/ig) || [];
-        var sha = null, i;
-        for (i = 0; i < cand.length && !sha; i++) { if (/[a-f]/i.test(cand[i])) { sha = cand[i]; } }
-        for (i = 0; i < named.length && !sha; i++) {
-          var m = named[i].match(/\b([0-9a-f]{7,40})\b/ig) || [];
-          for (var k = 0; k < m.length; k++) { if (/[a-f]/i.test(m[k])) { sha = m[k]; break; } }
-        }
-        if (sha) {
-          sumSha.textContent = sha.slice(0, 7);
-          summarySha = sha;
-          updateSumLag();
-          if (!liveLeadHead) { window.setTimeout(updateSumLag, 2500); }
-        } else {
-          sumSha.textContent = NOT_READ;
-          sumLag.textContent = 'الملخص اتقرا بس مش لاقيين فيه شجرة (sha) — فمش بنحط رقم جنبه. اتقرا الساعة ' + clockFmt.format(new Date()) + '.';
-        }
-        var lines = txt.split('\n').slice(0, 26).join('\n');
-        sumBody.textContent = lines + (txt.split('\n').length > 26 ? '\n…' : '');
+        var got = shaIn(txt);
+        var m = txt.match(/written\s+(\S+)/i);
+        var run = txt.match(/RUN\s+(\d+)/i);
+        sumLatest.textContent = 'آخر تشغيل، مش بالضرورة الشجرة اللي فوق: ' +
+          (got ? got.slice(0, 7) : 'شجرة مش مقروءة') +
+          (run ? ' — تشغيل ' + run[1] : '') +
+          (m ? ' — مكتوب ' + m[1] : '') +
+          ' (اتقرا الساعة ' + clockFmt.format(new Date()) + ').';
       })
-      .catch(function (e) { showSummaryFail((e && e.message) ? e.message : 'القرا فشل'); });
+      .catch(function () {
+        sumLatest.textContent = 'آخر تشغيل، مش بالضرورة الشجرة اللي فوق: مقدرناش نقراه دلوقتي.';
+      });
   }
 
-  if ('requestIdleCallback' in window) { window.requestIdleCallback(loadBranches, { timeout: 3000 }); window.requestIdleCallback(loadLeadHead, { timeout: 3000 }); window.requestIdleCallback(loadCI, { timeout: 3000 }); window.requestIdleCallback(loadSummary, { timeout: 3000 }); }
-  else { window.setTimeout(loadBranches, 1200); window.setTimeout(loadLeadHead, 1300); window.setTimeout(loadCI, 1400); window.setTimeout(loadSummary, 1600); }
+  if ('requestIdleCallback' in window) { window.requestIdleCallback(loadBranches, { timeout: 3000 }); window.requestIdleCallback(loadLeadHead, { timeout: 3000 }); window.requestIdleCallback(loadCI, { timeout: 3000 }); window.requestIdleCallback(loadLatestSummary, { timeout: 3000 }); }
+  else { window.setTimeout(loadBranches, 1200); window.setTimeout(loadLeadHead, 1300); window.setTimeout(loadCI, 1400); window.setTimeout(loadLatestSummary, 1600); }
 })();
 </script>
 </body>
