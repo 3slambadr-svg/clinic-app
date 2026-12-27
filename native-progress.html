@@ -630,7 +630,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-27T20:52:44+02:00',
+    publishedAt: '2026-12-27T20:54:47+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
@@ -899,6 +899,8 @@ footer a{color:var(--blue)}
 
   // لو قراية جيت هاب نفسها فشلت (حد الطلبات خلص مثلاً)، بنجيب الشجرة من ملف الملخص — وبنقول إنها من الملخص
   function headFromSummaryFallback() {
+    // لو عندنا هيد مقروء خلاص، فشل قراية تانية مش بيمسحه
+    if (liveLeadHead) { return; }
     fetch(EVIDENCE_BASE + 'latest.md?t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.text(); })
       .then(function (txt) {
@@ -912,9 +914,9 @@ footer a{color:var(--blue)}
         applyLeadHead(full, Date.now(), 'summary');
       })
       .catch(function () {
+        if (liveLeadHead) { return; }
         measuredLive.textContent = '— ' + NOT_READ;
         if (sumHead) { sumHead.textContent = NOT_READ; }
-        liveLeadHead = null;
         updateSumLag();
       });
   }
