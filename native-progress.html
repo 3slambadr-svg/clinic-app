@@ -412,7 +412,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-27T02:34:09+02:00',
+    publishedAt: '2026-12-27T02:35:39+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
@@ -446,9 +446,10 @@ footer a{color:var(--blue)}
     var s7 = summarySha.slice(0, 7);
     if (liveLeadHead) {
       var same = (liveLeadHead.indexOf(s7) === 0 || summarySha.indexOf(liveLeadHead) === 0);
+      var headWhen = leadHeadAt ? clockFmt.format(new Date(leadHeadAt)) : '';
       sumLag.textContent = same
-        ? 'الملخص على نفس الهيد اللي على جيت هاب دلوقتي (' + liveLeadHead + ') — اتقرا الساعة ' + clockFmt.format(new Date()) + '.'
-        : 'الملخص على ' + s7 + ' والهيد على جيت هاب دلوقتي ' + liveLeadHead + ' — يعني الملخص ورا الهيد. الرقمين معروضين زي ما هما، مش مخفيين.';
+        ? 'الملخص على نفس الهيد اللي قاريناه من جيت هاب (' + liveLeadHead + ') — اتقرا الساعة ' + clockFmt.format(new Date()) + '.'
+        : 'الملخص على ' + s7 + '، والهيد اللي قاريناه من جيت هاب الساعة ' + headWhen + ' هو ' + liveLeadHead + ' — مش نفس الشجرة. مش بنقول مين أحدث من التاني، لأن قراية الهيد ليها وقتها المكتوب جنبها. الرقمين معروضين زي ما هما، مش مخفيين.';
     } else {
       sumLag.textContent = 'الملخص على ' + s7 + '. الهيد على جيت هاب لسه ما اتقراش عندك، فمش بنقارن.';
     }
