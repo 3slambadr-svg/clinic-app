@@ -413,7 +413,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-27T02:42:52+02:00',
+    publishedAt: '2026-12-27T04:08:13+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
@@ -636,12 +636,12 @@ footer a{color:var(--blue)}
   function loadLeadHead() {
     var cached = null;
     try { cached = JSON.parse(localStorage.getItem('progressLeadHeadV1') || 'null'); } catch (e) {}
-    if (cached && cached.at && cached.sha && (Date.now() - cached.at) < LEAD_THROTTLE_MS) { applyLeadHead(cached.sha, cached.at); return; }
+    if (cached && cached.at && cached.sha && cached.sha.length >= 40 && (Date.now() - cached.at) < LEAD_THROTTLE_MS) { applyLeadHead(cached.sha, cached.at); return; }
 
     fetch('https://api.github.com/repos/' + SNAPSHOT.repo + '/branches/fix%2Fpatient-name-and-lane-script', { headers: { 'Accept': 'application/vnd.github+json' } })
       .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
       .then(function (b) {
-        var sha = (b && b.commit && b.commit.sha) ? b.commit.sha.slice(0, 7) : null;
+        var sha = (b && b.commit && b.commit.sha) ? String(b.commit.sha) : null;
         if (!sha) { throw new Error('no sha'); }
         var at = Date.now();
         try { localStorage.setItem('progressLeadHeadV1', JSON.stringify({ at: at, sha: sha })); } catch (e) {}
@@ -655,16 +655,17 @@ footer a{color:var(--blue)}
       });
   }
 
-  function applyLeadHead(sha, at) {
-    liveLeadHead = sha;
+  function applyLeadHead(full, at) {
+    var s7 = String(full).slice(0, 7);
+    liveLeadHead = s7;
     leadHeadAt = at;
     var when = clockFmt.format(new Date(at));
-    measuredLive.textContent = '— الهيد دلوقتي ' + sha + ' (اتقري ' + when + ')';
-    if (sumHead) { sumHead.textContent = sha + ' (اتقري ' + when + ')'; }
+    measuredLive.textContent = '— الهيد دلوقتي ' + s7 + ' (اتقري ' + when + ')';
+    if (sumHead) { sumHead.textContent = s7 + ' (اتقري ' + when + ')'; }
     var el = brEls['fix/patient-name-and-lane-script'];
-    if (el) { el.innerHTML = sha + ' <span class="same">اتقري ' + when + '</span>'; }
+    if (el) { el.innerHTML = s7 + ' <span class="same">اتقري ' + when + '</span>'; }
     updateSumLag();
-    loadSummaryFor(sha);
+    loadSummaryFor(String(full));
   }
 
   // ملخص البوابة لكل شجرة على حدة: بنجيب ملف الشجرة اللي الصفحة بتعرضها بالظبط
@@ -687,8 +688,8 @@ footer a{color:var(--blue)}
       sumBody.textContent = NOT_READ;
       return;
     }
-    var s7 = sha.slice(0, 7);
-    var url = EVIDENCE_BASE + 'summary-' + s7 + '.md';
+    var s7 = String(sha).slice(0, 7);
+    var url = EVIDENCE_BASE + 'summary-' + String(sha) + '.md';
     sumSha.textContent = s7;
     fetch(url + '?t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) {
