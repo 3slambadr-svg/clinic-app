@@ -159,6 +159,10 @@ footer a{color:var(--blue)}
       <p>كل أرقام البوابة اللي شفتها الليلة (C20 وC21 وC24) اتقاست على شجرة أقدم، مش على النسخة. والدفعة في الشاشة الصغيرة: الفحص كان على شجرة أقدم، ولسه ماتقاسش على النسخة.</p>
     </div>
     <div class="m-row m-none">
+      <span class="m-k">القياس على الخط الأساسي الجديد</span>
+      <p>لسه ما اتمش. الخط الأساسي بقى <code>fix/patient-name-and-lane-script</code>، وهيده بيتحرك كل شوية ولسه فيه تشغيلات شغالة عليه. لحد ما تشغيلاته تخلص وتتقري، كل رقم فوق من <code>4ce49b6</code> — مش من الخط الأساسي. <span class="flag">قيد التأكيد</span></p>
+    </div>
+    <div class="m-row m-none">
       <span class="m-k">لسه ماتقاسش</span>
       <p>البوابة نفسها على النسخة. مفيش ولا تشغيل ليها.</p>
     </div>
@@ -184,6 +188,7 @@ footer a{color:var(--blue)}
     <div class="row"><span class="k">الساعة دلوقتي</span><span class="v" id="clockNow">لسه بيتحسب</span></div>
     <div class="row"><span class="k">الصفحة دي اتكتبت</span><span class="v" id="pageStamp">مقدرناش نقراه دلوقتي</span></div>
     <div class="row"><span class="k">التحديث الجاي بعد</span><span class="v" id="refreshIn">لسه بيتحسب</span></div>
+    <p style="margin:6px 0 0;font-size:.8rem;color:var(--muted);font-weight:700">الأرقام اللي بتتقري من النت (النسخة، الكاش، عدد التشغيلات، الفروع) بتظهر بعد ما القرا يخلص. لو قريت الصفحة قبل كده، أو القرا مانجحش عندك، هتلاقي كلام مكان الرقم — مش شرطة ومش صفر. ده معناه إننا مش قادرين نقراه دلوقتي، مش إن الرقم صفر.</p>
   </section>
 
   <section class="delivery" aria-label="ميعاد التسليم">
@@ -368,10 +373,11 @@ footer a{color:var(--blue)}
 
   <section class="branches" aria-label="الفروع">
     <h2>الفروع على جيت هاب <span class="badge b-blue" id="liveBadge">بيتقرا دلوقتي</span></h2>
+    <p style="margin:0 0 6px;font-size:.85rem;color:var(--muted);font-weight:700">الخط الأساسي بقى <code>fix/patient-name-and-lane-script</code>. <code>fix/integration</code> اتشال من الصفحة لأنه بقى ورا الخط ده بعشرات الكوميتات، وأي لين بيتقطع منه بيطلع أحمر مش موجود في الخط — زي اختبار الاتجاه.</p>
+    <div class="row"><span class="k">fix/patient-name-and-lane-script — الخط الأساسي</span><span class="v" id="br-lead">مقدرناش نقراه دلوقتي</span></div>
     <div class="row"><span class="k">fix/money-strict</span><span class="v" id="br-money">مقدرناش نقراه دلوقتي</span></div>
     <div class="row"><span class="k">lanes/offline-fa6b29a</span><span class="v" id="br-offline">مقدرناش نقراه دلوقتي</span></div>
     <div class="row"><span class="k">fix/ship</span><span class="v" id="br-ship">مقدرناش نقراه دلوقتي</span></div>
-    <div class="row"><span class="k">fix/integration</span><span class="v" id="br-integration">مقدرناش نقراه دلوقتي</span></div>
     <div class="row"><span class="k">fix/combined</span><span class="v" id="br-combined">مقدرناش نقراه دلوقتي</span></div>
     <p class="api-note" id="apiNote">بنقارن الفرع اللي على جيت هاب دلوقتي باللي الصفحة اتكتبت عليه. لو الفرع اتحرك بعد كده، هيظهر جنبه إن فيه شغل جديد.</p>
   </section>
@@ -389,13 +395,12 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-27T02:16:24+02:00',
+    publishedAt: '2026-12-27T02:18:21+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
       'lanes/offline-fa6b29a': 'f9d8a7e',
       'fix/ship': '89f6098',
-      'fix/integration': '4ce49b6',
       'fix/combined': '1da7355'
     },
     // ميعاد التسليم: سيبها null لو لسه مش متحدد
@@ -409,7 +414,7 @@ footer a{color:var(--blue)}
   var clockNow = $('clockNow'), pageStamp = $('pageStamp'), refreshIn = $('refreshIn');
   var deliveryValue = $('deliveryValue'), deliveryNote = $('deliveryNote');
   var apiNote = $('apiNote'), liveBadge = $('liveBadge');
-  var brEls = { 'fix/money-strict': $('br-money'), 'lanes/offline-fa6b29a': $('br-offline'), 'fix/ship': $('br-ship'), 'fix/integration': $('br-integration'), 'fix/combined': $('br-combined') };
+  var brEls = { 'fix/patient-name-and-lane-script': $('br-lead'), 'fix/money-strict': $('br-money'), 'lanes/offline-fa6b29a': $('br-offline'), 'fix/ship': $('br-ship'), 'fix/combined': $('br-combined') };
   var ciRuns = $('ciRuns'), ciBranches = $('ciBranches'), ciReadAt = $('ciReadAt'), ciIds = $('ciIds'), ciNote = $('ciNote'), measuredLive = $('measuredLive');
   var CI_THROTTLE_MS = 5 * 60 * 1000;
   var NOT_READ = 'مقدرناش نقراه دلوقتي';
@@ -489,14 +494,15 @@ footer a{color:var(--blue)}
       var live = map[name];
       var shot = SNAPSHOT.branches[name];
       if (!live) { el.textContent = shot || NOT_READ; return; }
-      if (shot && live.indexOf(shot) !== 0 && shot.indexOf(live) !== 0) {
+      if (!shot) { el.innerHTML = live + ' <span class="same">متقري دلوقتي</span>'; return; }
+      if (live.indexOf(shot) !== 0 && shot.indexOf(live) !== 0) {
         el.innerHTML = live + ' <span class="moved">اتحرك بعد كده</span>';
       } else {
         el.innerHTML = live + ' <span class="same">زي الصفحة</span>';
       }
     });
     if (measuredLive) {
-      var head = map['fix/integration'];
+      var head = map['fix/patient-name-and-lane-script'];
       if (head) { measuredLive.textContent = '— الهيد دلوقتي ' + head; }
       else { measuredLive.textContent = '— ' + NOT_READ; }
     }
