@@ -178,7 +178,7 @@ footer a{color:var(--blue)}
     <h2>ملخص البوابة على الخط الأساسي</h2>
     <p class="m-note">بيتقرا وقت فتح الصفحة من <a href="https://raw.githubusercontent.com/3slambadr-svg/my-clinic-android/gate-evidence/results/summary.md" target="_blank" rel="noopener">results/summary.md على فرع gate-evidence</a>. الملف ده بيكتبه التشغيل نفسه في آخر كل تشغيل قبول، وفيه الشجرة والتشغيل والأرقام.</p>
     <div class="row"><span class="k">الملخص ده على أنهي شجرة</span><span class="v" id="sumSha">مقدرناش نقراه دلوقتي</span></div>
-    <div class="row"><span class="k">الهيد على جيت هاب دلوقتي</span><span class="v" id="sumHead">مقدرناش نقراه دلوقتي</span></div>
+    <div class="row"><span class="k">الهيد على جيت هاب</span><span class="v" id="sumHead">مقدرناش نقراه دلوقتي</span></div>
     <p class="m-note" id="sumLag">لسه ماقريناش الملخص.</p>
     <pre id="sumBody">مقدرناش نقراه دلوقتي</pre>
     <p class="m-note">لو الملف مش موجود أو مش مقروء، بتلاقي مكتوب «مقدرناش نقراه دلوقتي» مع المسار اللي جريناه — مش رقم من عندنا ومش أرقام 25/12.</p>
@@ -410,7 +410,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-27T02:26:17+02:00',
+    publishedAt: '2026-12-27T02:28:27+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
@@ -434,7 +434,9 @@ footer a{color:var(--blue)}
   var sumSha = $('sumSha'), sumHead = $('sumHead'), sumLag = $('sumLag'), sumBody = $('sumBody');
   var SUM_URL = 'https://raw.githubusercontent.com/3slambadr-svg/my-clinic-android/gate-evidence/results/summary.md';
   var liveLeadHead = null;
+  var leadHeadAt = null;
   var summarySha = null;
+  var LEAD_THROTTLE_MS = 3 * 60 * 1000;
 
   function updateSumLag() {
     if (!sumLag) { return; }
@@ -520,14 +522,14 @@ footer a{color:var(--blue)}
   window.setInterval(tick, 1000);
 
   // ===== قراءة الفروع من جيت هاب =====
-  function renderBranches(map) {
+  function renderBranches(map, readAt) {
     Object.keys(brEls).forEach(function (name) {
       var el = brEls[name];
       if (!el) return;
       var live = map[name];
       var shot = SNAPSHOT.branches[name];
       if (!live) { el.textContent = shot || NOT_READ; return; }
-      if (!shot) { el.innerHTML = live + ' <span class="same">متقري دلوقتي</span>'; return; }
+      if (!shot) { el.innerHTML = live + ' <span class="same">اتقري ' + (readAt ? clockFmt.format(new Date(readAt)) : '') + '</span>'; return; }
       if (live.indexOf(shot) !== 0 && shot.indexOf(live) !== 0) {
         el.innerHTML = live + ' <span class="moved">اتحرك بعد كده</span>';
       } else {
@@ -537,19 +539,22 @@ footer a{color:var(--blue)}
     if (measuredLive) {
       var head = map['fix/patient-name-and-lane-script'];
       liveLeadHead = head || null;
-      if (sumHead) { sumHead.textContent = head || NOT_READ; }
+      if (sumHead && (!leadHeadAt || !readAt || readAt >= leadHeadAt)) { sumHead.textContent = head || NOT_READ; }
       updateSumLag();
-      if (head) { measuredLive.textContent = '— الهيد دلوقتي ' + head; }
+      if (head && (!leadHeadAt || !readAt || readAt >= leadHeadAt)) {
+        liveLeadHead = head; leadHeadAt = readAt || Date.now();
+        measuredLive.textContent = '— الهيد دلوقتي ' + head + ' (اتقري ' + clockFmt.format(new Date(leadHeadAt)) + ')';
+      }
       else { measuredLive.textContent = '— ' + NOT_READ; }
     }
-    liveBadge.textContent = 'متقري من جيت هاب';
+    liveBadge.textContent = 'متقري من جيت هاب' + (readAt ? ' الساعة ' + clockFmt.format(new Date(readAt)) : '');
     apiNote.textContent = 'الفرع اللي على جيت هاب دلوقتي، مقارنة باللي الصفحة اتكتبت عليه. «اتحرك بعد كده» معناه فيه شغل جديد لسه ما دخلش الصفحة.';
   }
 
   function loadBranches() {
     var cached = null;
     try { cached = JSON.parse(localStorage.getItem('progressBranchesV1') || 'null'); } catch (e) {}
-    if (cached && cached.at && (Date.now() - cached.at) < API_THROTTLE_MS) { renderBranches(cached.map); return; }
+    if (cached && cached.at && (Date.now() - cached.at) < API_THROTTLE_MS) { renderBranches(cached.map, cached.at); return; }
 
     fetch('https://api.github.com/repos/' + SNAPSHOT.repo + '/branches?per_page=100', { headers: { 'Accept': 'application/vnd.github+json' } })
       .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
@@ -558,8 +563,9 @@ footer a{color:var(--blue)}
         (list || []).forEach(function (b) {
           if (b && b.name && b.commit && b.commit.sha) map[b.name] = b.commit.sha.slice(0, 7);
         });
-        try { localStorage.setItem('progressBranchesV1', JSON.stringify({ at: Date.now(), map: map })); } catch (e) {}
-        renderBranches(map);
+        var at = Date.now();
+        try { localStorage.setItem('progressBranchesV1', JSON.stringify({ at: at, map: map })); } catch (e) {}
+        renderBranches(map, at);
       })
       .catch(function () {
         if (measuredLive) { measuredLive.textContent = '— ' + NOT_READ; }
@@ -622,6 +628,40 @@ footer a{color:var(--blue)}
       });
   }
 
+  // الهيد على الخط الأساسي: قرا مخصوص على فرع واحد، والشرطة في الاسم متشفّرة، وكل رقم جنبه وقت قراه
+  function loadLeadHead() {
+    var cached = null;
+    try { cached = JSON.parse(localStorage.getItem('progressLeadHeadV1') || 'null'); } catch (e) {}
+    if (cached && cached.at && cached.sha && (Date.now() - cached.at) < LEAD_THROTTLE_MS) { applyLeadHead(cached.sha, cached.at); return; }
+
+    fetch('https://api.github.com/repos/' + SNAPSHOT.repo + '/branches/fix%2Fpatient-name-and-lane-script', { headers: { 'Accept': 'application/vnd.github+json' } })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function (b) {
+        var sha = (b && b.commit && b.commit.sha) ? b.commit.sha.slice(0, 7) : null;
+        if (!sha) { throw new Error('no sha'); }
+        var at = Date.now();
+        try { localStorage.setItem('progressLeadHeadV1', JSON.stringify({ at: at, sha: sha })); } catch (e) {}
+        applyLeadHead(sha, at);
+      })
+      .catch(function () {
+        measuredLive.textContent = '— ' + NOT_READ;
+        if (sumHead) { sumHead.textContent = NOT_READ; }
+        liveLeadHead = null;
+        updateSumLag();
+      });
+  }
+
+  function applyLeadHead(sha, at) {
+    liveLeadHead = sha;
+    leadHeadAt = at;
+    var when = clockFmt.format(new Date(at));
+    measuredLive.textContent = '— الهيد دلوقتي ' + sha + ' (اتقري ' + when + ')';
+    if (sumHead) { sumHead.textContent = sha + ' (اتقري ' + when + ')'; }
+    var el = brEls['fix/patient-name-and-lane-script'];
+    if (el) { el.innerHTML = sha + ' <span class="same">اتقري ' + when + '</span>'; }
+    updateSumLag();
+  }
+
   // ملخص البوابة اللي التشغيل نفسه بيكتبه: بيتقري زي ما هو، والشجرة اللي بيتكلم عنها بتظهر جنبه
   function showSummaryFail(why) {
     sumSha.textContent = NOT_READ;
@@ -658,8 +698,8 @@ footer a{color:var(--blue)}
       .catch(function (e) { showSummaryFail((e && e.message) ? e.message : 'القرا فشل'); });
   }
 
-  if ('requestIdleCallback' in window) { window.requestIdleCallback(loadBranches, { timeout: 3000 }); window.requestIdleCallback(loadCI, { timeout: 3000 }); window.requestIdleCallback(loadSummary, { timeout: 3000 }); }
-  else { window.setTimeout(loadBranches, 1200); window.setTimeout(loadCI, 1400); window.setTimeout(loadSummary, 1600); }
+  if ('requestIdleCallback' in window) { window.requestIdleCallback(loadBranches, { timeout: 3000 }); window.requestIdleCallback(loadLeadHead, { timeout: 3000 }); window.requestIdleCallback(loadCI, { timeout: 3000 }); window.requestIdleCallback(loadSummary, { timeout: 3000 }); }
+  else { window.setTimeout(loadBranches, 1200); window.setTimeout(loadLeadHead, 1300); window.setTimeout(loadCI, 1400); window.setTimeout(loadSummary, 1600); }
 })();
 </script>
 </body>
