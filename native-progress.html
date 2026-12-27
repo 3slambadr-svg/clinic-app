@@ -79,6 +79,8 @@ footer a{color:var(--blue)}
 .now .row{border-bottom:1px solid #23536c}
 .now .row .k{color:#cfe3ee}
 .now .row .v{color:#fff;font-weight:900}
+.now .row.ids{display:block;padding:7px 0}
+.now .row.ids .v{display:block;white-space:normal;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;direction:ltr;text-align:left;font-size:.8rem;font-weight:700;line-height:1.7;margin-top:2px}
 .now .note{margin:6px 0 0;font-size:.82rem;color:#cfe3ee;font-weight:600;line-height:1.7}
 .wait{margin:5px 0 0;font-size:.85rem;font-weight:800;color:#8a5206}
 .pct{background:#0b6259;color:#fff;border:0;box-shadow:0 6px 18px #0b625933}
@@ -121,7 +123,7 @@ footer a{color:var(--blue)}
     <div class="row"><span class="k">شغال في CI دلوقتي</span><span class="v" id="ciRuns">مقدرناش نقراه دلوقتي</span></div>
     <div class="row"><span class="k">على كام فرع</span><span class="v" id="ciBranches">مقدرناش نقراه دلوقتي</span></div>
     <div class="row"><span class="k">العدد ده اتقرا</span><span class="v" id="ciReadAt">لسه ماتقراش</span></div>
-    <div class="row"><span class="k">التشغيلات اللي اتعدت</span><span class="v" id="ciIds">لسه ماتقراش</span></div>
+    <div class="row ids"><span class="k">التشغيلات اللي اتعدت</span><span class="v" id="ciIds">لسه ماتقراش</span></div>
     <p class="note" id="ciNote">ده عدد التشغيلات اللي شغالة أو في الطابور على جيت هاب في اللحظة دي — مش عدد الوكلاء ولا عدد الفروع اللي اتدفعت. الرقم ده بيتقري من جيت هاب وقت فتح الصفحة. لو مش مقدرين نقراه، هتلاقي مكتوب مكانه «مقدرناش نقراه دلوقتي» — مش صفر.</p>
   </section>
 
@@ -387,7 +389,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-27T02:14:46+02:00',
+    publishedAt: '2026-12-27T02:16:24+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
