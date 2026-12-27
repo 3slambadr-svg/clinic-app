@@ -103,6 +103,9 @@ footer a{color:var(--blue)}
 .v3-count span{font-size:.82rem;color:#d8f0e8;font-weight:700}
 .v3-note{margin:8px 0 0;font-size:.82rem;color:#0b5c4b;font-weight:700}
 .v3-list .item{border-color:#cbe8dd}
+.v3-group{margin:14px 0 0}
+.v3-left{margin:0 0 6px;font-size:.85rem;color:#0b5c4b;font-weight:700}
+.v3-left b{font-size:1rem}
 .redhead{border:2px solid #e0b4ae;background:#fdf3f1}
 .redhead h2{color:#8c2f27;margin:0 0 6px;font-size:1.05rem}
 .redhead .row{border-bottom:1px solid #f0d7d3}
@@ -140,70 +143,171 @@ footer a{color:var(--blue)}
 <main>
 
   <section class="v3" aria-label="بناء الليل">
-    <h2>بناء الليل — عشرة حاجات</h2>
-    <p>النسخة اللي في إيدك فيها خمسة عيوب، وناقصها خمسة من طلباتك. دي العشرة كلهم، وكل واحدة مكتوب حالةها ومين شغال عليها.</p>
+    <h2>بناء الليل</h2>
+    <p>النسخة اللي في إيدك فيها عيوب، وناقصها حاجات من طلباتك. والمختبرين لقوا عيوب تانية في نفس النسخة. الشغل مقسوم بالمجموعات دي، وكل بند مكتوب حالةه ومين عليه.</p>
     <div class="v3-count"><b id="v3left">لسه بيتحسب</b><span>باقي على آخر اليوم</span></div>
     <p class="v3-note">الوعد: البناء النهاردة بالليل. ولو مش هيلحق، هتعرف قبلها بساعتين — مش بعد الميعاد.</p>
+    <p class="v3-note">الحالة بتتغير لما تشغيل أو بناء يثبتها، مش لما حد يقول إنها خلصت. ولو حاجة اتأخرت، الصفحة بتقول اتأخرت.</p>
 
-    <h3>خمسة عيوب في النسخة اللي في إيدك</h3>
-    <ul class="items v3-list">
-      <li class="item">
-        <div class="item-head"><p class="item-name">١. الشريط الأبيض تحت البار</p><span class="badge b-gold">شغالين عليه</span></div>
-        <p>تحت شريط التنقل اللي في تحت الشاشة بيبان شريط أبيض فاضي، والمفروض ياخد لون الشاشة نفسه.</p>
-        <p class="wait">مين عليها: واحد على العيوب الخمسة.</p>
-      </li>
-      <li class="item">
-        <div class="item-head"><p class="item-name">٢. زرار الرجوع مش بيقفل الحجز</p><span class="badge b-gold">شغالين عليه</span></div>
-        <p>لما تفتح حجز وتدوس زرار الرجوع في التليفون، الحجز ما بيتقفلش — بتلاقي نفسك رجعت لشاشة تانية والحجز لسه فاتح.</p>
-        <p class="wait">مين عليها: واحد على العيوب الخمسة.</p>
-      </li>
-      <li class="item">
-        <div class="item-head"><p class="item-name">٣. مش بيتحدث لحظة ما ترجع للتطبيق</p><span class="badge b-gold">شغالين عليه</span></div>
-        <p>لما تخرج من التطبيق وترجعله، اللي اتغير بره ما بيظهرش على طول — لازم تعمل حاجة عشان الشاشة تتحدث.</p>
-        <p class="wait">مين عليها: واحد على العيوب الخمسة.</p>
-      </li>
-      <li class="item">
-        <div class="item-head"><p class="item-name">٤. اربط درايف</p><span class="badge b-gold">شغالين عليه</span></div>
-        <p>النسخة اللي في إيدك مش متوصلة بدرايف، فمفيش نسخة احتياطية بتتحفظ منه.</p>
-        <p class="wait">مين عليها: واحد على ربط درايف.</p>
-      </li>
-      <li class="item">
-        <div class="item-head"><p class="item-name">٥. الخط الكبير بيكسر شاشات</p><span class="badge b-gold">شغالين عليه</span></div>
-        <p>لما تكبّر خط التليفون، نصوص وأزرار بتطلع بره مكانها أو بتتقص.</p>
-        <p class="wait">مين عليها: واحد على العيوب الخمسة.</p>
-      </li>
-    </ul>
+    <div class="v3-group">
+      <h3>١) العيوب اللي كان في القايمة</h3>
+      <p class="v3-left">فاضل في المجموعة: <b data-left="g1">—</b></p>
+      <ul class="items v3-list" data-group="g1">
+        <li class="item">
+          <div class="item-head"><p class="item-name">١. الشريط الأبيض تحت البار</p><span class="badge b-gold">شغالين عليه</span></div>
+          <p>تحت شريط التنقل اللي في تحت الشاشة بيبان شريط أبيض فاضي، والمفروض ياخد لون الشاشة نفسه.</p>
+          <p class="wait">مين عليها: واحد على العيوب الخمسة.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">٢. زرار الرجوع مش بيقفل الحجز</p><span class="badge b-gold">شغالين عليه</span></div>
+          <p>لما تفتح حجز وتدوس زرار الرجوع في التليفون، الحجز ما بيتقفلش — بتلاقي نفسك رجعت لشاشة تانية والحجز لسه فاتح.</p>
+          <p class="wait">مين عليها: واحد على العيوب الخمسة.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">٣. مش بيتحدث لحظة ما ترجع للتطبيق</p><span class="badge b-gold">شغالين عليه</span></div>
+          <p>لما تخرج من التطبيق وترجعله، اللي اتغير بره ما بيظهرش على طول — لازم تعمل حاجة عشان الشاشة تتحدث.</p>
+          <p class="wait">مين عليها: واحد على العيوب الخمسة.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">٤. اربط درايف</p><span class="badge b-gold">شغالين عليه</span></div>
+          <p>النسخة اللي في إيدك مش متوصلة بدرايف، فمفيش نسخة احتياطية بتتحفظ منه.</p>
+          <p class="wait">مين عليها: واحد على ربط درايف.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">٥. الخط الكبير بيكسر شاشات</p><span class="badge b-gold">شغالين عليه</span></div>
+          <p>لما تكبّر خط التليفون، نصوص وأزرار بتطلع بره مكانها أو بتتقص.</p>
+          <p class="wait">مين عليها: واحد على العيوب الخمسة.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">٦. الوضع الليلي «حسب النظام»</p><span class="badge b-gold">شغالين عليه</span></div>
+          <p>الوضع الليلي مش بيتبع إعداد التليفون؛ عايزينه يبقى فيه اختيار «حسب النظام» زي باقي التطبيقات.</p>
+          <p class="wait">مين عليها: واحد على الوضع الليلي والبحث وسطر الوقت.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">٧. البحث يلاقي «احمد» و«أحمد»</p><span class="badge b-gold">شغالين عليه</span></div>
+          <p>لو دوّرت على اسم بالهمزة أو من غيرها، البحث لازم يلاقيه في الحالتين.</p>
+          <p class="wait">مين عليها: واحد على الوضع الليلي والبحث وسطر الوقت.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">٨. أنيميشنز الشاشات</p><span class="badge b-blue">لسه</span></div>
+          <p>الشاشات بتفتح وتقفل من غير حركة؛ المطلوب حركة فتح وقفل زي اللي اتفقنا عليه.</p>
+          <p class="wait">مفيش حد متخصص عليها في التقسيم اللي وصلنا — هتتوزع.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">٩. الأيقونات ترجع فوق في البار</p><span class="badge b-blue">لسه</span></div>
+          <p>أيقونات الشريط العلوي مكانها اتغيّر؛ المطلوب ترجع فوق زي الأصل.</p>
+          <p class="wait">مفيش حد متخصص عليها في التقسيم اللي وصلنا — هتتوزع.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">١٠. سطر الإشعار اللي لسه 24 ساعة</p><span class="badge b-gold">شغالين عليه</span></div>
+          <p>الإشعار اللي لسه له 24 ساعة محتاج سطر يوضح كده، بدل ما يبان من غير معنى.</p>
+          <p class="wait">مين عليها: واحد على الوضع الليلي والبحث وسطر الوقت.</p>
+        </li>
+      </ul>
+    </div>
 
-    <h3>خمسة ناقصة من طلباتك</h3>
-    <ul class="items v3-list">
-      <li class="item">
-        <div class="item-head"><p class="item-name">٦. الوضع الليلي «حسب النظام»</p><span class="badge b-gold">شغالين عليه</span></div>
-        <p>الوضع الليلي مش بيتبع إعداد التليفون؛ عايزينه يبقى فيه اختيار «حسب النظام» زي باقي التطبيقات.</p>
-        <p class="wait">مين عليها: واحد على الوضع الليلي والبحث وسطر الوقت.</p>
-      </li>
-      <li class="item">
-        <div class="item-head"><p class="item-name">٧. البحث يلاقي «احمد» و«أحمد»</p><span class="badge b-gold">شغالين عليه</span></div>
-        <p>لو دوّرت على اسم بالهمزة أو من غيرها، البحث لازم يلاقيه في الحالتين.</p>
-        <p class="wait">مين عليها: واحد على الوضع الليلي والبحث وسطر الوقت.</p>
-      </li>
-      <li class="item">
-        <div class="item-head"><p class="item-name">٨. أنيميشنز الشاشات</p><span class="badge b-blue">لسه</span></div>
-        <p>الشاشات بتفتح وتقفل من غير حركة؛ المطلوب حركة فتح وقفل زي اللي اتفقنا عليه.</p>
-        <p class="wait">مفيش حد متخصص عليها في التقسيم اللي وصلنا — هتتوزع.</p>
-      </li>
-      <li class="item">
-        <div class="item-head"><p class="item-name">٩. الأيقونات ترجع فوق في البار</p><span class="badge b-blue">لسه</span></div>
-        <p>أيقونات الشريط العلوي مكانها اتغيّر؛ المطلوب ترجع فوق زي الأصل.</p>
-        <p class="wait">مفيش حد متخصص عليها في التقسيم اللي وصلنا — هتتوزع.</p>
-      </li>
-      <li class="item">
-        <div class="item-head"><p class="item-name">١٠. سطر الإشعار اللي لسه 24 ساعة</p><span class="badge b-gold">شغالين عليه</span></div>
-        <p>الإشعار اللي لسه له 24 ساعة محتاج سطر يوضح كده، بدل ما يبان من غير معنى.</p>
-        <p class="wait">مين عليها: واحد على الوضع الليلي والبحث وسطر الوقت.</p>
-      </li>
-    </ul>
+    <div class="v3-group">
+      <h3>٢) الفلوس</h3>
+      <p class="v3-left">فاضل في المجموعة: <b data-left="g2">—</b></p>
+      <ul class="items v3-list" data-group="g2">
+        <li class="item">
+          <div class="item-head"><p class="item-name">«خلص» من الرئيسية بيضيع الحساب</p><span class="badge b-red">جديد</span></div>
+          <p>لما تدوس «خلص» من الشاشة الرئيسية، الحساب بيضيع — يعني الفلوس اللي اتقبضت مش بتتسجل.</p>
+          <p class="wait">اتلقى في تمرير المختبرين النهاردة — لسه ماتصلحش، ومحتاج تشغيل يثبت الإصلاح.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">المدفوعات في الاستور: دفعة تانية بتضيع</p><span class="badge b-red">جديد</span></div>
+          <p>لو سجلت دفعة تانية على نفس الحساب من الاستور، التانية بتضيع.</p>
+          <p class="wait">اتلقى في تمرير المختبرين النهاردة — لسه ماتصلحش، ومحتاج تشغيل يثبت الإصلاح.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">المدفوعات في الاستور: حذف بلمسة واحدة</p><span class="badge b-red">جديد</span></div>
+          <p>الدفعة بتتمسح بلمسة واحدة من غير تأكيد، فسهل تمسحها بالغلط.</p>
+          <p class="wait">اتلقى في تمرير المختبرين النهاردة — لسه ماتصلحش، ومحتاج تشغيل يثبت الإصلاح.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">المدفوعات في الاستور: صلاحيات المساعد</p><span class="badge b-red">جديد</span></div>
+          <p>صلاحيات المساعد مش متحكمة في المدفوعات زي ما المفروض.</p>
+          <p class="wait">اتلقى في تمرير المختبرين النهاردة — لسه ماتصلحش، ومحتاج تشغيل يثبت الإصلاح.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">المدفوعات في الاستور: دفعات بتضيع لما الاستور يتمسح</p><span class="badge b-red">جديد</span></div>
+          <p>لو الاستور اتمسح، الدفعات اللي جوّاه بتضيع معاه.</p>
+          <p class="wait">اتلقى في تمرير المختبرين النهاردة — لسه ماتصلحش، ومحتاج تشغيل يثبت الإصلاح.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">خانات فلوس ملف المريض بتقول رقم والحساب بيقول رقم تاني</p><span class="badge b-red">جديد</span></div>
+          <p>في ملف المريض، خانة الفلوس بتكتب رقم والحساب بيطلع رقم مختلف — واحد منهم غلط.</p>
+          <p class="wait">اتلقى في تمرير المختبرين النهاردة — لسه ماتصلحش، ومحتاج تشغيل يثبت الإصلاح.</p>
+        </li>
+      </ul>
+    </div>
 
-    <p class="v3-note">الحالات دي بتتغير لما تقارير الشغل توصل. و«خلص» مش بتتكتب على أي واحدة منهم غير لما تشغيل أو بناء يثبتها — مش لما حد يقول إنها خلصت.</p>
+    <div class="v3-group">
+      <h3>٣) الروشتة</h3>
+      <p class="v3-left">فاضل في المجموعة: <b data-left="g3">—</b></p>
+      <ul class="items v3-list" data-group="g3">
+        <li class="item">
+          <div class="item-head"><p class="item-name">حفظها بيقفل التطبيق</p><span class="badge b-red">جديد</span></div>
+          <p>لما تحفظ الروشتة، التطبيق بيقفل.</p>
+          <p class="wait">اتلقى في تمرير المختبرين النهاردة — لسه ماتصلحش، ومحتاج تشغيل يثبت الإصلاح.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">المسح مش بيمسح</p><span class="badge b-red">جديد</span></div>
+          <p>زرار المسح في الروشتة مش بيمسح اللي مكتوب.</p>
+          <p class="wait">اتلقى في تمرير المختبرين النهاردة — لسه ماتصلحش، ومحتاج تشغيل يثبت الإصلاح.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">قائمة الأدوية بتضيع لما التطبيق يتقفل</p><span class="badge b-red">جديد</span></div>
+          <p>لو قفلت التطبيق وفتحته، قايمة الأدوية اللي في الروشتة بتضيع.</p>
+          <p class="wait">اتلقى في تمرير المختبرين النهاردة — لسه ماتصلحش، ومحتاج تشغيل يثبت الإصلاح.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">اختيار الدواء بيمسح الجرعة المكتوبة</p><span class="badge b-red">جديد</span></div>
+          <p>لما تختار دواء، الجرعة اللي كتبتها بتتمسح.</p>
+          <p class="wait">اتلقى في تمرير المختبرين النهاردة — لسه ماتصلحش، ومحتاج تشغيل يثبت الإصلاح.</p>
+        </li>
+      </ul>
+    </div>
+
+    <div class="v3-group">
+      <h3>٤) الحجز</h3>
+      <p class="v3-left">فاضل في المجموعة: <b data-left="g4">—</b></p>
+      <ul class="items v3-list" data-group="g4">
+        <li class="item">
+          <div class="item-head"><p class="item-name">المريض بيتكرر ملفين</p><span class="badge b-red">جديد</span></div>
+          <p>نفس المريض بيتعمل له ملفين بدل ملف واحد.</p>
+          <p class="wait">اتلقى في تمرير المختبرين النهاردة — لسه ماتصلحش، ومحتاج تشغيل يثبت الإصلاح.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">الترحيل مش بيشتغل خالص</p><span class="badge b-red">جديد</span></div>
+          <p>الترحيل — نقل حجز ليوم تاني — مش شغال خالص.</p>
+          <p class="wait">اتلقى في تمرير المختبرين النهاردة — لسه ماتصلحش، ومحتاج تشغيل يثبت الإصلاح.</p>
+        </li>
+      </ul>
+    </div>
+
+    <div class="v3-group">
+      <h3>٥) التقارير</h3>
+      <p class="v3-left">فاضل في المجموعة: <b data-left="g5">—</b></p>
+      <ul class="items v3-list" data-group="g5">
+        <li class="item">
+          <div class="item-head"><p class="item-name">«قيمة الخدمات» مش موجودة</p><span class="badge b-red">جديد</span></div>
+          <p>التقرير مفيهوش «قيمة الخدمات».</p>
+          <p class="wait">اتلقى في تمرير المختبرين النهاردة — لسه ماتصلحش، ومحتاج تشغيل يثبت الإصلاح.</p>
+        </li>
+        <li class="item">
+          <div class="item-head"><p class="item-name">بتطبع صفر قبل ما البيانات تحمل</p><span class="badge b-red">جديد</span></div>
+          <p>لو طبعت التقرير قبل ما البيانات تحمل، بيطلع صفر.</p>
+          <p class="wait">اتلقى في تمرير المختبرين النهاردة — لسه ماتصلحش، ومحتاج تشغيل يثبت الإصلاح.</p>
+        </li>
+      </ul>
+    </div>
+
+    <div class="v3-group">
+      <h3>٦) البحث والوضع الليلي ووقت الإشعار</h3>
+      <p>دي نفس البنود ٦ و٧ و١٠ اللي فوق — بتشتغل كمجرى واحد، ومكتوبة هنا عشان تعرف إنها مجموعة لوحدها.</p>
+    </div>
   </section>
 
   <section class="now" aria-label="شغال في CI دلوقتي">
@@ -504,7 +608,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-27T17:15:50+02:00',
+    publishedAt: '2026-12-27T17:21:49+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
@@ -915,6 +1019,23 @@ footer a{color:var(--blue)}
   }
   tickV3();
   window.setInterval(tickV3, 1000);
+
+  // «فاضل في المجموعة» بيتحسب من البادجات اللي على الشاشة، مش مكتوب بإيدنا
+  (function () {
+    var groups = document.querySelectorAll('.v3-list[data-group]');
+    for (var i = 0; i < groups.length; i++) {
+      var key = groups[i].getAttribute('data-group');
+      var items = groups[i].querySelectorAll('.item');
+      var left = 0;
+      for (var k = 0; k < items.length; k++) {
+        var b = items[k].querySelector('.badge');
+        var t = b ? b.textContent.trim() : '';
+        if (t !== 'خلص') { left++; }
+      }
+      var out = document.querySelector('[data-left="' + key + '"]');
+      if (out) { out.textContent = String(left); }
+    }
+  })();
 
   if ('requestIdleCallback' in window) { window.requestIdleCallback(loadBranches, { timeout: 3000 }); window.requestIdleCallback(loadLeadHead, { timeout: 3000 }); window.requestIdleCallback(loadCI, { timeout: 3000 }); window.requestIdleCallback(loadLatestSummary, { timeout: 3000 }); }
   else { window.setTimeout(loadBranches, 1200); window.setTimeout(loadLeadHead, 1300); window.setTimeout(loadCI, 1400); window.setTimeout(loadLatestSummary, 1600); }
