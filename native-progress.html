@@ -152,10 +152,11 @@ footer a{color:var(--blue)}
     <p class="ver-src">الرقم ده بيتقري من <a href="version.json" target="_blank" rel="noopener">version.json</a> وقت ما تفتح الصفحة، مش مكتوب هنا بإيدينا. لو مكانش مقروء هتلاقي مكتوب مكانه «مقدرناش نقراه دلوقتي» — مش شرطة ومش صفر.</p>
   </section>
 
-  <section class="ship" aria-label="حالة النسخة على تليفونك">
-    <h2>مفيش أي نسخة من التطبيق على تليفونك</h2>
-    <p>كلامك أنت الليلة: مفيش نسخة متسطبة على تليفونك خالص. كل اللي اتبنى لحد دلوقتي ملفات APK في الدرايف، ولسه ما اتركبش ولا واحد منهم على جهازك.</p>
-    <span class="ver">آخر ملف APK في الدرايف: clinic-1.0.0-readonly-69d668b.apk — اتحفظ 24/12 الساعة 12:17 م (اتقرا من الدرايف 27/12 الساعة 2:14 ص)</span>
+  <section class="ship" aria-label="النسخة اللي في إيدك">
+    <h2>النسخة اللي في إيدك</h2>
+    <p>الملف اللي في إيدك: <code>app-clinic-670d916-ca297ca4.apk</code> — اتبنى من الشجرة <code>670d916</code> (artifact <code>17952427034</code>). ودي نسخة ناقصة، مش النسخة النهائية.</p>
+    <p>الصفحة مش شايفة تليفونك، فمش بتقول إنه اتركب. اللي بتعرفه إن الملف ده في إيدك، وإن تركيبه حاجة إنت قلتلها — مش حاجة الصفحة شافتها.</p>
+    <span class="ver">آخر ملف APK في الدرايف: clinic-1.0.0-readonly-69d668b.apk — 15.9 ميجا — اتحفظ 24/12 الساعة 12:17 م (اتقرا من الدرايف 17:14)</span>
   </section>
 
   <section class="ondex" aria-label="على جهاز حقيقي ولا في CI">
@@ -427,7 +428,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-27T05:03:05+02:00',
+    publishedAt: '2026-12-27T17:14:39+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
@@ -663,24 +664,55 @@ footer a{color:var(--blue)}
         applyLeadHead(sha, at);
       })
       .catch(function () {
+        headFromSummaryFallback();
+      });
+  }
+
+  function applyLeadHead(full, at, source) {
+    var s7 = String(full).slice(0, 7);
+    liveLeadHead = s7;
+    leadHeadAt = at;
+    var when = clockFmt.format(new Date(at));
+    var fromSummary = (source === 'summary');
+    measuredLive.textContent = fromSummary
+      ? '— آخر شجرة ليها ملخص ' + s7 + ' (من ملخص البوابة، اتقري ' + when + ')'
+      : '— الهيد دلوقتي ' + s7 + ' (اتقري ' + when + ')';
+    if (sumHead) {
+      sumHead.textContent = fromSummary
+        ? s7 + ' (من الملخص، مش من قراية الفرع — اتقري ' + when + ')'
+        : s7 + ' (اتقري ' + when + ')';
+    }
+    var el = brEls['fix/patient-name-and-lane-script'];
+    if (el) {
+      el.innerHTML = s7 + ' <span class="same">' + (fromSummary ? 'من الملخص ' : 'اتقري ') + when + '</span>';
+    }
+    if (fromSummary && liveBadge) {
+      liveBadge.textContent = 'قراية جيت هاب مش شغالة — الشجرة من الملخص';
+    }
+    updateSumLag();
+    loadSummaryFor(String(full));
+  }
+
+  // لو قراية جيت هاب نفسها فشلت (حد الطلبات خلص مثلاً)، بنجيب الشجرة من ملف الملخص — وبنقول إنها من الملخص
+  function headFromSummaryFallback() {
+    fetch(EVIDENCE_BASE + 'latest.md?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.text(); })
+      .then(function (txt) {
+        var sha = shaIn(txt);
+        if (!sha || sha.length < 7) { throw new Error('no sha'); }
+        var full = sha;
+        if (full.length < 40) {
+          var m = txt.match(/commit\s+([0-9a-f]{40})/i);
+          if (m) { full = m[1]; }
+        }
+        applyLeadHead(full, Date.now(), 'summary');
+      })
+      .catch(function () {
         measuredLive.textContent = '— ' + NOT_READ;
         if (sumHead) { sumHead.textContent = NOT_READ; }
         liveLeadHead = null;
         updateSumLag();
       });
-  }
-
-  function applyLeadHead(full, at) {
-    var s7 = String(full).slice(0, 7);
-    liveLeadHead = s7;
-    leadHeadAt = at;
-    var when = clockFmt.format(new Date(at));
-    measuredLive.textContent = '— الهيد دلوقتي ' + s7 + ' (اتقري ' + when + ')';
-    if (sumHead) { sumHead.textContent = s7 + ' (اتقري ' + when + ')'; }
-    var el = brEls['fix/patient-name-and-lane-script'];
-    if (el) { el.innerHTML = s7 + ' <span class="same">اتقري ' + when + '</span>'; }
-    updateSumLag();
-    loadSummaryFor(String(full));
   }
 
   // ملخص البوابة لكل شجرة على حدة: بنجيب ملف الشجرة اللي الصفحة بتعرضها بالظبط
