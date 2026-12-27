@@ -138,11 +138,12 @@ footer a{color:var(--blue)}
     <p class="note" id="ciNote">ده عدد التشغيلات اللي شغالة أو في الطابور على جيت هاب في اللحظة دي — مش عدد الوكلاء ولا عدد الفروع اللي اتدفعت. الرقم ده بيتقري من جيت هاب وقت فتح الصفحة. لو مش مقدرين نقراه، هتلاقي مكتوب مكانه «مقدرناش نقراه دلوقتي» — مش صفر.</p>
   </section>
 
-  <section class="redhead" aria-label="أحمر على الشجرة اللي فوق">
-    <h2>أحمر على الشجرة اللي فوق</h2>
+  <section class="redhead" aria-label="اختبارات فشلت على الشجرة اللي فوق">
+    <h2>اختبارات فشلت على الشجرة اللي فوق</h2>
     <div class="row"><span class="k">الشجرة</span><span class="v" id="redSha">مقدرناش نقراه دلوقتي</span></div>
     <ul id="redList"><li>لسه ماقريناش ملخص الشجرة دي.</li></ul>
-    <p class="note" id="redNote">ده بيتقري من ملخص البوابة بتاع نفس الشجرة، مش من عندنا. لو مفيش ملخص لسه، بنقولها بالكلام ومش بنحط أحمر ولا أخضر.</p>
+    <p class="note" id="redNote">دي سطور الاختبارات اللي فشلت في تشغيل البوابة على الشجرة دي، زي ما البوابة كتبتها. فشل اختبار معناه إن الاختبار فشل — مش بالضرورة إن الحاجة اللي بيختبرها في التطبيق باظت.</p>
+    <p class="note">التشخيص اللي وصل من اللي شغال على الاختبارات: الاختبارين بيعيدوا قراية <code>app.js</code> من النت في كل تشغيل، والأرقام اللي بيطلبوها هي نفس الأرقام اللي الصفحة بترجعها — يعني الفشل في القراية مش في الحساب. القاعدة نفسها مكانت مكسورة، و«قاعدة الفلوس» سايبة مكانها زي ما هي.</p>
   </section>
 
   <section class="win" aria-label="اللي بقى ممكن دلوقتي">
@@ -426,7 +427,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-27T04:53:57+02:00',
+    publishedAt: '2026-12-27T05:03:05+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
@@ -764,8 +765,11 @@ footer a{color:var(--blue)}
         li.textContent = line;
         redList.appendChild(li);
       });
+      var liC = document.createElement('li');
+      liC.textContent = 'عددها ' + items.length + ' على الشجرة ' + s7 + ' — دي اختبارات فشلت، وده اللي البوابة قالته.';
+      redList.appendChild(liC);
     }
-    redNote.textContent = 'دي سطور البوابة نفسها على الشجرة ' + s7 + '، زي ما هي. اتقرت الساعة ' + clockFmt.format(new Date()) + '.';
+    redNote.textContent = 'دي سطور البوابة نفسها على الشجرة ' + s7 + '، زي ما هي. اتقرت الساعة ' + clockFmt.format(new Date()) + '. ولو الشجرة اللي فوق اتحركت، البلوك ده بيقرا ملخص الشجرة الجديدة — والقديم بيبقى تاريخ.';
   }
 
   function loadLatestSummary() {
