@@ -373,9 +373,9 @@ footer a{color:var(--blue)}
     </div>
 
     <div class="m-row m-none">
-      <span class="m-k">والبيلد الحالي ورا القياس ده بـ 177 كوميت</span>
-      <p>الأرقام اللي فوق بتاعة شجرة <code>4ce49b6</code>. الشجرة اللي في الهيد دلوقتي (<code id="gapHead">670d916</code>، اتقري 6:11 م) ورا القياس ده بـ <strong>177 كوميت</strong>، وأرقامها <strong>مش متقاسة لسه</strong> — مفيش ملخص بوابة ليها لحد دلوقتي. أول ما يطلع ملخص فعلي ليها، أرقامه بتتكتب هنا بالsha بتاعه، ومش بنكتب تقدير مكانه.</p>
-    </div>
+      <span class="m-k">وفرع البناء ورا القياس ده بـ 252 كوميت</span>
+      <p>الأرقام اللي فوق بتاعة شجرة <code>4ce49b6</code>. فرع البناء <code>v3/nightly</code> هيده دلوقتي <code id="gapHead">aac3109</code> (اتقري 7:21 م)، ورا القياس ده بـ <strong>252 كوميت</strong>، وأرقامه <strong>مش متقاسة لسه</strong> — مفيش ملخص بوابة ليه لحد دلوقتي. أول ما يطلع ملخص فعلي ليه، أرقامه بتتكتب هنا بالsha بتاعه، ومش بنكتب رقم هيد من ملخص شجرة تانية.
+</div>
     <div class="m-row m-old">
       <span class="m-k">متقاس على نسخة قديمة</span>
       <p>كل أرقام البوابة اللي شفتها الليلة (C20 وC21 وC24) اتقاست على شجرة أقدم، مش على النسخة. والدفعة في الشاشة الصغيرة: الفحص كان على شجرة أقدم، ولسه ماتقاسش على النسخة.</p>
@@ -608,8 +608,8 @@ footer a{color:var(--blue)}
 
   <section class="branches" aria-label="الفروع">
     <h2>الفروع على جيت هاب <span class="badge b-blue" id="liveBadge">بيتقرا دلوقتي</span></h2>
-    <p style="margin:0 0 6px;font-size:.85rem;color:var(--muted);font-weight:700">الخط الأساسي بقى <code>fix/patient-name-and-lane-script</code>. <code>fix/integration</code> اتشال من الصفحة لأنه بقى ورا الخط ده بعشرات الكوميتات، وأي لين بيتقطع منه بيطلع أحمر مش موجود في الخط — زي اختبار الاتجاه.</p>
-    <div class="row"><span class="k">fix/patient-name-and-lane-script — الخط الأساسي</span><span class="v" id="br-lead">مقدرناش نقراه دلوقتي</span></div>
+    <p style="margin:0 0 6px;font-size:.85rem;color:var(--muted);font-weight:700">الفرع اللي البيلد بيتبني عليه هو <code>v3/nightly</code>، والصفحة بتقرا الهيد بتاعه — ده اللي بيتشحن. <code>fix/integration</code> اتشال من الصفحة لأنه ورا الخط بعشرات الكوميتات، وأي لين بيتقطع منه بيطلع أحمر مش موجود في الخط.</p>
+    <div class="row"><span class="k">v3/nightly — فرع البناء</span><span class="v" id="br-lead">مقدرناش نقراه دلوقتي</span></div>
     <div class="row"><span class="k">fix/money-strict</span><span class="v" id="br-money">مقدرناش نقراه دلوقتي</span></div>
     <div class="row"><span class="k">lanes/offline-fa6b29a</span><span class="v" id="br-offline">مقدرناش نقراه دلوقتي</span></div>
     <div class="row"><span class="k">fix/ship</span><span class="v" id="br-ship">مقدرناش نقراه دلوقتي</span></div>
@@ -630,7 +630,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-27T18:11:47+02:00',
+    publishedAt: '2026-12-27T19:21:50+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
@@ -649,7 +649,7 @@ footer a{color:var(--blue)}
   var clockNow = $('clockNow'), pageStamp = $('pageStamp'), refreshIn = $('refreshIn');
   var deliveryValue = $('deliveryValue'), deliveryNote = $('deliveryNote');
   var apiNote = $('apiNote'), liveBadge = $('liveBadge');
-  var brEls = { 'fix/patient-name-and-lane-script': $('br-lead'), 'fix/money-strict': $('br-money'), 'lanes/offline-fa6b29a': $('br-offline'), 'fix/ship': $('br-ship'), 'fix/combined': $('br-combined') };
+  var brEls = { 'v3/nightly': $('br-lead'), 'fix/money-strict': $('br-money'), 'lanes/offline-fa6b29a': $('br-offline'), 'fix/ship': $('br-ship'), 'fix/combined': $('br-combined') };
   var ciRuns = $('ciRuns'), ciBranches = $('ciBranches'), ciReadAt = $('ciReadAt'), ciIds = $('ciIds'), ciNote = $('ciNote'), measuredLive = $('measuredLive');
   var sumSha = $('sumSha'), sumHead = $('sumHead'), sumLag = $('sumLag'), sumBody = $('sumBody'), sumLatest = $('sumLatest');
   var redSha = $('redSha'), redList = $('redList'), redNote = $('redNote');
@@ -759,7 +759,7 @@ footer a{color:var(--blue)}
       }
     });
     if (measuredLive) {
-      var head = map['fix/patient-name-and-lane-script'];
+      var head = map['v3/nightly'];
       liveLeadHead = head || null;
       if (sumHead && (!leadHeadAt || !readAt || readAt >= leadHeadAt)) { sumHead.textContent = head || NOT_READ; }
       updateSumLag();
@@ -856,7 +856,7 @@ footer a{color:var(--blue)}
     try { cached = JSON.parse(localStorage.getItem('progressLeadHeadV1') || 'null'); } catch (e) {}
     if (cached && cached.at && cached.sha && cached.sha.length >= 40 && (Date.now() - cached.at) < LEAD_THROTTLE_MS) { applyLeadHead(cached.sha, cached.at); return; }
 
-    fetch('https://api.github.com/repos/' + SNAPSHOT.repo + '/branches/fix%2Fpatient-name-and-lane-script', { headers: { 'Accept': 'application/vnd.github+json' } })
+    fetch('https://api.github.com/repos/' + SNAPSHOT.repo + '/branches/v3%2Fnightly', { headers: { 'Accept': 'application/vnd.github+json' } })
       .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
       .then(function (b) {
         var sha = (b && b.commit && b.commit.sha) ? String(b.commit.sha) : null;
@@ -884,7 +884,7 @@ footer a{color:var(--blue)}
         ? s7 + ' (من الملخص، مش من قراية الفرع — اتقري ' + when + ')'
         : s7 + ' (اتقري ' + when + ')';
     }
-    var el = brEls['fix/patient-name-and-lane-script'];
+    var el = brEls['v3/nightly'];
     if (el) {
       el.innerHTML = s7 + ' <span class="same">' + (fromSummary ? 'من الملخص ' : 'اتقري ') + when + '</span>';
     }
