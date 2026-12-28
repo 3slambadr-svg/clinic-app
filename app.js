@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.27 · 20261228AA';
+const APP_VERSION = '1.0.28 · 20261228AB';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -1752,33 +1752,32 @@ const STATUS = {
 };
 
 /* ---------------------------- FOLLOW-UPS ---------------------------- */
-// كل متابعة ليها ميعاد متكرر (كل كام يوم بعد الحضور). الافتراضي يومين.
+// المتابعة ميعاد واحد بيتحدد بإيده — الأرقام دي أزرار تحديد سريع للميعاد الجاي (بعد كام يوم).
 const FU_EVERY_DEFAULT = 2;
 const FU_EVERY_OPTS = [1, 2, 7, 15, 30];
 
-function fuEveryOf(f) { return Math.max(1, Number(f && f.everyDays) || FU_EVERY_DEFAULT); }
-function fuEveryLabel(n) {
-  n = Math.max(1, Number(n) || FU_EVERY_DEFAULT);
-  if (n === 1) return 'كل يوم';
-  if (n === 2) return 'كل يومين';
-  if (n === 7) return 'كل أسبوع';
-  if (n === 15) return 'كل 15 يوم';
-  if (n === 30) return 'كل شهر';
-  return 'كل ' + n + ' أيام';
-}
 function fuSoonKind(d) {
   const t = todayISO();
   return d === t ? 'today' : d === addDays(t, 1) ? 'tomorrow' : '';
 }
-// سطر توضيحي في نافذة المتابعة: المدة المختارة + التاريخ اللي هيتحفظ
+function fuAfterLabel(n) {
+  n = Math.max(1, Number(n) || FU_EVERY_DEFAULT);
+  if (n === 1) return 'بعد يوم';
+  if (n === 2) return 'بعد يومين';
+  if (n === 7) return 'بعد أسبوع';
+  if (n === 15) return 'بعد 15 يوم';
+  if (n === 30) return 'بعد شهر';
+  return 'بعد ' + n + ' أيام';
+}
+// سطر توضيحي في نافذة الميعاد: التاريخ اللي هيتحفظ — مفيش ميعاد لو الخانة فاضية
 function updateFuHint(form) {
   if (!form) return;
   const hint = form.querySelector('#fuHint');
   if (!hint) return;
-  const every = Math.max(1, Number((form.querySelector('[name=everyDays]') || {}).value) || FU_EVERY_DEFAULT);
   const hid = form.querySelector('input[name=date]');
-  const iso = hid ? hid.value : '';
-  hint.textContent = fuEveryLabel(every) + (iso ? ' · الميعاد الجاي ' + dmy(iso) : '');
+  const txt = form.querySelector('input[data-act=dateText]');
+  const iso = (txt ? parseDMY(txt.value) : '') || (hid ? hid.value : '');
+  hint.textContent = iso ? 'الميعاد الجاي ' + dmy(iso) : 'اكتب الميعاد بإيدك';
 }
 
 // كارت المتابعة: نفس الشكل في الرئيسية وفي ملف المريض وفي التنبيهات
@@ -1822,7 +1821,7 @@ function fuCard(f, opts) {
     <div class="fu-actions">
       ${o.noWa ? '' : waBtn(pat.phone, followupWaText(f), 'تذكير واتساب بالمتابعة')}
       ${o.noOpen ? '' : `<button class="btn ghost sm" data-act="fuOpen" data-id="${pid}">فتح</button>`}
-      <button type="button" class="fu-every" data-act="editFollowup" data-id="${f.id}" data-pid="${pid}">${fuEveryLabel(f.everyDays)} · تعديل</button>
+      <button type="button" class="fu-every" data-act="editFollowup" data-id="${f.id}" data-pid="${pid}">تعديل الميعاد</button>
     </div>
   </div>`;
 }
@@ -1888,19 +1887,14 @@ function rolloverDue() {
     if (!b || !b.id || b.status !== 'booked' || !b.date || b.date >= t) return;
     move('bookings', b);
   });
-  (db.followups || []).forEach(function (f) {
-    // التاريخ بيتقارن كقيمة: «05/01/2027» كان بيترحّل للنهاردة (0 < 2) والميعاد يتقدّم من غير ما حد يلمسه
-    const fd = f && f.date ? isoOf(f.date) : '';
-    if (!f || !f.id || f.done || f.cancelled || !fd || fd >= t) return;
-    move('followups', f);
-  });
+  // المتابعات ما بتترحّلش لوحدها أبدًا (قاعدة الدكتور، 28/12): الميعاد اللي فات بيفضل في يومه
+  // وبيبان «متأخر» لحد ما يحدد ميعاد جديد أو يشيله. اللي بيتحوّل لوحده هو الحجوزات بس.
   if (n) {
     saveDB();
     // إشعار بيفضل في الشريط: عشان لو فتح التطبيق ومش باصص ميفوتوش إن مواعيده اتحولت
     try {
       const rb = (db.bookings || []).filter(function (b) { return b && Number(b.rollCount) > 0 && isToday(b.rolledAt); }).length;
-      const rf = (db.followups || []).filter(function (f) { return f && Number(f.rollCount) > 0 && isToday(f.rolledAt); }).length;
-      notifNow('مواعيد اتحولت لوحدها', rollNotifText(n, rb, rf), 'bookings');
+      notifNow('مواعيد اتحولت لوحدها', rollNotifText(n, rb, 0), 'bookings');
     } catch (e) {}
   }
   return n;
@@ -2354,7 +2348,7 @@ function viewPatient() {
       : `<p class="muted small">مفيش خصومات على الملف ده.</p>`) : ''}
 
     ${tab === 'followups' ? (fus.length ? fus.map(f => `<div class="list-item list-row">
-        <div class="who"><b>${dmy(f.date)}</b><small>${esc(f.note || 'متابعة')} · ${fuEveryLabel(f.everyDays)}${Number(f.missedCount) ? ' · غاب ' + Number(f.missedCount) + ' مرة' : ''}</small></div>
+        <div class="who"><b>${dmy(f.date)}</b><small>${esc(f.note || 'متابعة')} · ${f.done ? 'حضر وقفلت' : f.cancelled ? 'اتلغت' : (isoOf(f.date) && isoOf(f.date) < todayISO() ? 'متأخرة' : 'مستنية')}${Number(f.missedCount) ? ' · غاب ' + Number(f.missedCount) + ' مرة' : ''}</small></div>
         <div class="row-acts"><span class="pill ${f.done ? 'ok' : f.cancelled ? '' : 'warn'}">${f.done ? 'خلصت' : f.cancelled ? 'ملغية' : 'مستنية'}</span></div>
       </div>`).join('') : `<p class="muted small">مفيش متابعات.</p>`) : ''}
 
@@ -2369,7 +2363,7 @@ function viewPatient() {
 
   ${activeFus.length ? `<div class="card" style="margin-top:14px" id="fuBottom">
     <h3>متابعة قائمة</h3>
-    <p class="hint" style="margin-top:-2px">سجّل إنه حضر (الميعاد الجاي بعد المدة المتكررة)، أو إنه محضرش (الميعاد ينقل لبكره)، أو الغي المتابعة خالص.</p>
+    <p class="hint" style="margin-top:-2px">«حضر» بيقفل المتابعة ويحوّله للطابور، وبعد ما تخلص حدد ميعاده الجاي من شاشة الدفع. «لم يحضر» بيسجل الغياب، والميعاد بيفضل متأخر لحد ما تحدد ميعاد جديد. مفيش ترحيل تلقائي.</p>
     ${activeFus.map(f => fuCard(f, { noOpen: true, noWa: true })).join('')}
   </div>` : ''}`;
 }
@@ -3838,7 +3832,7 @@ function deleteBookingNow(id) {
   // صف جاي من متابعة: المتابعة ترجع مستحقة زي ما كانت — مش بتتمسح مع الحجز
   if (src) {
     patchRec('followups', src.id, {
-      date: b.date || todayISO(), done: false, cancelled: false, bookingId: '',
+      date: b.date || todayISO(), done: false, doneAt: '', cancelled: false, bookingId: '',
       lastAction: '', rolledNote: ''
     });
   } else {
@@ -4077,6 +4071,36 @@ function refreshCheckoutSum(form) {
   box.outerHTML = checkoutSumHTML(pr ? pr.value : 0, pa ? pa.value : 0, form.dataset.settled === '1', form.dataset.pbal,
     svcGrossFromBox(form), dInp ? num(dInp.value) : 0);
 }
+// الميعاد الجاي في شاشة الدفع: نفس خانة الميعاد اللي في نافذة المتابعة — بيتحدد بإيده
+// فاضي = مفيش متابعة جديدة (ولو فيه متابعة قايمة، بتفضل زي ما هي إلا لو دوس «إلغاء المتابعة»)
+function ckFollowupHTML(pid) {
+  const open = (db.followups || []).find(f => f && f.patientId === pid && !f.done && !f.cancelled);
+  const iso = open ? isoOf(open.date) : '';
+  return `<div class="ck-fu" data-has-fu="${open ? '1' : '0'}" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">
+    <b>الميعاد الجاي (متابعة)</b>
+    <p class="hint" style="margin:4px 0 8px">${open
+      ? 'عنده متابعة قايمة يوم ' + dmy(iso) + ' — غيّرها من هنا أو سيبها زي ما هي.'
+      : 'لو عايز متابعة، حدد الميعاد. لو سيبته فاضي، مفيش متابعة.'}</p>
+    <label class="field"><span>تاريخ الميعاد الجاي</span>
+      <input type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="اختياري — يوم/شهر/سنة" value="${esc(dmy(iso))}" data-act="ckFuText" id="ckFuText">
+      <input type="hidden" name="fuDate" value="${esc(iso)}"></label>
+    <div class="fu-seg" id="ckFuSeg">
+      ${FU_EVERY_OPTS.map(n => `<button type="button" data-act="ckFuEvery" data-days="${n}">${fuAfterLabel(n)}</button>`).join('')}
+      <button type="button" data-act="ckFuClear">${open ? 'إلغاء المتابعة' : 'بدون متابعة'}</button>
+    </div>
+    <div class="hint" id="ckFuHint"></div>
+  </div>`;
+}
+function updateCkFuHint(form) {
+  const hint = form && form.querySelector('#ckFuHint');
+  if (!hint) return;
+  const hid = form.querySelector('input[name=fuDate]');
+  const iso = hid ? hid.value : '';
+  if (iso) { hint.textContent = 'الميعاد الجاي ' + dmy(iso); return; }
+  hint.textContent = form.dataset.fuCancel === '1'
+    ? 'المتابعة القايمة هتتلغي'
+    : 'مفيش متابعة — الزيارة بتتسجل من غير ميعاد جديد';
+}
 function checkoutModal(bid) {
   const b = db.bookings.find(x => x.id === bid);
   if (!b) return;
@@ -4133,10 +4157,12 @@ function checkoutModal(bid) {
       <button type="button" class="btn ghost sm" data-act="ckNoPay">مدفعش حاجة</button>
     </div>
     ${checkoutSumHTML(net, settled ? 0 : net, settled, pbal, gross, disc)}` : `<p class="hint">الزيارة هتتسجل، والدفع والحساب بيتسجلوا من عند المدير.</p>`}
+    ${can('book') ? ckFollowupHTML(b.patientId) : ''}
     <div class="modal-foot"><button class="btn" type="submit">${settled && !net ? 'تم — سجّل الزيارة (مسدد)' : 'تم — سجّل الزيارة'}</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);
   svcRecalc(document.querySelector('#modalBody [data-svc-editor]'));
+  updateCkFuHint(document.querySelector('#modalBody form[data-form=checkout]'));
 }
 
 /* ---------- expense ---------- */
@@ -4186,20 +4212,17 @@ function expenseCatModal() {
 /* ---------- follow-up ---------- */
 function followupModal(pid, fuId) {
   const fu = fuId ? db.followups.find(f => f.id === fuId) : null;
-  const every = fuEveryOf(fu);
   const everyOpts = FU_EVERY_OPTS.slice();
-  if (everyOpts.indexOf(every) < 0) everyOpts.push(every);
-  everyOpts.sort((a, b) => a - b);
-  openModal(fu ? 'تعديل المتابعة — ' + patientName(pid) : 'متابعة جديدة — ' + patientName(pid), `
+  openModal(fu ? 'تعديل الميعاد — ' + patientName(pid) : 'متابعة جديدة — ' + patientName(pid), `
   <form data-form="followup" data-id="${fu ? fu.id : pid}" data-mode="${fu ? 'edit' : 'new'}">
-    ${dateFieldHTML('date', fu ? fu.date : addDays(todayISO(), every), 'تاريخ المتابعة (تقدر تكتبه بإيدك)')}
-    <div class="field"><span>الميعاد بيتكرر كل قد إيه بعد ما يحضر؟</span>
+    ${dateFieldHTML('date', fu ? fu.date : addDays(todayISO(), FU_EVERY_DEFAULT), 'الميعاد الجاي (بتحدده بإيدك)')}
+    <div class="field"><span>تحديد سريع للميعاد</span>
       <div class="fu-seg" id="fuEverySeg">
-        ${everyOpts.map(n => `<button type="button" data-act="fuEvery" data-days="${n}" class="${n === every ? 'on' : ''}">${fuEveryLabel(n)}</button>`).join('')}
+        ${everyOpts.map(n => `<button type="button" data-act="fuEvery" data-days="${n}">${fuAfterLabel(n)}</button>`).join('')}
       </div>
-      <input type="hidden" name="everyDays" value="${every}">
       <div class="hint" id="fuHint" style="margin-top:8px"></div></div>
     <label class="field"><span>ملاحظات</span><input name="note" value="${fu ? esc(fu.note || '') : ''}" placeholder="مثال: مراجعة حشو / فك خيوط"></label>
+    <p class="hint">الميعاد ده هو الميعاد الجاي بس — مفيش تكرار تلقائي. المريض أول ما يحضر، المتابعة بتتقفل.</p>
     <div class="modal-foot"><button class="btn" type="submit">حفظ</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`, { focus: false });
@@ -5166,48 +5189,34 @@ const ACTIONS = {
   delPayment: (el) => { if (!needAccounts()) return; if (!confirm('تحذف الدفعة دي؟')) return; delRec('payments', el.dataset.id); render(); },
   addFollowup: (el) => followupModal(el.dataset.id),
   editFollowup: (el) => followupModal(el.dataset.pid, el.dataset.id),
-  // اختيار مدة التكرار: بيتحفظ في الحقل المخفي، والتاريخ يتظبط على النهاردة + المدة
+  // تحديد سريع للميعاد: بيحط التاريخ = النهاردة + المدة، ومفيش مدة تكرار بتتحفظ
   fuEvery: (el) => {
     const form = el.closest('form');
     if (!form) return;
     const days = Math.max(1, Number(el.dataset.days) || FU_EVERY_DEFAULT);
-    const hid = form.querySelector('[name=everyDays]');
-    const prevDays = Math.max(1, Number(hid && hid.value) || FU_EVERY_DEFAULT);
+    const iso = addDays(todayISO(), days);
     const dateHid = form.querySelector('input[name=date]');
     const dateTxt = form.querySelector('input[data-act=dateText]');
-    // لو التاريخ اللي في الخانة لسه هو تاريخ المدة القديمة، نحركه للمدة الجديدة.
-    // لو المستخدم كتب تاريخ بإيده، نسيبه زي ما هو.
-    const typed = dateTxt ? parseDMY(dateTxt.value) : null;
-    // علامة إنه كتب التاريخ بإيده بتتحط وقت الكتابة نفسها — مقارنة الخانتين مكانتش بتنفع
-    // لأن الخانة المخفية بتتحدّث مع كل حرف، فالتاريخ اليدوي كان بيتلغي أول ما يختار مدة.
-    const manual = !!(dateTxt && dateTxt.dataset.manual === '1');
-    if (hid) hid.value = days;
+    if (dateHid) dateHid.value = iso;
+    if (dateTxt) { dateTxt.value = dmy(iso); delete dateTxt.dataset.bad; }
     form.querySelectorAll('#fuEverySeg button').forEach(b => b.classList.toggle('on', b === el));
-    if (!manual) {
-      const iso = addDays(todayISO(), days);
-      if (dateHid) dateHid.value = iso;
-      if (dateTxt) dateTxt.value = dmy(iso);
-    } else if (typed && dateHid) {
-      dateHid.value = typed;
-      dateTxt.value = dmy(typed);
-    }
     updateFuHint(form);
   },
-  // حضر: الميعاد الجاي بعد المدة المتكررة
+  // حضر: المتابعة بتتقفل والمريض يدخل الطابور — الميعاد الجاي بيتحدد بإيده من شاشة الدفع
   fuAttended: (el) => {
     const f = db.followups.find(x => x.id === el.dataset.id);
-    if (!f) return;
-    const every = fuEveryOf(f);
+    if (!f || f.done || f.cancelled) return;
     const t = todayISO();
     const pat = patientById(f.patientId) || {};
     // زي الحجز العادي: المريض يدخل طابور «مستنيين الدكتور» على طول، ومن غير أي دفع
     const live = db.bookings.find(b => b.patientId === f.patientId && b.date === t
       && b.status !== 'done' && b.status !== 'cancelled');
+    let bkId = live ? live.id : '';
     if (!live) {
       const now = new Date();
       const hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
       const fuSvc = (db.services || []).find(s => svcKey(s.name) === svcKey('متابعة'));
-      addRec('bookings', {
+      const nb = addRec('bookings', {
         id: uid('bk'), patientId: f.patientId, patientName: patientName(f.patientId),
         phone: pat.phone || '', serviceId: fuSvc ? fuSvc.id : '', serviceName: 'متابعة',
         price: fuSvc ? (Number(fuSvc.price) || 0) : 0, date: t, time: hhmm,
@@ -5215,17 +5224,18 @@ const ACTIONS = {
         status: 'arrived', arrivedAt: now.toISOString(),
         fromFollowup: f.id, createdAt: now.toISOString()
       });
+      bkId = nb && nb.id ? nb.id : '';
     } else if (live.status === 'booked') {
       patchRec('bookings', live.id, { status: 'arrived', arrivedAt: new Date().toISOString() });
     }
+    // الحضور بيقفل المتابعة: مفيش ميعاد جاي بيتحسب لوحده — الميعاد الجاي بيتحدد بإيده من شاشة الدفع
     patchRec('followups', f.id, {
-      date: addDays(t, every), everyDays: every, missedCount: 0,
-      lastAction: 'attended', lastActionAt: new Date().toISOString()
+      done: true, doneAt: new Date().toISOString(), bookingId: bkId,
+      missedCount: 0, lastAction: 'attended', lastActionAt: new Date().toISOString()
     });
     render();
-    toast(live ? 'المريض كان في الطابور خلاص — اتسجل حضوره' : 'دخل الطابور — مستني الدكتور. الميعاد الجاي ' + fuEveryLabel(every).replace('كل ', 'بعد '));
+    toast((live ? 'المريض كان في الطابور خلاص — اتسجل حضوره' : 'دخل الطابور — مستني الدكتور') + ' · المتابعة اتقفلت، وميعاده الجاي تحدده من شاشة الدفع');
   },
-  // محضرش: الميعاد ينقل لبكره، وكل مرة يتأخر يوم
   ckPaidAll: (el) => {
     if (!needAccounts()) return;
     const form = el.closest('form');
@@ -5238,21 +5248,49 @@ const ACTIONS = {
     const pa = form && form.querySelector('[name=paid]');
     if (pa) { pa.value = '0'; refreshCheckoutSum(form); }
   },
+  // تحديد الميعاد الجاي بسرعة من شاشة الدفع (مفيش مدة تكرار — تاريخ بس)
+  ckFuEvery: (el) => {
+    const form = el.closest('form');
+    if (!form) return;
+    const days = Math.max(1, Number(el.dataset.days) || FU_EVERY_DEFAULT);
+    const iso = addDays(todayISO(), days);
+    const hid = form.querySelector('input[name=fuDate]');
+    const txt = form.querySelector('#ckFuText');
+    if (hid) hid.value = iso;
+    if (txt) { txt.value = dmy(iso); delete txt.dataset.bad; }
+    form.dataset.fuCancel = '';
+    form.querySelectorAll('#ckFuSeg button').forEach(b => b.classList.toggle('on', b === el));
+    updateCkFuHint(form);
+  },
+  // «بدون متابعة»: يفضّي الميعاد. لو فيه متابعة قايمة، بيتحول لإلغاء صريح
+  ckFuClear: (el) => {
+    const form = el.closest('form');
+    if (!form) return;
+    const box = form.querySelector('.ck-fu');
+    const hasFu = !!(box && box.dataset.hasFu === '1');
+    const hid = form.querySelector('input[name=fuDate]');
+    const txt = form.querySelector('#ckFuText');
+    if (hid) hid.value = '';
+    if (txt) { txt.value = ''; delete txt.dataset.bad; }
+    form.dataset.fuCancel = hasFu ? '1' : '';
+    form.querySelectorAll('#ckFuSeg button').forEach(b => b.classList.remove('on'));
+    updateCkFuHint(form);
+  },
+  // محضرش: الغياب بيتسجل والميعاد بيفضل في يومه — مفيش ترحيل تلقائي
   fuMissed: (el) => {
     const f = db.followups.find(x => x.id === el.dataset.id);
-    if (!f) return;
+    if (!f || f.done || f.cancelled) return;
     const t = todayISO();
-    // ميعاد لسه ما جاءش: مش بنسجل غياب قبل يومه — الرسالة كانت بتقول «اتنقل لبكره» وهو بيتنقل لبعد يومه
-    // والمقارنة بالقيمة مش بالحروف: «05/01/2027» كان بيعدّي (0 < 2) والغياب يتسجل والميعاد يتقدّم
+    // ميعاد لسه ما جاءش: مش بنسجل غياب قبل يومه
     const due = isoOf(f.date);
     if (due && due > t) return toast('الميعاد لسه ' + fmtDM(due) + ' — الغياب بيتسجل يوم الميعاد');
-    const base = t;
     patchRec('followups', f.id, {
-      date: addDays(base, 1), missedCount: (Number(f.missedCount) || 0) + 1,
+      missedCount: (Number(f.missedCount) || 0) + 1,
       lastAction: 'missed', lastActionAt: new Date().toISOString(),
-      prevDate: f.date, missedOn: t
+      missedOn: t
     });
-    render(); toast('الميعاد اتنقل لبكره — لو حضر النهاردة دوس «رجّعه النهاردة»');
+    render();
+    toast('اتسجل غياب — الميعاد فضل زي ما هو (' + fmtDM(due || t) + ')، وبيظهر متأخر لحد ما تحدد ميعاد جديد');
   },
   fuUndo: (el) => {
     const f = db.followups.find(x => x.id === el.dataset.id);
@@ -6113,6 +6151,11 @@ const FORMS = {
   checkout: (form) => {
     const d = formData(form), b = db.bookings.find(x => x.id === form.dataset.id);
     if (!b) return;
+    // الميعاد الجاي: لازم يتقرأ ويتأكد قبل تسجيل أي حاجة
+    const fuTxtEl = form.querySelector('#ckFuText');
+    const fuText = fuTxtEl ? String(fuTxtEl.value || '').trim() : '';
+    const fuTyped = fuText ? parseDMY(fuText) : null;
+    if (fuText && !fuTyped) return toast('تاريخ الميعاد الجاي بالشكل ده: يوم/شهر/سنة مثال 16/12/2026');
     // الحجز بيتقفل مرة واحدة بس: دوسة مكررة أو جهاز تاني مايعملوش زيارة ودفعة تانيين
     if (b.status === 'done' || db.visits.some(v => v.bookingId === b.id)) return toast('الحجز ده اتخلص قبل كده — الزيارة متسجلة بالفعل');
     const sv = svcRead(form.querySelector('[data-svc-editor]'));
@@ -6148,18 +6191,36 @@ const FORMS = {
       || Math.abs(Number(price) - Number(b.price || 0)) > 0.001;
     const bookBlocked = !can('accounts') && bookDiff;
     if (!bookBlocked) patchRec('bookings', b.id, { status: 'done', doneAt: new Date().toISOString(), items: sv.items, discount: visitDisc, serviceId: firstSvc, serviceName: serviceName, price: price });
+    // الميعاد الجاي: بيتحدد من الشاشة دي بإيده — فاضي = مفيش متابعة جديدة
+    let fuMsg = '';
+    if (can('book')) {
+      const nowISO = new Date().toISOString();
+      const openFu = (db.followups || []).find(f => f && f.patientId === b.patientId && !f.done && !f.cancelled);
+      if (fuTyped) {
+        if (openFu) patchRec('followups', openFu.id, { date: fuTyped, lastAction: 'moved', lastActionAt: nowISO, setFrom: 'checkout' });
+        else addRec('followups', {
+          id: uid('fu'), patientId: b.patientId, date: fuTyped, note: '',
+          done: false, cancelled: false, setFrom: 'checkout', createdAt: nowISO
+        });
+        fuMsg = ' · الميعاد الجاي ' + dmy(fuTyped);
+      } else if (form.dataset.fuCancel === '1' && openFu) {
+        patchRec('followups', openFu.id, { cancelled: true, cancelledAt: nowISO, lastAction: 'cancelled' });
+        fuMsg = ' · المتابعة اتلغت';
+      }
+    }
+    const say = (m) => toast(fuMsg ? m + fuMsg : m);
     closeModal(); render();
     const left = Math.round((price - paid) * 100) / 100;
     const after = Math.round(patientBalance(b.patientId) * 100) / 100;
     // من غير صلاحية الحسابات: رسالة من غير أي مبلغ
-    if (!can('accounts')) return toast(bookBlocked
+    if (!can('accounts')) return say(bookBlocked
       ? (discBlocked
         ? 'الزيارة اتسجلت — مش عندك صلاحية الخصم فمفيش خصم اتسجل، والحجز نفسه ما اتقفلش: تعديل الخدمة أو الخصم أو السعر محتاج صلاحية الحسابات، والحجز لسه محجوز عند المدير'
         : 'الزيارة اتسجلت — بس الحجز نفسه ما اتقفلش: تعديل الخدمة أو الخصم أو السعر محتاج صلاحية الحسابات، والحجز لسه محجوز عند المدير')
       : (discBlocked
         ? 'الزيارة اتسجلت — مش عندك صلاحية الخصم، فمفيش خصم اتسجل على الحساب. الحساب عند المدير'
         : 'الزيارة اتسجلت — الحساب عند المدير'));
-    toast(!price
+    say(!price
       ? (paid > 0
         ? 'الزيارة اتسجلت متابعة — اتحصل ' + moneyTxt(paid) + (after > 0.001 ? '، الباقي عليه ' + moneyTxt(after) : '، الحساب مسدد')
         : (sv.discount > 0
@@ -6197,21 +6258,23 @@ const FORMS = {
 
   followup: (form) => {
     const d = formData(form), pid = form.dataset.id;
-    const every = Math.max(1, Number(d.everyDays) || FU_EVERY_DEFAULT);
     // التاريخ اللي مكتوب بإيد المستخدم هو المصدر: لو مظبوط نستخدمه، ولو مش مظبوط منحفظش
     const txt = form.querySelector('input[data-act=dateText]');
     const typed = txt ? parseDMY(txt.value) : null;
     if (txt && (txt.dataset.bad || !typed)) return toast('التاريخ بالشكل ده: يوم/شهر/سنة مثال 16/12/2026');
     if (!d.date && !typed) return toast('التاريخ بالشكل ده: يوم/شهر/سنة مثال 16/12/2026');
     const dateISO = typed || d.date;
-    d.date = dateISO;
+    const note = d.note || '';
     if (form.dataset.mode === 'edit') {
-      patchRec('followups', pid, { date: d.date, note: d.note || '', everyDays: every });
-      closeModal(); render(); toast('المتابعة اتعدلت');
+      patchRec('followups', pid, { date: dateISO, note: note });
+      closeModal(); render(); toast('الميعاد اتعدل — ' + dmy(dateISO));
       return;
     }
-    addRec('followups', { id: uid('fu'), patientId: pid, date: d.date, note: d.note || '', everyDays: every, done: false, cancelled: false });
-    closeModal(); render(); toast('المتابعة اتسجلت');
+    addRec('followups', {
+      id: uid('fu'), patientId: pid, date: dateISO, note: note,
+      done: false, cancelled: false, setFrom: 'manual', createdAt: new Date().toISOString()
+    });
+    closeModal(); render(); toast('المتابعة اتسجلت — ' + dmy(dateISO));
   },
 
   rx: (form) => {
@@ -6697,6 +6760,15 @@ function bindEvents() {
     if (moneyForm) { moneyPreview(moneyForm); return; }
     const svcBox = e.target.closest && e.target.closest('[data-svc-editor]');
     if (svcBox) { svcTouch(svcBox); return; }
+    if (e.target.id === 'ckFuText') {
+      const form = e.target.closest('form');
+      const hid = form && form.querySelector('input[name=fuDate]');
+      const iso = parseDMY(e.target.value);
+      if (hid) hid.value = iso || '';
+      if (iso) delete e.target.dataset.bad;
+      if (form) form.dataset.fuCancel = '';
+      updateCkFuHint(form);
+    }
     if (e.target.closest && e.target.closest('form[data-form=checkout]')) {
       refreshCheckoutSum(e.target.closest('form[data-form=checkout]'));
       return;
