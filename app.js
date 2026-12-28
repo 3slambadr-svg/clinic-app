@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.30 · 20261228AD';
+const APP_VERSION = '1.0.31 · 20261228AE';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -4869,6 +4869,7 @@ function addStorePay(storeId, amount, date, note) {
     createdAt: new Date().toISOString()
   });
   const ex = addRec('expenses', {
+    id: 'ex-' + sp.id,
     category: SUPPLY_EXPENSE_CAT, amount: val, date: date || todayISO(),
     note: 'دفعة لاستور ' + s.name + (note ? ' — ' + note : ''),
     supplyPayId: sp.id, createdAt: new Date().toISOString()
@@ -6185,13 +6186,13 @@ const FORMS = {
     const serviceName = sv.items.map(i => i.name).filter(Boolean).join(' + ') || b.serviceName || 'متابعة';
     const firstSvc = (sv.items[0] && sv.items[0].serviceId) || b.serviceId || '';
     const wasSettled = patientBalance(b.patientId) <= 0.001 && patientCharges(b.patientId) > 0.001;
-    const vRec = addRec('visits', { id: uid('v'), patientId: b.patientId, date: b.date, items: sv.items, discount: visitDisc, serviceId: firstSvc, serviceName: serviceName, price: price, notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
-    if (paid > 0) { addRec('payments', { id: uid('pay'), patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', visitId: vRec.id, by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() }); }
+    const vRec = addRec('visits', { id: 'v' + b.id, patientId: b.patientId, date: b.date, items: sv.items, discount: visitDisc, serviceId: firstSvc, serviceName: serviceName, price: price, notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
+    if (paid > 0) { addRec('payments', { id: 'pay' + b.id, patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', visitId: vRec.id, by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() }); }
     // الجزء اللي فوق سعر الزيارة بيتسجل خصم على حساب المريض، عشان ينزل من اللي عليه فعلًا
     // الخصم بيلغي فلوس، فمحتاج صلاحية «الحسابات» — نفس شرط مسار تسجيل الزيارة فوق.
     // من غير الصلاحية: الزيارة والدفعة بيتسجلوا، والخصم ما بيتسجلش، وبنقولها للمستخدم صريحة.
     const discBlocked = extraDisc > 0 && !can('accounts');
-    if (extraDisc > 0 && can('accounts')) addRec('discounts', { id: uid('dsc'), patientId: b.patientId, amount: extraDisc, date: b.date, note: 'خصم على الحساب مع زيارة ' + dmy(b.date), createdAt: new Date().toISOString() });
+    if (extraDisc > 0 && can('accounts')) addRec('discounts', { id: 'd' + b.id, patientId: b.patientId, amount: extraDisc, date: b.date, note: 'خصم على الحساب مع زيارة ' + dmy(b.date), createdAt: new Date().toISOString() });
     // القواعد بتسمح لعضو من غير «الحسابات» يغيّر حالة الحجز بس، بشرط ما يلمسش الخدمة ولا الخصم ولا السعر.
     // فلو لمستهم، منبعتش تحديث الحجز خالص: السحابة كانت بترفضه في نص الليل والسجل يفضل «محجوز» عند المدير
     // والجهاز يفضل فاكره «خلص». الأفضل إن الاتنين يتفقوا على إن الحجز لسه محجوز، ونقولها للمستخدم بالاسم.
