@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.26 · 20261226AI';
+const APP_VERSION = '1.0.27 · 20261228AA';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -144,6 +144,16 @@ function moneyTxt(n) { return plainMoney(n) + ' ج.م'; }
 function money(n) {
   const v = Math.round(num(n) * 100) / 100;
   return '<span class="money" dir="ltr">' + v.toLocaleString('en-US') + '</span> <small class="muted">ج.م</small>';
+}
+// الفلوس بالكلام مش بإشارة سالب (قاعدة إسلام، ٢٨/١٢/٢٠٢٦): مفيش «−» ولا «+» قبل أي مبلغ.
+// نفس كلام التطبيق: صافي الكاش «زيادة / عجز / متصفّي»، والربح «ربح / خسارة».
+function moneyNet(v) {
+  const n = Math.round(num(v) * 100) / 100;
+  return n > 0 ? 'زيادة ' + money(n) : n < 0 ? 'عجز ' + money(-n) : 'متصفّي';
+}
+function profitText(v) {
+  const n = Math.round(num(v) * 100) / 100;
+  return n > 0 ? 'ربح ' + plainMoney(n) : n < 0 ? 'خسارة ' + plainMoney(-n) : '0';
 }
 function waNumber(phone) {
   let d = String(phone || '').replace(/\D/g, '');
@@ -2285,9 +2295,7 @@ function viewPatient() {
           const b = Math.round((r.balance || 0) * 100) / 100;
           const balCls = b > 0.001 ? 'due-text' : 'ok-text';
           const balTxt = b > 0.001 ? money(b) : b < -0.001 ? money(Math.abs(b)) + ' له' : 'مسدد';
-          const amt = r.kind === 'pay' ? money(Math.abs(r.amount))
-            : r.kind === 'disc' ? '−' + money(Math.abs(r.amount))
-              : (r.amount ? '+' + money(r.amount) : money(0));
+          const amt = money(Math.abs(r.amount || 0));
           return `<div class="led-row ${r.kind}">
           <span class="led-date">${dmy(r.date)}</span>
           <span class="led-lbl">${esc(r.label)}${r.discount > 0 ? `<small class="led-sub">الخدمات ${money(r.gross)} − خصم ${money(r.discount)}</small>` : ''}</span>
@@ -2860,7 +2868,7 @@ function viewReports() {
     <div class="stat"><div class="lbl">المصروفات</div><div class="val">${money(expTotal)}</div><div class="hint">${expenses.length} مصروف</div></div>
   </div>
   <div class="grid k2" style="margin-top:14px">
-    <div class="stat ${netCash >= 0 ? 'ok' : 'danger'}"><div class="lbl">صافي الكاش</div><div class="val">${money(netCash)}</div><div class="hint">المحصّل − المصروفات</div></div>
+    <div class="stat ${netCash >= 0 ? 'ok' : 'danger'}"><div class="lbl">صافي الكاش</div><div class="val">${moneyNet(netCash)}</div><div class="hint">المحصّل − المصروفات</div></div>
   </div>`;
 
   return `
@@ -3047,7 +3055,7 @@ function monthTable(months) {
       <td class="mtab-m">${esc(m.label)}</td>
       <td class="num" dir="ltr">${plainMoney(m.rev)}</td>
       <td class="num" dir="ltr">${plainMoney(m.exp)}</td>
-      <td class="num ${m.profit > 0 ? 'pos' : m.profit < 0 ? 'neg' : 'zero'}" dir="ltr">${plainMoney(m.profit)}</td>
+      <td class="num ${m.profit > 0 ? 'pos' : m.profit < 0 ? 'neg' : 'zero'}" dir="auto">${profitText(m.profit)}</td>
       <td class="num" dir="ltr">${m.patients}</td>
     </tr>`).join('')}</tbody></table></div>`;
 }
@@ -3614,7 +3622,7 @@ function recItemsHTML(x, opts) {
   const noPrice = !!(opts && opts.noPrice);   // من غير أسعار — لغير المدير
   const out = items.map(i => `<span class="svc-it">${esc(i.name || 'خدمة')}${(!noPrice && i.price) ? ' ' + money(i.price) : ''}</span>`).join('');
   if (noPrice) return out;
-  return out + (disc > 0 ? `<span class="svc-it svc-disc">خصم − ${money(disc)}</span>` : '');
+  return out + (disc > 0 ? `<span class="svc-it svc-disc">خصم ${money(disc)}</span>` : '');
 }
 
 /* ---------- محرّر الخدمات (بيستخدم في الحجز والزيارة وخلص الحساب) ---------- */
@@ -3963,7 +3971,7 @@ function moneyModal(pid) {
       الرصيد دلوقتي: ${bal > 0.001 ? 'عليه ' + money(bal) : bal < -0.001 ? 'له ' + money(Math.abs(bal)) : 'مسدد'}.</p>
     <div class="money-sec">الزيارات (${visits.length})</div>
     ${visits.length ? visits.map(v => `<div class="money-row" data-kind="visit" data-id="${v.id}">
-      <span class="mr-name">${esc(recNames(v) || v.serviceName || 'خدمة')}${recDiscount(v) > 0 ? `<span class="mr-sub">خصم − ${money(recDiscount(v))}</span>` : ''}</span>
+      <span class="mr-name">${esc(recNames(v) || v.serviceName || 'خدمة')}${recDiscount(v) > 0 ? `<span class="mr-sub">خصم ${money(recDiscount(v))}</span>` : ''}</span>
       <span class="mr-date">${dmy(v.date)}</span>
       <input class="mr-amt" type="number" step="1" min="0" inputmode="numeric" value="${Number(v.price) || 0}" aria-label="سعر الزيارة">
       <span class="mr-spacer" aria-hidden="true"></span>
@@ -4663,7 +4671,7 @@ function viewSupplies() {
       <div class="store-money">
         <div><span>كان عليا</span><b>${plainMoney(storeOpening(s.id))} <small>ج.م</small></b></div>
         <div><span>دفعت</span><b>${plainMoney(paid)} <small>ج.م</small></b></div>
-        <div><span>يتبقى</span><b class="${left > 0.001 ? 'due' : ''}">${plainMoney(left)} <small>ج.م</small></b>${left < -0.001 ? '<small class="muted" style="display:block;font-size:.62rem">دفعت زيادة</small>' : ''}</div>
+        <div><span>يتبقى</span><b class="${left > 0.001 ? 'due' : ''}">${plainMoney(Math.abs(left))} <small>ج.م</small></b>${left < -0.001 ? '<small class="muted" style="display:block;font-size:.62rem">دفعت زيادة</small>' : ''}</div>
       </div>
       <div class="row wrap" style="gap:8px;margin-top:10px">
         ${need.length ? `<button class="btn sm" data-act="sendSupplyWa" data-id="${esc(s.id)}">${waIcon(16)} ابعت الطلب (${need.length})</button>
@@ -4790,7 +4798,7 @@ function storeLogModal(storeId) {
     <div class="store-money" style="margin-bottom:10px">
       <div><span>كان عليا</span><b>${plainMoney(storeOpening(s.id))} <small>ج.م</small></b></div>
       <div><span>دفعت</span><b>${plainMoney(storePaid(s.id))} <small>ج.م</small></b></div>
-      <div><span>يتبقى</span><b class="${storeLeft(s.id) > 0.001 ? 'due' : ''}">${plainMoney(storeLeft(s.id))} <small>ج.م</small></b></div>
+      <div><span>يتبقى</span><b class="${storeLeft(s.id) > 0.001 ? 'due' : ''}">${plainMoney(Math.abs(storeLeft(s.id)))} <small>ج.م</small></b>${storeLeft(s.id) < -0.001 ? '<small class="muted" style="display:block;font-size:.62rem">دفعت زيادة</small>' : ''}</div>
     </div>
     ${pays.length ? `<div class="sup-list">${pays.map(p => `<div class="sup-row">
       <div class="sup-id"><b>${money(p.amount)}</b><small>${dmy(p.date)}${p.note ? ' · ' + esc(p.note) : ''}</small></div>
