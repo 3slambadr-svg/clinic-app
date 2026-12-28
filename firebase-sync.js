@@ -12,6 +12,10 @@
   // فسبناها زي ما هي ومنكتبش فيها حاجة — كل شغلنا بقى تحت clinics/main2.
   const CLINIC_ID = 'main2';
   const COLLS = ['services', 'drugs', 'patients', 'bookings', 'visits', 'payments', 'expenses', 'prescriptions', 'followups', 'discounts', 'users', 'stores', 'supplies', 'storePays'];
+  // المجموعات اللي فيها فلوس. عضو من غير صلاحية «الحسابات» ما بيطلبهاش من السحابة خالص —
+  // مش بس مش بيعرضها: مابتنزلش على جهازه أصلاً. القواعد بترفضها له، فطلبها بيولّد خطأ من غير فايدة.
+  const MONEY_COLLS = ['payments', 'expenses', 'discounts'];
+  let activeColls = COLLS.slice();
 
   let app = null, auth = null, store = null, booted = false;
   let online = false, unsubs = [], authUser = null, lastError = '';
@@ -147,12 +151,15 @@
     }
   }
 
-  function startSync(db, render) {
+  function startSync(db, render, opts) {
+    // opts.money = هل الحساب عنده صلاحية «الحسابات»؟ لو لأ، مجموعات الفلوس ما تتطلبش.
+    const money = !(opts && opts.money === false);
+    activeColls = money ? COLLS.slice() : COLLS.filter(function (c) { return MONEY_COLLS.indexOf(c) < 0; });
     return new Promise(function (resolve) {
       unsubs.forEach(function (f) { try { f(); } catch (e) {} });
       unsubs = [];
       let first = 0;
-      const total = COLLS.length + 1;
+      const total = activeColls.length + 1;
       const done = function () { first++; if (first >= total) { online = true; resolve(true); } };
 
       // لو واحد من الاشتراكات ما ردّش خالص، منقعدش نقول «مفيش نت» للأبد:
@@ -181,7 +188,7 @@
         done(); render();
       }, function (err) { lastError = err.message; done(); }));
 
-      COLLS.forEach(function (c) {
+      activeColls.forEach(function (c) {
         unsubs.push(clinicDoc().collection(c).onSnapshot(function (snap) {
           loadedColls[c] = true;
           const cloud = snap.docs.map(function (d) {
@@ -499,9 +506,9 @@
     try { await store.enableNetwork(); } catch (e) { fail(e, 'enableNetwork'); }
     // قراءة مجموعة فشلت كانت بتتبلع، والشاشة تفضل فاضية كأن مفيش داتا.
     // دلوقتي كل مجموعة بتفشل بتتسمى في آخر خطأ.
-    for (let i = 0; i < COLLS.length; i++) {
-      try { await clinicDoc().collection(COLLS[i]).get({ source: 'server' }); }
-      catch (e) { fail(e, COLLS[i]); }
+    for (let i = 0; i < activeColls.length; i++) {
+      try { await clinicDoc().collection(activeColls[i]).get({ source: 'server' }); }
+      catch (e) { fail(e, activeColls[i]); }
     }
     try { await clinicDoc().get({ source: 'server' }); } catch (e) { fail(e, 'clinics/' + CLINIC_ID); }
     return true;
@@ -517,6 +524,8 @@
     enabled: ENABLED,
     get online() { return online; },
     loaded: function (coll) { return !!loadedColls[coll]; },
+    // هل المجموعة دي بتتنزّل على الحساب ده أصلاً؟ (مجموعات الفلوس مش بتتنزّل لغير «الحسابات»)
+    readable: function (coll) { return activeColls.indexOf(coll) >= 0; },
     get user() { return authUser; },
     get error() { return lastError; },
     CLINIC_ID: CLINIC_ID,

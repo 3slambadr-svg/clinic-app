@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.29 · 20261228AC';
+const APP_VERSION = '1.0.30 · 20261228AD';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -547,8 +547,11 @@ async function flushOutbox() {
       } catch (e) { ok = false; err = (e && (e.message || e.code)) || String(e); }
       if (ok === true) { outboxDrop(item.coll, item.id, item.ts); res.sent++; continue; }
       // مش متأكدين إنها فشلت: بنسأل السحابة نفسها هل السجل وصل
+      // لكن مجموعة الحساب ده مش بينزّلها أصلاً (زي المدفوعات للمساعد) مفيش طريقة نتأكد منها بالقراءة،
+      // فبنعيد المحاولة بهدوء بدل ما نعلّق السجل بخطأ «السحابة رفضت (صلاحيات)» وهو مش رفض.
+      const readable = !(Cloud.readable && !Cloud.readable(item.coll));
       let verified = false;
-      if (Cloud.readDoc) {
+      if (readable && Cloud.readDoc) {
         try {
           const chk = await Cloud.readDoc(item.coll, item.id);
           if (chk && chk.ok) {
@@ -558,6 +561,11 @@ async function flushOutbox() {
         } catch (e) { /* سيبها تتحاول تاني */ }
       }
       if (verified) { outboxDrop(item.coll, item.id, item.ts); res.sent++; continue; }
+      if (!readable) {
+        res.pending = (res.pending || 0) + 1;
+        outboxUpdate(item.coll, item.id, item.ts, { tries: (Number(item.tries) || 0) + 1, lastErr: '', lastTry: Date.now() });
+        continue;
+      }
       if (!err) err = (window.Cloud && Cloud.error) || 'مفيش تأكيد من السحابة إنها وصلت';
       res.failed++;
       res.lastErr = err || res.lastErr;
@@ -1369,7 +1377,7 @@ async function enterCloudApp() {
   }
   clearInterval(pendingTimer);
   me.doc = mine;
-  await Cloud.startSync(db, () => { if (!$('#app').hidden) { rolloverTick({ render: false }); render(); } });
+  await Cloud.startSync(db, () => { if (!$('#app').hidden) { rolloverTick({ render: false }); render(); } }, { money: can('accounts') });
   try { if (Cloud.startPresence) Cloud.startPresence({ name: (me.doc && me.doc.name) || (currentUser() && currentUser().name) || '' }); } catch (e) {}
   await showApp();
 }
