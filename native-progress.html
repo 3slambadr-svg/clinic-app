@@ -148,7 +148,7 @@ footer a{color:var(--blue)}
       <b id="deadlineLeft" style="display:block;font-size:1.9rem;font-variant-numeric:tabular-nums">لسه بيتحسب</b>
       <span style="font-size:.85rem;font-weight:800;color:#d8eef7">باقي على النسخة الكاملة النهائية — الميعاد اللي إنت حددته</span>
     </div>
-    <p class="note">الهيد الحالي <code>f03aa7b6</code> (اتقري 06:18 ص) — «offline double tap test: drop the onAllNodes import». عليه: <code>acceptance</code> #802 <code>52221835426</code> = <strong>أحمر</strong> — 468 تست، <strong>3 فشلوا</strong> (<code>DrugsOrderTest.theSameNameKeepsItsOrder</code>، <code>RolloverWiringTest.homeDoneOpensTheCheckoutInsteadOfMarkingDone</code>، <code>RolloverWiringTest.nothingOnHomeWritesDoneWithoutAVisit</code>)، static 25 PASS / 0 FAIL، device tests مفيش لاين اشتغل — دي أرقام مؤشر البوابة. و<code>offline-harness</code> #417 <code>52221835398</code> على نفس الشجرة <strong>success</strong>. اللي قبله <code>b896f133</code>: <code>acceptance</code> <code>52220637286</code> <strong>أحمر</strong> (كومبايل)، و<code>689e9cb6</code>: أحمر (تست واحد)، و<code>76923c6f</code>: أحمر (Compile the device tests) مع <code>offline-harness</code> #405 <strong>success</strong> عليه. ورن الهارنس على <code>32907b95</code> كان <strong>success</strong> — CROSS 74/74، PASS 74، FAIL 0. والطابور نزل من 31 لـ25.</p>
+    <p class="note">الهيد بيتحرك بسرعة الليلة، واللي فوق في الصفحة بيقراه لحظياً من جيت هاب. السطور اللي هنا هي آخر حكم لكل شجرة: على <code>f03aa7b6</code> — <code>acceptance</code> #802 <code>52221835426</code> = <strong>أحمر</strong>: 468 تست، <strong>3 فشلوا</strong> (<code>DrugsOrderTest.theSameNameKeepsItsOrder</code>، <code>RolloverWiringTest.homeDoneOpensTheCheckoutInsteadOfMarkingDone</code>، <code>RolloverWiringTest.nothingOnHomeWritesDoneWithoutAVisit</code>)، static 25 PASS / 0 FAIL، ومفيش لاين جهاز اشتغل — دي أرقام مؤشر البوابة. وعلى <code>b896f133</code>: أحمر (كومبايل). وعلى <code>689e9cb6</code>: أحمر (تست واحد). وعلى <code>76923c6f</code>: أحمر (Compile the device tests)، و<code>offline-harness</code> #405 عليه <strong>success</strong>. وأحدث شجرة <code>9ae14342</code>: <code>offline-harness</code> #418 <code>52223278033</code> <strong>success</strong>، و<code>acceptance</code> #803 شغال دلوقتي ومفيش حكم لسه. ورن الهارنس على <code>32907b95</code> كان <strong>success</strong> — CROSS 74/74، PASS 74، FAIL 0. والطابور نزل من 31 لـ25.</p>
   </section>
 
   <section aria-label="القايمة">
@@ -194,7 +194,7 @@ footer a{color:var(--blue)}
   <section aria-label="اللي لسه">
     <h2>اللي لسه قبل 12:00</h2>
     <ul style="margin:6px 0 0;padding-inline-start:20px;line-height:1.9">
-      <li><code>acceptance</code> على <code>f03aa7b6</code> = <strong>أحمر</strong> — 3 تستات فاشلة على شجرة فيها 468 تست (مؤشر). لازم يبقى أخضر قبل 12:00</li>
+      <li><code>acceptance</code> على <code>9ae14342</code> شغال دلوقتي — آخر حكم كان <strong>أحمر</strong> على <code>f03aa7b6</code> (3 تستات فاشلة من 468 — مؤشر). لازم يبقى أخضر قبل 12:00</li>
       <li>قياس الشريط الأبيض على <code>api34</code> و<code>api35</code></li>
       <li>رن اللينة للصور</li>
       <li>بناء الـAPK النهائي</li>
@@ -213,7 +213,7 @@ footer a{color:var(--blue)}
 
   <section aria-label="اتصلح الليلة">
     <h2>اتصلح الليلة ودخل الشجرة</h2>
-    <p class="note">كل ده متطبق على الهيد <code>f03aa7b6</code> — <strong>مقيس بالكود</strong>، ومفيش رن أثبته على جهاز لسه إلا اللي مكتوب فوق.</p>
+    <p class="note">كل ده متطبق على الشجرة اللي فوق — <strong>مقيس بالكود</strong>، ومفيش رن أثبته على جهاز لسه إلا اللي مكتوب فوق.</p>
     <ul style="margin:6px 0 0;padding-inline-start:20px;line-height:1.9">
       <li>فك ظرف نسخة الصفحة (gzip+base64)</li>
       <li>استرجاع 13 مجموعة: مرضى، أدوية، خدمات، مدفوعات، زيارات، متابعات، خصومات، مصروفات، استورات، دفعات استورات، حجوزات، روشتات</li>
@@ -376,7 +376,7 @@ footer a{color:var(--blue)}
 
   // ===== ما اتكتبت عليه الصفحة (بيتحدّث لما ننشر) =====
   var SNAPSHOT = {
-    publishedAt: '2026-12-28T06:19:05+02:00',
+    publishedAt: '2026-12-28T06:21:54+02:00',
     repo: '3slambadr-svg/my-clinic-android',
     branches: {
       'fix/money-strict': 'cf1035d',
