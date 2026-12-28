@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.31 · 20261228AE';
+const APP_VERSION = '1.0.32 · 20261228AF';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -600,6 +600,8 @@ async function verifyOutbox() {
   const list = readOutbox();
   let n = 0;
   for (const item of list) {
+    // مجموعة مش بتتنزّل على الجهاز ده (زي المدفوعات للمساعد): مفيش قراءة نتأكد بيها، فمش بنحاول
+    if (Cloud.readable && !Cloud.readable(item.coll)) continue;
     try {
       const chk = await Cloud.readDoc(item.coll, item.id);
       if (!chk || !chk.ok) continue;
@@ -1658,11 +1660,19 @@ function patientDiscountTotal(pid) {
   return Math.round(sum(patientDiscounts(pid), d => Number(d.amount) || 0) * 100) / 100;
 }
 function patientBalance(pid) { return Math.round((patientCharges(pid) - patientPaid(pid) - patientDiscountTotal(pid)) * 100) / 100; }
-// هل الدفعات والخصومات وصلت فعلًا من السحابة؟ لو لسه، الرصيد اللي بيتحسب من الزيارات بس
-// بيخلّي كل مسدد يبان مديون — فمنعرضش رقم بدل ما نعرض رقم غلط
-function moneyReadReady() {
+// هل المجموعة دي وصلت فعلًا من السحابة على الجهاز ده؟
+// مجموعات الفلوس (والزيارات) مابنزّلش لغير «الحسابات»، فلازم نفرّق بين «مفيش» و«مابنزلش».
+function collReady(coll) {
   if (!window.Cloud || !Cloud.enabled || !Cloud.online || !Cloud.loaded) return true;
-  return Cloud.loaded('payments') && Cloud.loaded('discounts');
+  return Cloud.loaded(coll);
+}
+// الرصيد بيتحسب من الزيارات والدفعات والخصومات — لو أي واحدة منهم لسه مابنزلتش، منعرضش رقم بدل رقم غلط
+function moneyReadReady() {
+  return collReady('payments') && collReady('discounts') && collReady('visits');
+}
+// نص بديل بدل ما نقول «مفيش» لبيانات مابنزلش على الجهاز ده أصلاً
+function notSyncedMsg(what) {
+  return 'ال' + what + ' مش بتتنزّل على الجهاز ده — اسأل الدكتور.';
 }
 // قاعدة الدكتور: المريض اللي لسه في متابعة مش مديونية — بيتابع ولسه بيدفع.
 // المديونية بتبقى عليه لما المتابعة تخلص (تتلغي أو تتعلم خلصت)، أو لو مالوش متابعة أصلاً.
@@ -2165,7 +2175,7 @@ function viewPatients() {
         <b class="pat-name">${esc(p.name)}</b>
         ${chip}
         <button class="btn ghost sm pat-open" data-act="openPatient" data-id="${p.id}">فتح</button>
-        <small class="pat-meta">${p.phone ? `<span dir="ltr">${esc(p.phone)}</span> · ` : ''}${visits.length} زيارة${visits[0] ? ' · آخر زيارة ' + dmy(visits[0].date) : ''}</small>
+        <small class="pat-meta">${p.phone ? `<span dir="ltr">${esc(p.phone)}</span> · ` : ''}${!collReady('visits') && !visits.length ? 'تاريخ الزيارات مش متاح على الجهاز ده' : visits.length + ' زيارة' + (visits[0] ? ' · آخر زيارة ' + dmy(visits[0].date) : '')}</small>
       </div>`;
     }).join('') : `<div class="empty"><span class="big">${icon('tooth', 34)}</span>مفيش مرضى ${patientQuery() ? 'بالاسم ده' : 'لسه'}.<br>
       <button class="btn soft sm" data-act="newPatient" style="margin-top:10px">ضيف مريض</button></div>`}
@@ -2324,7 +2334,7 @@ function viewPatient() {
         <td class="money ${rest > 0 ? 'due-text' : (Number(v.price) > 0 || recDiscount(v) > 0 ? 'ok-text' : 'muted')}">${rest > 0 ? money(rest) : (Number(v.price) > 0 ? 'مسدد' : (recDiscount(v) > 0 ? 'بالخصم' : 'مدفعش'))}</td>` : ''}
         <td class="small muted">${esc(v.notes || '')}</td>
         <td class="actions">${can('delete') ? `<button class="icon-btn" data-act="delVisit" data-id="${v.id}">${icon('trash', 15)}</button>` : ''}</td></tr>`; }).join('')}
-      </tbody></table></div>` : `<p class="muted small">مفيش زيارات مسجلة.</p>`) : ''}
+      </tbody></table></div>` : (!collReady('visits') ? `<p class="muted small">${notSyncedMsg('زيارات')} تاريخ المريض موجود عند الدكتور، والجهاز ده مش بينزّله.</p>` : `<p class="muted small">مفيش زيارات مسجلة.</p>`)) : ''}
 
     ${tab === 'payments' ? (pays.length ? `<div class="table-wrap"><table>
       <thead><tr><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>ملاحظات</th><th></th></tr></thead>
@@ -2332,7 +2342,7 @@ function viewPatient() {
         <td>${dmy(x.date)}</td><td>${money(x.amount)}</td><td>${esc(x.method || 'كاش')}</td>
         <td class="small muted">${esc(x.note || '')}</td>
         <td class="actions">${can('delete') ? `<button class="icon-btn" data-act="delPayment" data-id="${x.id}">${icon('trash', 15)}</button>` : ''}</td></tr>`).join('')}
-      </tbody></table></div>` : `<p class="muted small">مفيش مدفوعات مسجلة.</p>`) : ''}
+      </tbody></table></div>` : (!collReady('payments') ? `<p class="muted small">${notSyncedMsg('مدفوعات')}</p>` : `<p class="muted small">مفيش مدفوعات مسجلة.</p>`)) : ''}
 
     ${tab === 'discounts' ? ((visitDiscs.length || discs.length) ? `
       ${visitDiscs.length ? `<div class="table-wrap" style="margin-bottom:14px"><table>
@@ -2354,7 +2364,7 @@ function viewPatient() {
         </td></tr>`).join('')}
       </tbody></table></div>
       <p class="hint">إجمالي خصومات الملف ${money(discTotal)} — بتتخصم من اللي عليه وبتظهر في كشف الحساب بسطر لوحدها.</p>` : ''}`
-      : `<p class="muted small">مفيش خصومات على الملف ده.</p>`) : ''}
+      : (!collReady('discounts') ? `<p class="muted small">${notSyncedMsg('خصومات')}</p>` : `<p class="muted small">مفيش خصومات على الملف ده.</p>`)) : ''}
 
     ${tab === 'followups' ? (fus.length ? fus.map(f => `<div class="list-item list-row">
         <div class="who"><b>${dmy(f.date)}</b><small>${esc(f.note || 'متابعة')} · ${f.done ? 'حضر وقفلت' : f.cancelled ? 'اتلغت' : (isoOf(f.date) && isoOf(f.date) < todayISO() ? 'متأخرة' : 'مستنية')}${Number(f.missedCount) ? ' · غاب ' + Number(f.missedCount) + ' مرة' : ''}</small></div>

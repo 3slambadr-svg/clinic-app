@@ -14,7 +14,7 @@
   const COLLS = ['services', 'drugs', 'patients', 'bookings', 'visits', 'payments', 'expenses', 'prescriptions', 'followups', 'discounts', 'users', 'stores', 'supplies', 'storePays'];
   // المجموعات اللي فيها فلوس. عضو من غير صلاحية «الحسابات» ما بيطلبهاش من السحابة خالص —
   // مش بس مش بيعرضها: مابتنزلش على جهازه أصلاً. القواعد بترفضها له، فطلبها بيولّد خطأ من غير فايدة.
-  const MONEY_COLLS = ['payments', 'expenses', 'discounts'];
+  const MONEY_COLLS = ['payments', 'expenses', 'discounts', 'visits'];
   let activeColls = COLLS.slice();
 
   let app = null, auth = null, store = null, booted = false;
