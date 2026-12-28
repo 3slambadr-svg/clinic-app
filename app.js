@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.28 · 20261228AB';
+const APP_VERSION = '1.0.29 · 20261228AC';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -2033,7 +2033,7 @@ function queueItem(b) {
     <span class="t">${fmtTime(b.time)}</span>
     <div class="who">
       <b>${esc(b.patientName)}</b>
-      <small class="muted">${esc(recNamesText(b) || b.serviceName || '')} ${b.price ? '· ' + money(b.price) : ''} ${recDiscount(b) > 0 ? '· خصم ' + money(recDiscount(b)) : ''} ${b.notes ? '· ' + esc(b.notes) : ''}</small>
+      <small class="muted">${esc(recNamesText(b) || b.serviceName || '')} ${can('accounts') ? `${b.price ? '· ' + money(b.price) : ''} ${recDiscount(b) > 0 ? '· خصم ' + money(recDiscount(b)) : ''}` : ''} ${b.notes ? '· ' + esc(b.notes) : ''}</small>
     </div>
     <span class="pill ${st.cls}">${st.label}</span>
     ${b.status === 'booked' ? `<button class="btn sm" data-act="checkin" data-id="${b.id}">وصل</button>` : ''}
@@ -2112,7 +2112,7 @@ function viewBookings() {
           <td class="money" dir="ltr">${fmtTime(b.time)}</td>
           <td><div class="row" style="gap:6px;align-items:center;flex-wrap:nowrap"><div style="min-width:0"><b>${esc(b.patientName)}</b>${b.phone ? `<br><small class="muted" dir="ltr">${esc(b.phone)}</small>` : ''}${b.notes ? `<br><small class="muted">${esc(b.notes)}</small>` : ''}${rolledNote(b) ? `<br><small class="roll-note">${rolledNote(b)}</small>` : ''}</div>${waBtn(b.phone || (patientById(b.patientId) || {}).phone, bookingWaText(b), 'تذكير واتساب بالموعد')}</div></td>
           <td class="col-svc">${recItems(b).length ? recItemsHTML(b) : '—'}</td>
-          <td class="col-price">${b.price ? money(b.price) : '—'}${recDiscount(b) > 0 ? `<br><small class="muted">الخدمات ${money(recGross(b))}</small>` : ''}</td>
+          <td class="col-price">${!can('accounts') ? '—' : `${b.price ? money(b.price) : '—'}${recDiscount(b) > 0 ? `<br><small class="muted">الخدمات ${money(recGross(b))}</small>` : ''}`}</td>
           <td><span class="pill ${st.cls}">${st.label}</span></td>
           <td class="actions">
             ${b.status === 'booked' ? `<button class="btn sm" data-act="checkin" data-id="${b.id}">وصل</button>` : ''}
@@ -2150,7 +2150,8 @@ function viewPatients() {
       const bal = patientBalance(p.id);
       const visits = patientVisits(p.id);
       // لو الدفعات نفسها ما نزلتش من السحابة، منكتبش رصيد — أحسن من إن مسدد يبان مديون
-      const chip = !moneyReadReady() ? '' : (bal > 0 ? `<span class="pill danger pat-chip">عليه ${money(bal)}</span>` : bal < 0 ? `<span class="pill ok pat-chip">له ${money(-bal)}</span>` : `<span class="pill pat-chip">مسدد</span>`);
+      // شيب الرصيد من حق «الحسابات» بس — من غيرها الخانة ماتتبنيش
+      const chip = (!can('accounts') || !moneyReadReady()) ? '' : (bal > 0 ? `<span class="pill danger pat-chip">عليه ${money(bal)}</span>` : bal < 0 ? `<span class="pill ok pat-chip">له ${money(-bal)}</span>` : `<span class="pill pat-chip">مسدد</span>`);
       return `<div class="pat-row">
         <span class="avatar-lg pat-av">${esc(initials(p.name))}</span>
         <b class="pat-name">${esc(p.name)}</b>
@@ -2457,7 +2458,7 @@ function viewExpenses() {
     <div class="row wrap" style="gap:8px">
       <label class="field" style="margin:0"><span>الشهر</span>
         <input type="text" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="12/2026" value="${myOf(m)}" data-act="expenseMonth" style="padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);width:110px"></label>
-      <div class="right stat" style="padding:8px 14px"><div class="lbl">إجمالي الشهر</div><div class="val" style="font-size:1.15rem">${money(total)}</div></div>
+      ${can('accounts') ? `<div class="right stat" style="padding:8px 14px"><div class="lbl">إجمالي الشهر</div><div class="val" style="font-size:1.15rem">${money(total)}</div></div>` : ''}
     </div>
   </div>
   <div class="card" style="margin-top:14px">
@@ -2474,19 +2475,19 @@ function viewExpenses() {
   </div>
 
   <div class="grid k2" style="margin-top:14px">
-    <div class="card">
+    ${!can('accounts') ? '' : `<div class="card">
       <h3>حسب النوع</h3>
       ${cats.length ? cats.map(([c, v]) => `<div class="row" style="margin-top:8px">
-        <span class="small" style="flex:1">${esc(c)}</span><span class="small money">${money(v)}</span></div>
-        <div style="height:6px;background:var(--surface-2);border-radius:99px;overflow:hidden;margin-top:4px">
-          <div style="height:100%;width:${total ? Math.round(v / total * 100) : 0}%;background:var(--accent)"></div></div>`).join('')
+        <span class="small" style="flex:1">${esc(c)}</span>${can('accounts') ? `<span class="small money">${money(v)}</span>` : ''}</div>
+        ${can('accounts') ? `<div style="height:6px;background:var(--surface-2);border-radius:99px;overflow:hidden;margin-top:4px">
+          <div style="height:100%;width:${total ? Math.round(v / total * 100) : 0}%;background:var(--accent)"></div></div>` : ''}`).join('')
       : `<p class="muted small">مفيش مصروفات الشهر ده.</p>`}
-    </div>
+    </div>`}
     <div class="card">
       <h3>آخر المصروفات</h3>
       ${list.length ? list.slice(0, 12).map(e => `<div class="list-item list-row">
         <div class="who"><b>${esc(e.category || 'أخرى')}</b><small>${dmy(e.date)}${e.note ? ' · ' + esc(e.note) : ''}</small></div>
-        <span class="money">${money(e.amount)}</span>
+        ${can('accounts') ? `<span class="money">${money(e.amount)}</span>` : ''}
         ${can('expenses') ? `<button class="icon-btn" data-act="editExpense" data-id="${e.id}" title="تعديل المصروف" aria-label="تعديل المصروف">${icon('edit', 15)}</button>` : ''}
         ${can('delete') ? `<button class="icon-btn" data-act="delExpense" data-id="${e.id}">${icon('trash', 15)}</button>` : ''}
       </div>`).join('') : `<p class="muted small">مفيش مصروفات مسجلة.</p>`}
@@ -2693,6 +2694,8 @@ function activityLabel(x) {
 }
 
 function viewReports() {
+  // التقارير كلها مبالغ: من غير «الحسابات» الصفحة ماتتبنيش أصلاً (مش إخفاء بـCSS)
+  if (!can('accounts')) return `<div class="card empty">التقارير فيها مبالغ — دي صلاحية «الحسابات». <button class="btn soft sm" data-act="nav" data-route="dashboard">رجوع</button></div>`;
   const { from, to, label } = reportRange();
   const inRange = (d) => d >= from && d <= to;
   const known = (pid) => !!patientById(pid);
@@ -3560,7 +3563,9 @@ function patPickRender(box, q) {
   list.hidden = false;
   list.innerHTML = hits.map(p => {
     const bal = patientBalance(p.id);
-    const balTxt = bal > 0.001 ? `<small class="due-text">عليه ${money(bal)}</small>`
+    // رصيد المريض في قايمة الاختيار من حق «الحسابات» بس
+    const balTxt = !can('accounts') ? ''
+      : bal > 0.001 ? `<small class="due-text">عليه ${money(bal)}</small>`
       : bal < -0.001 ? `<small class="ok-text">له ${money(Math.abs(bal))}</small>`
         : `<small class="muted">مسدد</small>`;
     return `<button type="button" class="combo-item pat-hit" data-act="patPickPick" data-id="${p.id}" data-name="${esc(p.name)}">
@@ -3862,7 +3867,7 @@ function bookingModal(id) {
       <label class="field"><span>رقم الواتساب</span><input name="newPhone" inputmode="tel" dir="ltr" value="${esc((pat && pat.phone) || '')}" placeholder="01xxxxxxxxx"></label>
     </div>
     <label class="field"><span>العنوان (اختياري)</span><input name="address" value="${esc((pat && pat.address) || '')}" placeholder="عنوان المريض"></label>
-    ${svcEditorHTML(items, disc)}
+    ${svcEditorHTML(items, disc, { noPrice: !can('accounts') })}
     <div class="field-row">
       ${dateFieldHTML('date', date, 'التاريخ')}
       <label class="field"><span>الوقت</span><input name="time" type="time" value="${b ? b.time : '16:00'}" data-time12><small class="hint time12-hint">${fmtTime(b ? b.time : '16:00')}</small></label>
@@ -3893,16 +3898,17 @@ function patientModal(id) {
 /* ---------- visit ---------- */
 function visitModal(pid) {
   const bal = patientBalance(pid);
+  const canMoney = can('accounts');
   openModal('زيارة / خدمة جديدة', `
   <form data-form="visit" data-id="${pid}">
-    ${svcEditorHTML([], 0)}
+    ${svcEditorHTML([], 0, { noPrice: !canMoney })}
     <div class="field-row">
       ${dateFieldHTML('date', todayISO(), 'التاريخ')}
-      <label class="field"><span>دفع الآن (اختياري)</span><input name="paid" type="number" step="1" min="0" placeholder="0"></label>
-      <label class="field"><span>طريقة الدفع</span><select name="method"><option>كاش</option><option>إنستاباي</option><option>محفظة</option><option>فودافون كاش</option><option>اتصالات كاش</option><option>أورنج كاش</option><option>WE Pay</option><option>تحويل بنكي</option></select></label>
+      ${canMoney ? `<label class="field"><span>دفع الآن (اختياري)</span><input name="paid" type="number" step="1" min="0" placeholder="0"></label>
+      <label class="field"><span>طريقة الدفع</span><select name="method"><option>كاش</option><option>إنستاباي</option><option>محفظة</option><option>فودافون كاش</option><option>اتصالات كاش</option><option>أورنج كاش</option><option>WE Pay</option><option>تحويل بنكي</option></select></label>` : ''}
     </div>
     <label class="field"><span>ملاحظات</span><input name="notes" placeholder="تفاصيل العلاج"></label>
-    <p class="hint">الرصيد الحالي على المريض: ${bal > 0 ? money(bal) : 'مسدد'}</p>
+    <p class="hint">${canMoney ? 'الرصيد الحالي على المريض: ' + (bal > 0 ? money(bal) : 'مسدد') : 'الحساب بيتسجل عند المدير.'}</p>
     <div class="modal-foot"><button class="btn" type="submit">حفظ الزيارة</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);
@@ -4691,11 +4697,11 @@ function viewSupplies() {
         </span>
       </div>
       ${s.phone ? `<div class="small muted" dir="ltr" style="margin-top:2px">${esc(s.phone)}</div>` : ''}
-      <div class="store-money">
+      ${!can('accounts') ? '' : `<div class="store-money">
         <div><span>كان عليا</span><b>${plainMoney(storeOpening(s.id))} <small>ج.م</small></b></div>
         <div><span>دفعت</span><b>${plainMoney(paid)} <small>ج.م</small></b></div>
         <div><span>يتبقى</span><b class="${left > 0.001 ? 'due' : ''}">${plainMoney(Math.abs(left))} <small>ج.م</small></b>${left < -0.001 ? '<small class="muted" style="display:block;font-size:.62rem">دفعت زيادة</small>' : ''}</div>
-      </div>
+      </div>`}
       <div class="row wrap" style="gap:8px;margin-top:10px">
         ${need.length ? `<button class="btn sm" data-act="sendSupplyWa" data-id="${esc(s.id)}">${waIcon(16)} ابعت الطلب (${need.length})</button>
         <button class="btn soft sm" data-act="supplySent" data-id="${esc(s.id)}">تم الإرسال</button>` : `<span class="muted small">مفيش أصناف مطلوبة</span>`}
@@ -4818,13 +4824,13 @@ function storeLogModal(storeId) {
   if (!s) return;
   const pays = storePays(storeId);
   openModal('دفعات ' + s.name, `
-    <div class="store-money" style="margin-bottom:10px">
+    ${!can('accounts') ? '' : `<div class="store-money" style="margin-bottom:10px">
       <div><span>كان عليا</span><b>${plainMoney(storeOpening(s.id))} <small>ج.م</small></b></div>
       <div><span>دفعت</span><b>${plainMoney(storePaid(s.id))} <small>ج.م</small></b></div>
       <div><span>يتبقى</span><b class="${storeLeft(s.id) > 0.001 ? 'due' : ''}">${plainMoney(Math.abs(storeLeft(s.id)))} <small>ج.م</small></b>${storeLeft(s.id) < -0.001 ? '<small class="muted" style="display:block;font-size:.62rem">دفعت زيادة</small>' : ''}</div>
-    </div>
+    </div>`}
     ${pays.length ? `<div class="sup-list">${pays.map(p => `<div class="sup-row">
-      <div class="sup-id"><b>${money(p.amount)}</b><small>${dmy(p.date)}${p.note ? ' · ' + esc(p.note) : ''}</small></div>
+      <div class="sup-id">${can('accounts') ? `<b>${money(p.amount)}</b>` : ''}<small>${dmy(p.date)}${p.note ? ' · ' + esc(p.note) : ''}</small></div>
       <div class="sup-acts"><button class="icon-btn" data-act="delStorePay" data-id="${esc(p.id)}" title="حذف الدفعة">${icon('trash', 15)}</button></div>
     </div>`).join('')}</div>` : `<p class="muted small">مفيش دفعات مسجلة.</p>`}
     <p class="hint">لو مسحت دفعة، المصروف اللي اتعمل معاها بيتمسح معاها — مش هيتحسب مرتين.</p>
@@ -6440,7 +6446,10 @@ function notifItems() {
     out.push({
       key: 'debt-' + o.patient.id + '-' + mark + '-' + (o.last || ''),
       title: 'تذكير مديونية · ' + o.patient.name,
-      body: 'عليه ' + plainMoney(o.balance) + ' ج.م · متأخر ' + o.days + ' يوم',
+      // المبلغ من حق «الحسابات» بس: التنبيه بيوصل للمساعد، والمبلغ مايتبنيش أصلاً في النص
+      body: can('accounts')
+        ? 'عليه ' + plainMoney(o.balance) + ' ج.م · متأخر ' + o.days + ' يوم'
+        : 'متأخر ' + o.days + ' يوم — محتاج متابعة حسابات',
       route: 'patient',
       id: o.patient.id
     });
