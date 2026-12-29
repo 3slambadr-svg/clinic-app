@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.35 · 20261229AC';
+const APP_VERSION = '1.0.36 · 20261229AD';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -705,7 +705,7 @@ function saveDB(immediate) {
 /* ---------------- bookingBrief: نسخة الحجز من غير فلوس ----------------
    مستند لكل حجز في مجموعة bookingBrief، بيتكتب مع كل كتابة حجز (إنشاء/تعديل/حالة/مسح).
    مفيش فيه price ولا discount ولا serviceGross ولا أسعار البنود — عشان يفضل مقروء لأي حساب. */
-function briefOf(b) {
+function briefOfBooking(b) {
   b = b || {};
   const it = (Array.isArray(b.items) && b.items[0]) ? b.items[0] : null;
   const now = new Date().toISOString();
@@ -726,15 +726,36 @@ function briefOf(b) {
     updatedAt: now
   };
 }
-function briefPut(b) {
-  if (!b || !b.id) return;
-  if (!(window.Cloud && Cloud.online)) return;
-  try { Promise.resolve(Cloud.write('bookingBrief', b.id, briefOf(b))).catch(function () {}); } catch (e) {}
+// الخدمات: من غير سعر
+function briefOfService(x) {
+  x = x || {};
+  return { id: x.id || '', name: x.name || '', active: x.active !== false, order: Number(x.order) || 0 };
 }
-function briefDel(id) {
-  if (!id) return;
+// الأدوية: كل الحقول ما عدا السعر
+function briefOfDrug(x) {
+  x = x || {};
+  const o = {};
+  Object.keys(x).forEach(function (k) { if (k !== 'price') o[k] = x[k]; });
+  if (!('active' in o)) o.active = x.active !== false;
+  return o;
+}
+// كل مجموعة ونسختها: coll الأصلي → { brief: اسم المجموعة، of: باني المستند }
+const BRIEFS = {
+  bookings: { brief: 'bookingBrief', of: briefOfBooking },
+  services: { brief: 'serviceBrief', of: briefOfService },
+  drugs: { brief: 'drugBrief', of: briefOfDrug }
+};
+function briefPut(coll, obj) {
+  const spec = BRIEFS[coll];
+  if (!spec || !obj || !obj.id) return;
   if (!(window.Cloud && Cloud.online)) return;
-  try { Promise.resolve(Cloud.remove('bookingBrief', id)).catch(function () {}); } catch (e) {}
+  try { Promise.resolve(Cloud.write(spec.brief, obj.id, spec.of(obj))).catch(function () {}); } catch (e) {}
+}
+function briefDel(coll, id) {
+  const spec = BRIEFS[coll];
+  if (!spec || !id) return;
+  if (!(window.Cloud && Cloud.online)) return;
+  try { Promise.resolve(Cloud.remove(spec.brief, id)).catch(function () {}); } catch (e) {}
 }
 // كتابة نسخة لكل حجز قديم مرة واحدة (بيد المدير). بترجّع عدد اللي اتكتب واللي فشل.
 let briefBackfillRunning = false;
@@ -742,30 +763,38 @@ async function backfillBriefs() {
   if (briefBackfillRunning) return { ok: false, reason: 'running' };
   if (!(window.Cloud && Cloud.online)) return { ok: false, reason: 'offline' };
   briefBackfillRunning = true;
-  const list = (db.bookings || []).slice();
-  let written = 0, failed = 0;
+  const counts = {};   // coll → { total, written, failed }
+  let allFailed = 0, allWritten = 0, allTotal = 0;
   try {
-    for (const b of list) {
-      try {
-        const r = await Cloud.write('bookingBrief', b.id, briefOf(b));
-        if (r === false) failed++; else written++;
-      } catch (e) { failed++; }
+    for (const coll of Object.keys(BRIEFS)) {
+      const spec = BRIEFS[coll];
+      const list = (db[coll] || []).slice();
+      let written = 0, failed = 0;
+      for (const rec of list) {
+        try {
+          const r = await Cloud.write(spec.brief, rec.id, spec.of(rec));
+          if (r === false) failed++; else written++;
+        } catch (e) { failed++; }
+      }
+      counts[coll] = { brief: spec.brief, total: list.length, written: written, failed: failed };
+      allTotal += list.length; allWritten += written; allFailed += failed;
     }
-    // مايتعلّمش «خلص» إلا لو كل الحجوزات اتكتبت — أي فشل معناه نحاول تاني بعدين
-    if (failed === 0 && written === list.length) {
+    // مايتعلّمش «خلص» إلا لو التلاتة اتكتبوا كلهم — أي فشل معناه نحاول تاني في الفتحة الجاية
+    if (allFailed === 0 && allWritten === allTotal) {
       db.settings.briefBackfillAt = new Date().toISOString();
-      db.settings.briefBackfillCount = written;
+      db.settings.briefBackfillCount = allWritten;
+      db.settings.briefBackfillCounts = counts;
       saveDB(true);
     }
   } finally { briefBackfillRunning = false; }
-  logErr('backfill', 'bookingBrief: ' + written + '/' + list.length + ' (فشل ' + failed + ')');
-  return { ok: true, total: list.length, written: written, failed: failed };
+  logErr('backfill', Object.keys(counts).map(function (k) { return counts[k].brief + ': ' + counts[k].written + '/' + counts[k].total + ' (فشل ' + counts[k].failed + ')'; }).join(' · '));
+  return { ok: true, counts: counts, total: allTotal, written: allWritten, failed: allFailed };
 }
 try { window.__briefBackfill = backfillBriefs; } catch (e) {}
 function addRec(coll, obj) {
   obj.id = obj.id || uid(coll.slice(0, 3));
   db[coll].push(obj); saveDB();
-  if (coll === 'bookings') briefPut(obj);
+  if (BRIEFS[coll]) briefPut(coll, obj);
   if (window.Cloud && Cloud.online) {
     const tk = outboxPut('write', coll, obj.id, obj);
     scheduleVerify();
@@ -788,7 +817,7 @@ function patchRec(coll, id, patchObj) {
   }
   Object.assign(it, patchObj);
   saveDB();
-  if (coll === 'bookings') briefPut(it);
+  if (BRIEFS[coll]) briefPut(coll, it);
   if (window.Cloud && Cloud.online) {
     const tk = outboxPut('write', coll, id, Object.assign({}, it));
     scheduleVerify();
@@ -805,7 +834,7 @@ function patchRec(coll, id, patchObj) {
 function delRec(coll, id) {
   db[coll] = db[coll].filter(x => x.id !== id);
   saveDB();
-  if (coll === 'bookings') briefDel(id);
+  if (BRIEFS[coll]) briefDel(coll, id);
   if (window.Cloud && Cloud.online) {
     const tk = outboxPut('remove', coll, id, null);
     scheduleVerify();
