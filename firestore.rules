@@ -129,7 +129,12 @@ service cloud.firestore {
       }
 
       match /visits/{doc} {
-        allow read: if can(cid, 'accounts') || can(cid, 'patients');
+        // القراية بصلاحية «الحسابات» بس: مستند الزيارة فيه سعر الزيارة والخصم،
+        // وقراية المستند كامل معناها قراية الفلوس — والقواعد مابتعرفش تخفي حقل
+        // وتسيب الباقي. المساعد اللي مالوش «الحسابات» مش بيطلب المجموعة دي أصلًا
+        // (MONEY_COLLS في firebase-sync.js، وreadableCollections في التطبيق)،
+        // فالقفل ده مابيكسرش شاشة بيفتحها.
+        allow read: if can(cid, 'accounts');
         // الإنشاء محتاج «الحسابات»: الزيارة هي اللي بتحدد المبلغ اللي على المريض.
         // عضو من غير «الحسابات» بيسجّل زيارة بسعر القايمة بالحرف أو من غير سعر خالص،
         // ومن غير خصم. الحد اللي كان هنا (سعر >= 0) كان بيسمح بزيارة بسعر صفر — يعني
@@ -181,7 +186,8 @@ service cloud.firestore {
 
       // الخصومات اللي على مستوى ملف المريض: نفس صلاحيات الحسابات والمرضى
       match /discounts/{doc} {
-        allow read: if can(cid, 'accounts') || can(cid, 'patients');
+        // نفس الكلام: الخصم فلوس، وقراية مستنده معناها قراية المبلغ.
+        allow read: if can(cid, 'accounts');
         // الخصم بيلغي فلوس: صلاحية «الحسابات» بس — «المرضى» مش كفاية.
         allow create, update: if can(cid, 'accounts');
         allow delete: if can(cid, 'accounts') && can(cid, 'delete');
