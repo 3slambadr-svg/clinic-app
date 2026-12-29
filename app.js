@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.34 · 20261229AB';
+const APP_VERSION = '1.0.35 · 20261229AC';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -1411,8 +1411,17 @@ async function showApp() {
   // النسخة التلقائية على درايف كانت بتتنادى من startApp بس، والمسار السحابي
   // (cloudBoot → enterCloudApp → showApp) مابيعديش على startApp، فالنسخة كانت مابتشتغلش أبدًا.
   if (u && u.role === 'admin') autoBackupWhenReady();
-  // ملاحظة: backfillBriefs() جاهزة في الكود بس **مابتشتغلش لوحدها** —
-  // بتتنادى بأمر لما قواعد bookingBrief تتنشر. مفيش أي نداء تلقائي هنا. (window.__briefBackfill متاح للنداء اليدوي)
+  // نسخة الحجز من غير فلوس: محاولة واحدة كل فتحة، للمدير بس، ولو ما اتكتبتش كلها
+  // مابيتعلّمش «خلص» فبيحاول تاني في الفتحة اللي بعدها.
+  if (u && u.role === 'admin' && !db.settings.briefBackfillAt) {
+    let tries = 0;
+    const tick = function () {
+      tries++;
+      if (window.Cloud && Cloud.online) { backfillBriefs(); return; }
+      if (tries < 6) setTimeout(tick, 10000);
+    };
+    setTimeout(tick, 8000);
+  }
 }
 
 let pendingTimer = null;
