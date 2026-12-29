@@ -48,7 +48,7 @@ function money_(n) {
   const v = Number(n) || 0;
   const rounded = Math.round(v * 100) / 100;
   const txt = (rounded % 1 === 0) ? String(rounded) : rounded.toFixed(2);
-  return txt.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' ج.م';
+  return '<b>' + txt.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '</b> ج.م';
 }
 
 /** عربي مظبوط للعدد: 1 · 2 · 3-10 · أكتر. */
@@ -100,6 +100,7 @@ function addDays_(ymd, n) {
 
 // ======================= تلجرام =======================
 function tg_(html) {
+  html = noEmail_(html);
   if (DRY) { Logger.log('[DRY] ' + html.replace(/<[^>]+>/g, '')); return true; }
   const token = pGet_('TG_TOKEN');
   const chat = pGet_('TG_CHAT');
@@ -219,23 +220,71 @@ function cachedMap_(key, builder) {
   return map;
 }
 
-function userNames_() {
-  return cachedMap_('usersCache', function () {
-    const map = {};
+/**
+ * أسماء اللي بيسجلوا: uid → الاسم، وإيميل → الاسم.
+ * الاسم من name، وبعده displayName، وبعده الدور (مدير / مساعد)، وبعده «مستخدم».
+ * الإيميل مابيتعرضش في أي رسالة خالص.
+ */
+function users_() {
+  return cachedMap_('usersCache2', function () {
+    const byUid = {};
+    const byEmail = {};
     try {
       fsList_('users', 500).forEach(function (d) {
-        const n = fv_(d.f, 'name') || fv_(d.f, 'email');
-        if (n) map[d.id] = String(n);
+        const f = d.f || {};
+        const email = String(fv_(f, 'email') || '').trim().toLowerCase();
+        const label = roleLabel_(fv_(f, 'role'), fv_(f, 'name'), fv_(f, 'displayName'));
+        byUid[d.id] = label;
+        if (email) byEmail[email] = label;
       });
     } catch (e) { /* مالوش لازمة يوقف الرسالة */ }
-    return map;
+    return { byUid: byUid, byEmail: byEmail };
   });
 }
 
+function roleLabel_(role, name, displayName) {
+  const nm = String(name || displayName || '').trim();
+  if (nm && nm.indexOf('@') < 0) return nm;
+  const r = String(role || '').trim().toLowerCase();
+  if (r === 'admin') return 'مدير';
+  if (r === 'assistant') return 'مساعد';
+  if (r === 'accounts' || r === 'accountant') return 'محاسب';
+  return 'مستخدم';
+}
+
+/** uid → الاسم. لو مش معروف بيرجع fallback، ولو مفيش fallback سايب فاضي. */
 function who_(uid, fallback) {
-  if (!uid) return String(fallback || '');
-  const map = userNames_();
-  return String(map[uid] || fallback || '');
+  const m = users_();
+  if (uid && m.byUid && m.byUid[uid]) return m.byUid[uid];
+  return String(fallback || '').trim();
+}
+
+/**
+ * اللي سجّل الحركة: بالاسم الكامل دايماً.
+ * بيجيب من updatedBy، وبعده by / recordedBy، ولو الحقل فيه إيميل بيدوّر عليه في users.
+ * الإيميل مابيطلعش في الرسالة أبداً — مكانه «مستخدم».
+ */
+function byLabel_(f) {
+  f = f || {};
+  const m = users_();
+  const uid = fv_(f, 'updatedBy') || fv_(f, 'byUid') || '';
+  const raw = String(fv_(f, 'by') || fv_(f, 'recordedBy') || '').trim();
+  const rawName = (raw && raw.indexOf('@') < 0) ? raw : '';
+  const byUid = (uid && m.byUid && m.byUid[uid]) || '';
+  if (byUid && byUid !== 'مستخدم') return byUid;
+  if (rawName) return rawName;
+  if (raw) return (m.byEmail && m.byEmail[raw.toLowerCase()]) || 'مستخدم';
+  if (byUid) return byUid;
+  return '';
+}
+
+/** شبكة أمان أخيرة: مفيش إيميل في أي رسالة. اللي يتلاقى بيتحوّل لاسمه، ولو مش معروف «مستخدم». */
+function noEmail_(html) {
+  return String(html == null ? '' : html).replace(/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/g, function (addr) {
+    const m = users_();
+    const hit = m.byEmail && m.byEmail[String(addr).toLowerCase()];
+    return hit || 'مستخدم';
+  });
 }
 
 function patientName_(id) {
@@ -254,9 +303,23 @@ function patientName_(id) {
 }
 
 // ======================= بناء نص الرسالة =======================
-function line_(title, parts) {
+/**
+ * شكل الرسالة: العنوان بولد في سطر، التفاصيل في سطر تحته، واللي سجّل في سطر لوحده.
+ * مسافات مريحة، والمبالغ بولد، عشان تبان في تلجرام من غير زحمة.
+ */
+function line_(title, parts, footer) {
   const clean = parts.filter(function (p) { return p !== '' && p != null; });
-  return '<b>' + title + '</b>' + (clean.length ? ' — ' + clean.join(' · ') : '');
+  let out = '<b>' + title + '</b>';
+  if (clean.length) out += '\n' + clean.join(' · ');
+  const foot = footer == null ? '' : String(footer).trim();
+  if (foot) out += '\n' + foot;
+  return out;
+}
+
+/** نفس الشكل بس كل تفصيلة في سطر لوحدها — للتقارير اللي فيها أرقام كتير. */
+function block_(title, rows) {
+  const clean = rows.filter(function (p) { return p !== '' && p != null; });
+  return '<b>' + title + '</b>' + (clean.length ? '\n' + clean.join('\n') : '');
 }
 
 function buildBooking_(d) {
@@ -265,7 +328,7 @@ function buildBooking_(d) {
   const price = fv_(f, 'price');
   const gross = fv_(f, 'serviceGross');
   const disc = fv_(f, 'discount');
-  const by = String(fv_(f, 'by') || fv_(f, 'recordedBy') || who_(fv_(f, 'updatedBy'), ''));
+  const by = byLabel_(f);
   const parts = [esc_(name)];
   if (fv_(f, 'serviceName')) parts.push(esc_(fv_(f, 'serviceName')));
   const amount = Number(price) || Number(gross) || 0;
@@ -273,27 +336,25 @@ function buildBooking_(d) {
   if (Number(disc) > 0) parts.push('خصم ' + money_(disc));
   if (fv_(f, 'time')) parts.push(time12_(fv_(f, 'time')));
   if (fv_(f, 'date')) parts.push(dayNum_(fv_(f, 'date')));
-  if (by) parts.push('سجّله ' + esc_(by));
-  return line_('حجز جديد', parts);
+  return line_('حجز جديد', parts, by ? 'سجّله ' + esc_(by) : '');
 }
 
 function buildPayment_(d) {
   const f = d.f;
   const name = patientName_(fv_(f, 'patientId')) || 'دفعة على حساب';
-  const by = String(fv_(f, 'by') || fv_(f, 'recordedBy') || who_(fv_(f, 'updatedBy'), ''));
+  const by = byLabel_(f);
   const parts = [esc_(name)];
   if (fv_(f, 'amount') !== '') parts.push(money_(fv_(f, 'amount')));
   if (fv_(f, 'method')) parts.push(esc_(fv_(f, 'method')));
   const day = fv_(f, 'date') || isoToDay_(fv_(f, 'createdAt'));
   if (day) parts.push(dayNum_(day));
-  if (by) parts.push('سجّلها ' + esc_(by));
-  return line_('دفعة جديدة', parts);
+  return line_('دفعة جديدة', parts, by ? 'سجّلها ' + esc_(by) : '');
 }
 
 function buildPatient_(d) {
   const f = d.f;
   const name = String(fv_(f, 'name') || 'من غير اسم');
-  const by = String(fv_(f, 'updatedBy') ? who_(fv_(f, 'updatedBy'), '') : (fv_(f, 'by') || ''));
+  const by = byLabel_(f);
   const c = String(fv_(f, 'createdAt') || '');
   const u = String(fv_(f, 'updatedAt') || '');
   let fresh = false;
@@ -301,41 +362,39 @@ function buildPatient_(d) {
     try { fresh = Math.abs(new Date(u).getTime() - new Date(c).getTime()) < 5000; } catch (e) { fresh = false; }
   } else if (c && !u) { fresh = true; }
   const parts = [esc_(name)];
-  if (by) parts.push((fresh ? 'سجّله ' : 'عدّله ') + esc_(by));
-  return line_(fresh ? 'ملف مريض جديد' : 'تعديل في ملف مريض', parts);
+  return line_(fresh ? 'ملف مريض جديد' : 'تعديل في ملف مريض', parts, by ? (fresh ? 'سجّله ' : 'عدّله ') + esc_(by) : '');
 }
 
 function buildDiscount_(d) {
   const f = d.f;
   const name = patientName_(fv_(f, 'patientId')) || 'على حساب';
-  const by = String(fv_(f, 'updatedBy') ? who_(fv_(f, 'updatedBy'), '') : (fv_(f, 'by') || ''));
+  const by = byLabel_(f);
   const parts = [esc_(name)];
   if (fv_(f, 'amount') !== '') parts.push(money_(fv_(f, 'amount')));
   if (fv_(f, 'date')) parts.push(dayNum_(fv_(f, 'date')));
-  if (by) parts.push('سجّله ' + esc_(by));
-  return line_('خصم', parts);
+  return line_('خصم', parts, by ? 'سجّله ' + esc_(by) : '');
 }
 
 function buildAudit_(d) {
   const f = d.f;
   const kind = String(fv_(f, 'kind') || '');
-  const by = String(fv_(f, 'by') || '');
+  const by = byLabel_(f);
   const target = String(fv_(f, 'targetName') || '');
   const note = String(fv_(f, 'note') || '');
   if (kind === 'patient_delete') {
-    return line_('ملف مريض اتمسح', [esc_(target || 'من غير اسم'), by ? 'مسحه ' + esc_(by) : '']);
+    return line_('ملف مريض اتمسح', [esc_(target || 'من غير اسم')], by ? 'مسحه ' + esc_(by) : '');
   }
   if (kind === 'booking_delete') {
-    return line_('حجز اتمسح', [esc_(target || 'من غير اسم'), by ? 'مسحه ' + esc_(by) : '']);
+    return line_('حجز اتمسح', [esc_(target || 'من غير اسم')], by ? 'مسحه ' + esc_(by) : '');
   }
   if (kind === 'payment_delete') {
-    return line_('دفعة اتمسحت', [esc_(target || 'من غير اسم'), esc_(note), by ? 'مسحه ' + esc_(by) : '']);
+    return line_('دفعة اتمسحت', [esc_(target || 'من غير اسم'), esc_(note)], by ? 'مسحها ' + esc_(by) : '');
   }
   if (kind === 'screen') {
     if (!SCREEN_ENABLED) return '';
     const screen = String(fv_(f, 'screen') || '');
     if (!screen) return '';
-    return line_('المساعد في التطبيق', [esc_(by || 'مساعد'), esc_(screen)]);
+    return line_('المساعد في التطبيق', [esc_(screen)], by ? 'من ' + esc_(by) : '');
   }
   return '';
 }
@@ -496,7 +555,7 @@ function dailyReport_() {
       const st = String(fv_(d.f, 'status') || '');
       if (st === 'arrived' || st === 'inchair') waiting++;
     });
-    tg_(line_('تقرير اليوم', [
+    tg_(block_('تقرير اليوم', [
       'محصّل ' + money_(collected),
       count_(books.length, 'حجز واحد', 'حجزين', 'حجوزات', 'حجز'),
       'مستنيين الدكتور ' + waiting
@@ -511,7 +570,7 @@ function periodReport_(label, from, to) {
     const exp = fsQuery_('expenses', 'date', 'GREATER_THAN_OR_EQUAL', { stringValue: from }, 1000);
     const collected = sumByDate_(pays, from, to);
     const spent = sumByDate_(exp, from, to);
-    tg_(line_(label, [
+    tg_(block_(label, [
       'من ' + dayNum_(from) + ' لـ ' + dayNum_(to),
       'محصّل ' + money_(collected),
       'مصروفات ' + money_(spent),
@@ -559,7 +618,7 @@ function debts_() {
       return esc_(patientName_(x.id) || 'من غير اسم') + ' · ' + money_(x.owed) + ' · متأخر ' + x.days + ' يوم';
     });
     const more = due.length > shown.length ? '\nوكمان ' + (due.length - shown.length) + ' مريض' : '';
-    tg_('<b>تذكير مديونية</b> — ' + count_(due.length, 'مريض واحد متأخر', 'مريضين متأخرين', 'مرضى متأخرين', 'مريض متأخر') + '\n' + shown.join('\n') + more);
+    tg_('<b>تذكير مديونية</b>\n' + count_(due.length, 'مريض واحد متأخر', 'مريضين متأخرين', 'مرضى متأخرين', 'مريض متأخر') + '\n' + shown.join('\n') + more);
     pSet_('debtSig', sig);
   } catch (e) { noteError_('المديونيات', e); }
 }
