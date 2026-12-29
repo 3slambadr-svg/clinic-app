@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.33 · 20261229AA';
+const APP_VERSION = '1.0.34 · 20261229AB';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -2339,7 +2339,7 @@ function viewPatient() {
       <tbody>${visits.map(v => { const vp = visitPaid(v.id); const rest = Math.round(((Number(v.price) || 0) - vp) * 100) / 100; return `<tr>
         <td class="led-date">${dmy(v.date)}</td><td>${recItems(v).length ? recItemsHTML(v, { noPrice: !canMoney }) : '—'}</td>${canMoney ? `<td class="money">${money(v.price)}${recDiscount(v) > 0 ? `<br><small class="muted">الخدمات ${money(recGross(v))}</small>` : ''}</td>
         <td class="money ok-text">${vp ? money(vp) : '—'}</td>
-        <td class="money ${rest > 0 ? 'due-text' : (Number(v.price) > 0 || recDiscount(v) > 0 ? 'ok-text' : 'muted')}">${rest > 0 ? money(rest) : (Number(v.price) > 0 ? 'مسدد' : (recDiscount(v) > 0 ? 'بالخصم' : 'مدفعش'))}</td>` : ''}
+        <td class="money ${rest > 0.001 ? 'due-text' : (rest < -0.001 ? 'ok-text' : (Number(v.price) > 0 || recDiscount(v) > 0 ? 'ok-text' : 'muted'))}">${rest > 0.001 ? money(rest) : (rest < -0.001 ? 'زايد ' + money(Math.round(-rest * 100) / 100) : (Number(v.price) > 0 ? 'مسدد' : (recDiscount(v) > 0 ? 'بالخصم' : 'مدفعش')))}</td>` : ''}
         <td class="small muted">${esc(v.notes || '')}</td>
         <td class="actions">${can('delete') ? `<button class="icon-btn" data-act="delVisit" data-id="${v.id}">${icon('trash', 15)}</button>` : ''}</td></tr>`; }).join('')}
       </tbody></table></div>` : (!collReady('visits') ? `<p class="muted small">${notSyncedMsg('زيارات')} تاريخ المريض موجود عند الدكتور، والجهاز ده مش بينزّله.</p>` : `<p class="muted small">مفيش زيارات مسجلة.</p>`)) : ''}
