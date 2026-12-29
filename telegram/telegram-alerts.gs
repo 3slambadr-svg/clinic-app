@@ -19,10 +19,10 @@ const PROJECT_ID = 'clinic-app-8a117';        // مشروع فايربيز بت�
 const CLINIC = 'clinics/main2';               // نفس المسار اللي الصفحة والتطبيق بيتقابلوا فيه
 const TZ = 'Africa/Cairo';
 
-// كل كام دقيقة يبص على الجديد. Apps Script مابيقبلش غير 1 أو 5 أو 10 أو 15 أو 30.
-// 5 دقايق = أمان (14 دقيقة تشغيل في اليوم من أصل 90).
-// 1 دقيقة = أسرع، بس بتاكل حوالي 75 دقيقة من الـ90، فأي زيادة في الشغل بتوقف المؤقت.
-const EVERY_MIN = 5;
+// كل دقيقة: أسرع رد (التأخير لحد دقيقة). المسار الفوري بقى عن طريق الويب (doGet)، والمؤقت شبكة أمان.
+// حصة التشغيل 90 دقيقة في اليوم، وقياس الدورة الحقيقي في سجل التنفيذ.
+// التنبيه الفوري بيجي من الويب (doGet) لحظة الحدث، والمؤقت بيمسك التذكيرات وأي حدث فات.
+const EVERY_MIN = 1;
 
 const MAX_PER_RUN = 10;        // أقصى عدد رسائل في الدورة الواحدة (الباقي في اللي بعدها)
 const LOOKBACK_SEC = 120;      // هامش أمان على العلامة، والتكرار بيتفلتر بالمعرّف
@@ -119,7 +119,8 @@ function tg_(html) {
   });
   const code = res.getResponseCode();
   if (code >= 300) throw new Error('تلجرام رفض (' + code + '): ' + res.getContentText().slice(0, 200));
-  return true;
+    try { const _j = JSON.parse(res.getContentText()); Logger.log('[TG] ok id=' + ((_j.result && _j.result.message_id) || '?') + ' chat=' + chat + ' | ' + String(html).replace(/<[^>]+>/g, '').slice(0, 90)); } catch (_e) { Logger.log('[TG] ok but no id in response'); }
+return true;
 }
 
 // ======================= فايرستور (REST) =======================
@@ -146,6 +147,7 @@ function fsBase_() {
 /** استعلام: مجموعة واحدة، شرط واحد على حقل واحد، مرتب عليه. بيرجّع [{id, f}]. */
 function fsQuery_(coll, field, op, value, limit) {
   const body = {
+    parent: 'projects/' + PROJECT_ID + '/databases/(default)/documents/' + CLINIC,
     structuredQuery: {
       from: [{ collectionId: coll }],
       where: { fieldFilter: { field: { fieldPath: field }, op: op, value: value } },
@@ -153,7 +155,7 @@ function fsQuery_(coll, field, op, value, limit) {
       limit: limit || 50
     }
   };
-  const rows = fsFetch_(fsBase_() + ':runQuery', body) || [];
+  const rows = fsFetch_(fsBase_() + '/' + CLINIC + ':runQuery', body) || [];
   const out = [];
   for (let i = 0; i < rows.length; i++) {
     const d = rows[i].document;
@@ -220,11 +222,6 @@ function cachedMap_(key, builder) {
   return map;
 }
 
-/**
- * أسماء اللي بيسجلوا: uid → الاسم، وإيميل → الاسم.
- * الاسم من name، وبعده displayName، وبعده الدور (مدير / مساعد)، وبعده «مستخدم».
- * الإيميل مابيتعرضش في أي رسالة خالص.
- */
 function users_() {
   return cachedMap_('usersCache2', function () {
     const byUid = {};
@@ -241,7 +238,6 @@ function users_() {
     return { byUid: byUid, byEmail: byEmail };
   });
 }
-
 function roleLabel_(role, name, displayName) {
   const nm = String(name || displayName || '').trim();
   if (nm && nm.indexOf('@') < 0) return nm;
@@ -251,19 +247,6 @@ function roleLabel_(role, name, displayName) {
   if (r === 'accounts' || r === 'accountant') return 'محاسب';
   return 'مستخدم';
 }
-
-/** uid → الاسم. لو مش معروف بيرجع fallback، ولو مفيش fallback سايب فاضي. */
-function who_(uid, fallback) {
-  const m = users_();
-  if (uid && m.byUid && m.byUid[uid]) return m.byUid[uid];
-  return String(fallback || '').trim();
-}
-
-/**
- * اللي سجّل الحركة: بالاسم الكامل دايماً.
- * بيجيب من updatedBy، وبعده by / recordedBy، ولو الحقل فيه إيميل بيدوّر عليه في users.
- * الإيميل مابيطلعش في الرسالة أبداً — مكانه «مستخدم».
- */
 function byLabel_(f) {
   f = f || {};
   const m = users_();
@@ -277,14 +260,18 @@ function byLabel_(f) {
   if (byUid) return byUid;
   return '';
 }
-
-/** شبكة أمان أخيرة: مفيش إيميل في أي رسالة. اللي يتلاقى بيتحوّل لاسمه، ولو مش معروف «مستخدم». */
 function noEmail_(html) {
   return String(html == null ? '' : html).replace(/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/g, function (addr) {
     const m = users_();
     const hit = m.byEmail && m.byEmail[String(addr).toLowerCase()];
     return hit || 'مستخدم';
   });
+}
+
+function who_(uid, fallback) {
+  const m = users_();
+  if (uid && m.byUid && m.byUid[uid]) return m.byUid[uid];
+  return String(fallback || '').trim();
 }
 
 function patientName_(id) {
@@ -303,10 +290,6 @@ function patientName_(id) {
 }
 
 // ======================= بناء نص الرسالة =======================
-/**
- * شكل الرسالة: العنوان بولد في سطر، التفاصيل في سطر تحته، واللي سجّل في سطر لوحده.
- * مسافات مريحة، والمبالغ بولد، عشان تبان في تلجرام من غير زحمة.
- */
 function line_(title, parts, footer) {
   const clean = parts.filter(function (p) { return p !== '' && p != null; });
   let out = '<b>' + title + '</b>';
@@ -315,8 +298,6 @@ function line_(title, parts, footer) {
   if (foot) out += '\n' + foot;
   return out;
 }
-
-/** نفس الشكل بس كل تفصيلة في سطر لوحدها — للتقارير اللي فيها أرقام كتير. */
 function block_(title, rows) {
   const clean = rows.filter(function (p) { return p !== '' && p != null; });
   return '<b>' + title + '</b>' + (clean.length ? '\n' + clean.join('\n') : '');
@@ -389,6 +370,12 @@ function buildAudit_(d) {
   }
   if (kind === 'payment_delete') {
     return line_('دفعة اتمسحت', [esc_(target || 'من غير اسم'), esc_(note)], by ? 'مسحها ' + esc_(by) : '');
+  }
+  if (kind === 'app_error') {
+    return line_('خطأ في التطبيق', [target ? esc_(target) : ''], by ? esc_(by) : '');
+  }
+  if (kind === 'upload_pending') {
+    return line_('بيانات لسه ماطلعتش للسحابة', [esc_(note || '')]);
   }
   if (kind === 'screen') {
     if (!SCREEN_ENABLED) return '';
@@ -546,9 +533,19 @@ function dailyReport_() {
   const today = todayKey_();
   if (!onceToday_('day')) return;
   try {
-    const pays = fsQuery_('payments', 'date', 'EQUAL', { stringValue: today }, 300);
+    // «محصّل النهاردة» = الفلوس اللي دخلت النهاردة فعلاً (وقت التسجيل بتوقيت القاهرة)،
+    // مش الفلوس اللي تاريخ زيارتها النهاردة: الدفعة اللي بتتسجل بعد نص الليل عن شغل اليوم اللي فات
+    // تاريخها بيبقى اليوم اللي فات، وكانت بتضيع من التقرير.
+    const startIso = shiftIso_(today + 'T00:00:00.000Z', -6 * 3600);
+    const pays = fsQuery_('payments', 'createdAt', 'GREATER_THAN_OR_EQUAL', { stringValue: startIso }, 500);
     let collected = 0;
-    pays.forEach(function (d) { collected += Number(fv_(d.f, 'amount') || 0); });
+    pays.forEach(function (d) {
+      const iso = String(fv_(d.f, 'createdAt') || '');
+      let day = '';
+      if (iso) { try { day = Utilities.formatDate(new Date(iso), TZ, 'yyyy-MM-dd'); } catch (e) { day = ''; } }
+      if (!day) day = String(fv_(d.f, 'date') || '');
+      if (day === today) collected += Number(fv_(d.f, 'amount') || 0);
+    });
     const books = fsQuery_('bookings', 'date', 'EQUAL', { stringValue: today }, 300);
     let waiting = 0;
     books.forEach(function (d) {
@@ -618,7 +615,7 @@ function debts_() {
       return esc_(patientName_(x.id) || 'من غير اسم') + ' · ' + money_(x.owed) + ' · متأخر ' + x.days + ' يوم';
     });
     const more = due.length > shown.length ? '\nوكمان ' + (due.length - shown.length) + ' مريض' : '';
-    tg_('<b>تذكير مديونية</b>\n' + count_(due.length, 'مريض واحد متأخر', 'مريضين متأخرين', 'مرضى متأخرين', 'مريض متأخر') + '\n' + shown.join('\n') + more);
+    tg_('<b>تذكير مديونية</b> — ' + count_(due.length, 'مريض واحد متأخر', 'مريضين متأخرين', 'مرضى متأخرين', 'مريض متأخر') + '\n' + shown.join('\n') + more);
     pSet_('debtSig', sig);
   } catch (e) { noteError_('المديونيات', e); }
 }
@@ -626,7 +623,7 @@ function debts_() {
 function backupWatch_() {
   if (!onceToday_('bk')) return;
   try {
-    const rows = fsFetch_(fsBase_() + ':runQuery', {
+    const rows = fsFetch_(fsBase_() + '/' + CLINIC + ':runQuery', {
       structuredQuery: {
         from: [{ collectionId: 'backups' }],
         orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
@@ -706,6 +703,7 @@ function noteError_(what, e) {
 function tick() {
   try {
     pollEvents_();
+    backupTick_();
     runScheduled_();
     pSet_('lastOk', Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm'));
     pSet_('failCount', '0');
@@ -714,10 +712,85 @@ function tick() {
   }
 }
 
+// ======================= الويب: تنبيه فوري =======================
+// التطبيق بينادي على رابط النشر بمفتاح سري، والسكريبت بيشغّل دورة واحدة على طول.
+// المفتاح في Script Properties باسم WEB_SECRET، ومابيتكتبش في الكود ولا في أي رسالة.
+function webSecret_() {
+  let s = pGet_('WEB_SECRET');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); pSet_('WEB_SECRET', s); }
+  return s;
+}
+
+function doGet(e) {
+  const secret = pGet_('WEB_SECRET');
+  const given = (e && e.parameter && e.parameter.k) || '';
+  if (!secret || given !== secret) return ContentService.createTextOutput('no');
+  try { tick(); } catch (err) { noteError_('الويب', err); }
+  return ContentService.createTextOutput('ok');
+}
+
+function doPost(e) {
+  let body = {};
+  try { body = JSON.parse((e && e.postData && e.postData.contents) || "{}"); } catch (err) { body = {}; }
+  if (body && body.b64 && body.name) {
+    const secret = pGet_("WEB_SECRET");
+    if (!secret || String(body.secret || "") !== secret) return ContentService.createTextOutput("no");
+    const name = String(body.name);
+    if (!/^clinic-backup-[0-9A-Za-z]+\.json$/.test(name)) return ContentService.createTextOutput("bad name");
+    try {
+      const r = driveSave_(name, String(body.b64), Number(body.records || 0));
+      Logger.log("[POST] saved to drive: " + JSON.stringify(r));
+      return ContentService.createTextOutput(JSON.stringify({ ok: true, id: r.id, name: r.name, bytes: r.bytes }));
+    } catch (err) {
+      Logger.log("[POST] drive failed: " + err.message);
+      return ContentService.createTextOutput(JSON.stringify({ ok: false, error: String(err.message || err) }));
+    }
+  }
+  return doGet(e);
+}
+
+/** اختبار المسار الفوري: بينادي على الرابط بالمفتاح الصح ويطبع ردّه بس (من غير المفتاح). */
+function selfTest() {
+  const url = pGet_('WEB_URL');
+  if (!url) throw new Error('حط WEB_URL في Script Properties بعد النشر');
+  const r = UrlFetchApp.fetch(url + '?k=' + encodeURIComponent(webSecret_()), { muteHttpExceptions: true });
+  Logger.log('رد الويب: ' + r.getResponseCode() + ' — ' + r.getContentText().slice(0, 120));
+}
+
+/** اختبار مؤقت: يحط حجز تجريبي في clinics/main2/bookings. */
+function testBooking() {
+  const now = new Date().toISOString();
+  const body = { fields: {
+    patientName: { stringValue: 'اختبار التنبيه' },
+    serviceName: { stringValue: 'كشف' },
+    price: { integerValue: '150' },
+    date: { stringValue: '2026-12-29' },
+    time: { stringValue: '10:30' },
+    by: { stringValue: 'اختبار' },
+    createdAt: { stringValue: now }
+  } };
+  const r = fsFetch_(fsBase_() + '/' + CLINIC + '/bookings', body);
+  Logger.log('اتعمل: ' + r.name + ' — createdAt ' + now);
+}
+
+/** اختبار مؤقت: يمسح حجوزات الاختبار. */
+function testCleanup() {
+  const docs = fsQuery_('bookings', 'patientName', 'EQUAL', { stringValue: 'اختبار التنبيه' }, 20);
+  docs.forEach(function (d) {
+    const res = UrlFetchApp.fetch(fsBase_() + '/' + CLINIC + '/bookings/' + d.id, {
+      method: 'delete', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }
+    });
+    Logger.log('مسح ' + d.id + ' → ' + res.getResponseCode());
+  });
+  Logger.log('عدد اللي اتمسح: ' + docs.length);
+}
+
 // ======================= التركيب =======================
 function setup() {
   const token = pGet_('TG_TOKEN');
   if (!token) throw new Error('حط التوكن الأول: Project Settings → Script Properties → TG_TOKEN');
+  webSecret_();
 
   if (!pGet_('TG_CHAT')) {
     const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/getUpdates', { muteHttpExceptions: true });
@@ -755,4 +828,482 @@ function dryRun() {
 /** رسالة تجريبية واحدة، تتشغل بإيدك. */
 function testMessage() {
   tg_('<b>رسالة تجريبية</b> — لو شفتها يبقى التوكن والصلاحيات تمام.');
+}
+
+// ======================= تشخيص واختبار (مؤقت) =======================
+/** عدّ مستندات مجموعة في الجذر مقابل مسار العيادة، من غير أي كتابة. */
+function rootPeek_(coll) {
+  const rows = fsFetch_(fsBase_() + ':runQuery', { structuredQuery: { from: [{ collectionId: coll }], limit: 3 } }) || [];
+  return rows.filter(function (r) { return r.document; }).length;
+}
+
+function probe_() {
+  const colls = ['bookings', 'payments', 'patients', 'discounts', 'audit', 'followups', 'visits', 'supplies', 'expenses', 'backups', 'users'];
+  Logger.log('CLINIC = ' + CLINIC);
+  colls.forEach(function (c) {
+    let sub = -1, root = -1;
+    try { sub = fsList_(c, 3).length; } catch (e) { sub = 'ERR ' + String(e.message).slice(0, 50); }
+    try { root = rootPeek_(c); } catch (e) { root = 'ERR ' + String(e.message).slice(0, 50); }
+    Logger.log('probe ' + c + ': sub=' + sub + ' root=' + root);
+  });
+}
+
+function fxDoc_(coll, fields) {
+  const res = fsFetch_(fsBase_() + '/' + CLINIC + '/' + coll, { fields: fields });
+  return String(res.name || '').split('/').pop();
+}
+
+function fxDel_(coll, id) {
+  const res = UrlFetchApp.fetch(fsBase_() + '/' + CLINIC + '/' + coll + '/' + id, {
+    method: 'delete',
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+    muteHttpExceptions: true
+  });
+  return res.getResponseCode();
+}
+
+function proveEvents() {
+  const iso = new Date().toISOString();
+  const day = todayKey_();
+  const oldIso = shiftIso_(iso, -86400 * 20);
+  const oldDay = addDays_(day, -20);
+  const tag = 'تجربة — امسحني';
+  const ids = {};
+  try {
+    ids.patient = fxDoc_('patients', {
+      name: { stringValue: tag + ' (مريض)' },
+      createdAt: { stringValue: oldIso },
+      updatedAt: { stringValue: iso }
+    });
+    ids.booking = fxDoc_('bookings', {
+      patientName: { stringValue: tag + ' (حجز)' },
+      price: { integerValue: '0' },
+      date: { stringValue: day },
+      status: { stringValue: 'new' },
+      time: { stringValue: '12:30' },
+      createdAt: { stringValue: iso }
+    });
+    ids.payment = fxDoc_('payments', {
+      patientId: { stringValue: ids.patient },
+      amount: { integerValue: '0' },
+      method: { stringValue: 'تجربة' },
+      date: { stringValue: day },
+      createdAt: { stringValue: iso }
+    });
+    ids.discount = fxDoc_('discounts', {
+      patientId: { stringValue: ids.patient },
+      amount: { integerValue: '0' },
+      date: { stringValue: day },
+      createdAt: { stringValue: iso }
+    });
+    ids.visit = fxDoc_('visits', {
+      patientId: { stringValue: ids.patient },
+      price: { integerValue: '100' },
+      date: { stringValue: oldDay },
+      createdAt: { stringValue: oldIso }
+    });
+    ids.followup = fxDoc_('followups', {
+      patientName: { stringValue: tag + ' (متابعة)' },
+      date: { stringValue: day },
+      done: { booleanValue: false },
+      cancelled: { booleanValue: false },
+      createdAt: { stringValue: iso }
+    });
+    ids.rolled = fxDoc_('bookings', {
+      patientName: { stringValue: tag + ' (تحويل)' },
+      date: { stringValue: day },
+      status: { stringValue: 'new' },
+      createdAt: { stringValue: oldIso },
+      rolledAt: { stringValue: iso },
+      rollCount: { integerValue: '1' }
+    });
+    const base = Date.now();
+    ids.aPatient = fxDoc_('audit', { kind: { stringValue: 'patient_delete' }, by: { stringValue: 'تجربة' }, targetName: { stringValue: tag + ' (مسح ملف)' }, at: { integerValue: String(base + 1) } });
+    ids.aBooking = fxDoc_('audit', { kind: { stringValue: 'booking_delete' }, by: { stringValue: 'تجربة' }, targetName: { stringValue: tag + ' (مسح حجز)' }, at: { integerValue: String(base + 2) } });
+    ids.aPayment = fxDoc_('audit', { kind: { stringValue: 'payment_delete' }, by: { stringValue: 'تجربة' }, targetName: { stringValue: tag + ' (مسح دفعة)' }, note: { stringValue: '0' }, at: { integerValue: String(base + 3) } });
+    ids.aScreen = fxDoc_('audit', { kind: { stringValue: 'screen' }, by: { stringValue: 'تجربة' }, screen: { stringValue: 'فتح شاشة التقارير' }, at: { integerValue: String(base + 4) } });
+    pSet_('proveIds', JSON.stringify(ids));
+    Logger.log('fixtures: ' + JSON.stringify(ids));
+  } catch (e) {
+    Logger.log('FAIL creating fixtures: ' + e.message + ' | ids=' + JSON.stringify(ids));
+    return;
+  }
+  const n = pollEvents_();
+  Logger.log('pollEvents returned ' + n);
+}
+
+function proveScheduled() {
+  const day = todayKey_();
+  const fns = [
+    ['followupsToday_', function () { followupsToday_(); }],
+    ['supplies_', function () { supplies_(); }],
+    ['dailyReport_', function () { dailyReport_(); }],
+    ['debts_', function () { debts_(); }],
+    ['week', function () { periodReport_('تقرير الأسبوع', addDays_(day, -6), day); }],
+    ['month', function () { periodReport_('تقرير الشهر', day.slice(0, 7) + '-01', day); }],
+    ['year', function () { periodReport_('تقرير السنة', day.slice(0, 4) + '-01-01', day); }],
+    ['backupWatch_', function () { backupWatch_(); }],
+    ['heartbeat_', function () { heartbeat_(); }]
+  ];
+  fns.forEach(function (f) {
+    try { f[1](); Logger.log('scheduled ok: ' + f[0]); }
+    catch (e) { Logger.log('scheduled FAIL: ' + f[0] + ' — ' + e.message); }
+  });
+}
+
+function proveCleanup() {
+  let ids = {};
+  try { ids = JSON.parse(pGet_('proveIds') || '{}'); } catch (e) { ids = {}; }
+  const colls = { patient: 'patients', booking: 'bookings', payment: 'payments', discount: 'discounts', visit: 'visits', followup: 'followups', rolled: 'bookings', aPatient: 'audit', aBooking: 'audit', aPayment: 'audit', aScreen: 'audit' };
+  Object.keys(ids).forEach(function (k) {
+    const c = colls[k];
+    if (!c) return;
+    try { Logger.log('del ' + k + ' ' + c + '/' + ids[k] + ' code=' + fxDel_(c, ids[k])); }
+    catch (e) { Logger.log('del FAIL ' + k + ': ' + e.message); }
+  });
+  pDel_('proveIds');
+  const day = todayKey_();
+  ['fu', 'sup', 'day', 'debt', 'bk', 'hb'].forEach(function (k) { pDel_('once:' + k + ':' + day); });
+  ['تقرير الأسبوع', 'تقرير الشهر', 'تقرير السنة'].forEach(function (k) { pDel_('once:per-' + k + ':' + day); });
+  pDel_('debtSig');
+  Logger.log('cleanup done');
+}
+
+function proveOne() {
+  const iso = new Date().toISOString();
+  const day = todayKey_();
+  const id = fxDoc_('bookings', {
+    patientName: { stringValue: 'تجربة — امسحني (حجز)' },
+    price: { integerValue: '250' },
+    date: { stringValue: day },
+    status: { stringValue: 'new' },
+    time: { stringValue: '12:30' },
+    createdAt: { stringValue: iso }
+  });
+  Logger.log('created bookings/' + id + ' at ' + iso);
+  let n = -1;
+  try { n = pollEvents_(); } catch (e) { Logger.log('poll FAILED: ' + e.message); }
+  Logger.log('pollEvents returned ' + n);
+  try { Logger.log('delete code=' + fxDel_('bookings', id)); } catch (e2) { Logger.log('delete FAILED: ' + e2.message); }
+}
+
+// ======================= نسخة احتياطية تلقائية (نفس صيغة الصفحة بالحرف) =======================
+// نفس مجموعات الصفحة، نفس الشكل {coll:[{id,...}]}، نفس الترميز gzip+b64،
+// نفس مستندات backups/parts ونفس الدوران (آخر 15). الاستعادة من الصفحة والتطبيق بتقراها زي ما هي.
+const BK_COLLS = ['services', 'drugs', 'patients', 'bookings', 'visits', 'payments', 'expenses', 'prescriptions', 'followups', 'discounts', 'stores', 'supplies', 'storePays'];
+const BK_MAX = 15;
+const BK_CHUNK = 600000;
+const BK_EVERY_H = 12;
+
+/** قيمة حقل فايرستور بكل أنواعها — عشان النسخة تطلع كاملة زي الصفحة. */
+function fsVal_(v) {
+  if (!v) return null;
+  if (v.stringValue !== undefined) return v.stringValue;
+  if (v.integerValue !== undefined) return Number(v.integerValue);
+  if (v.doubleValue !== undefined) return v.doubleValue;
+  if (v.booleanValue !== undefined) return v.booleanValue;
+  if (v.timestampValue !== undefined) return v.timestampValue;
+  if (v.nullValue !== undefined) return null;
+  if (v.arrayValue !== undefined) return (v.arrayValue.values || []).map(fsVal_);
+  if (v.mapValue !== undefined) {
+    const o = {};
+    const f = v.mapValue.fields || {};
+    Object.keys(f).forEach(function (k) { o[k] = fsVal_(f[k]); });
+    return o;
+  }
+  return null;
+}
+
+function fsWrite_(path, fields, method) {
+  let url = fsBase_() + '/' + CLINIC + '/' + path;
+  if (method === 'PATCH') {
+    const mask = Object.keys(fields).map(function (k) { return 'updateMask.fieldPaths=' + encodeURIComponent(k); }).join('&');
+    url += '?' + mask;
+  }
+  const res = UrlFetchApp.fetch(url, {
+    method: method,
+    contentType: 'application/json',
+    muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+    payload: JSON.stringify({ fields: fields })
+  });
+  if (res.getResponseCode() >= 300) throw new Error('فايرستور ' + method + ' (' + res.getResponseCode() + '): ' + res.getContentText().slice(0, 200));
+  return JSON.parse(res.getContentText());
+}
+
+function fsDel_(path) {
+  const res = UrlFetchApp.fetch(fsBase_() + '/' + CLINIC + '/' + path, {
+    method: 'delete',
+    muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }
+  });
+  return res.getResponseCode();
+}
+
+function backupNow_() {
+  const snap = {};
+  const counts = {};
+  let total = 0;
+  BK_COLLS.forEach(function (c) {
+    const docs = fsList_(c, MAX_SCAN);
+    snap[c] = docs.map(function (d) {
+      const o = { id: d.id };
+      const f = d.f || {};
+      Object.keys(f).forEach(function (k) { o[k] = fsVal_(f[k]); });
+      return o;
+    });
+    counts[c] = snap[c].length;
+    total += snap[c].length;
+  });
+  if (!total) return null;
+  const createdAt = new Date().toISOString();
+  const json = JSON.stringify(snap);
+  const gz = Utilities.gzip(Utilities.newBlob(json, 'application/json', 'backup.json'));
+  const payload = Utilities.base64Encode(gz.getBytes());
+  const chunks = [];
+  for (let i = 0; i < payload.length; i += BK_CHUNK) chunks.push(payload.slice(i, i + BK_CHUNK));
+  const id = 'bk_' + createdAt.replace(/[-:.TZ]/g, '').slice(0, 14) + '_' + Math.random().toString(36).slice(2, 7);
+  const countFields = {};
+  Object.keys(counts).forEach(function (k) { countFields[k] = { integerValue: String(counts[k]) }; });
+  fsWrite_('backups/' + id, {
+    id: { stringValue: id },
+    createdAt: { stringValue: createdAt },
+    encoding: { stringValue: 'gzip+b64' },
+    parts: { integerValue: String(chunks.length) },
+    bytes: { integerValue: String(payload.length) },
+    records: { integerValue: String(total) },
+    counts: { mapValue: { fields: countFields } },
+    complete: { booleanValue: false },
+    by: { stringValue: 'السكريبت' },
+    app: { stringValue: 'apps-script' }
+  }, 'PATCH');
+  for (let i = 0; i < chunks.length; i++) {
+    fsWrite_('backups/' + id + '/parts/' + i, { data: { stringValue: chunks[i] } }, 'PATCH');
+  }
+  fsWrite_('backups/' + id, { complete: { booleanValue: true }, completedAt: { stringValue: new Date().toISOString() } }, 'PATCH');
+  const list = fsList_('backups', 200).filter(function (d) {
+    return fv_(d.f, 'complete') !== false && Number(fv_(d.f, 'records') || 0) > 0;
+  });
+  list.sort(function (a, b) { return String(fv_(b.f, 'createdAt') || '').localeCompare(String(fv_(a.f, 'createdAt') || '')); });
+  const old = list.slice(BK_MAX);
+  let removed = 0;
+  old.forEach(function (d) { try { if (fsDel_('backups/' + d.id) < 300) removed++; } catch (e) {} });
+  return { id: id, createdAt: createdAt, records: total, parts: chunks.length, bytes: payload.length, removed: removed };
+}
+
+/** بيقرا النسخة من فايرستور ويفكها زي ما الصفحة بتعمل بالظبط — إثبات إنها تترجع. */
+function backupVerify(id) {
+  const doc = fsFetch_(fsBase_() + '/' + CLINIC + '/backups/' + id);
+  const f = doc.fields || {};
+  const parts = Number(fv_(f, 'parts') || 0);
+  let payload = '';
+  for (let i = 0; i < parts; i++) {
+    const p = fsFetch_(fsBase_() + '/' + CLINIC + '/backups/' + id + '/parts/' + i);
+    payload += String(fv_(p.fields || {}, 'data') || '');
+  }
+  const txt = Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(payload))).getDataAsString();
+  const obj = JSON.parse(txt);
+  const per = BK_COLLS.map(function (c) { return c + '=' + ((obj[c] || []).length); }).join(' ');
+  const noId = BK_COLLS.reduce(function (n, c) { return n + (obj[c] || []).filter(function (r) { return !r || !r.id; }).length; }, 0);
+  Logger.log('verify ' + id + ': parts=' + parts + ' chars=' + payload.length + ' encoding=' + fv_(f, 'encoding') + ' records=' + fv_(f, 'records') + ' noId=' + noId);
+  Logger.log('counts: ' + per);
+  return { id: id, records: fv_(f, 'records'), noId: noId };
+}
+
+function backupTick_() {
+  const last = pGet_('lastBackupAt') || '';
+  const ms = last ? Date.parse(last) : 0;
+  if (Date.now() - ms < BK_EVERY_H * 3600 * 1000) return;
+  try {
+    const r = backupNow_();
+    if (r) { pSet_('lastBackupAt', r.createdAt); Logger.log('backup ok ' + JSON.stringify(r)); }
+  } catch (e) { noteError_('النسخة الاحتياطية', e); }
+}
+
+function setWebUrl() {
+  pSet_('WEB_URL', 'https://script.google.com/macros/s/AKfycbz7qS2JFG4CWuw30ZTZKH57u5wz31bGeH-F3nLhEOCgI6ts2D9TnkuOX4Myo6U4AYIz3g/exec');
+  Logger.log('WEB_URL set');
+}
+
+function backupRun() {
+  const r = backupNow_();
+  Logger.log('created ' + JSON.stringify(r));
+  if (!r) return;
+  pSet_('lastBackupAt', r.createdAt);
+  backupVerify(r.id);
+}
+
+/** بينشر رابط الويب ومفتاحه في المستند اللي التطبيق بيقرا منه السر (backups/_script). */
+function publishHook() {
+  const url = pGet_('WEB_URL') || '';
+  const key = webSecret_();
+  fsWrite_('backups/_script', {
+    secret: { stringValue: key },
+    url: { stringValue: url },
+    updatedAt: { stringValue: new Date().toISOString() }
+  }, 'PATCH');
+  Logger.log('hook published: backups/_script (url chars=' + url.length + ', secret chars=' + key.length + ')');
+}
+
+function hookSetup() {
+  pSet_('WEB_URL', 'https://script.google.com/macros/s/AKfycbz7qS2JFG4CWuw30ZTZKH57u5wz31bGeH-F3nLhEOCgI6ts2D9TnkuOX4Myo6U4AYIz3g/exec');
+  publishHook();
+  const r = UrlFetchApp.fetch(pGet_('WEB_URL') + '?k=' + encodeURIComponent(webSecret_()), { muteHttpExceptions: true });
+  Logger.log('selfTest: HTTP ' + r.getResponseCode() + ' body=' + String(r.getContentText()).slice(0, 40));
+  const bad = UrlFetchApp.fetch(pGet_('WEB_URL') + '?k=wrong', { muteHttpExceptions: true });
+  Logger.log('wrongKey: HTTP ' + bad.getResponseCode() + ' body=' + String(bad.getContentText()).slice(0, 40));
+}
+
+function dryDaily() {
+  DRY = true;
+  try { dailyReport_(); } finally { DRY = false; pDel_('once:day:' + todayKey_()); }
+}
+
+/** إثبات إن دفعة اتسجلت النهاردة عن يوم فات بقت بتتحسب في تقرير اليوم — من غير ما تبعت حاجة. */
+function proveDaily() {
+  const iso = new Date().toISOString();
+  const y = addDays_(todayKey_(), -1);
+  const id = fxDoc_('payments', {
+    patientId: { stringValue: 'prove' },
+    amount: { integerValue: '150' },
+    method: { stringValue: 'كاش' },
+    date: { stringValue: y },
+    createdAt: { stringValue: iso }
+  });
+  Logger.log('fixture payment ' + id + ' createdAt=' + iso + ' date=' + y);
+  DRY = true;
+  try { dailyReport_(); } finally { DRY = false; pDel_('once:day:' + todayKey_()); }
+  Logger.log('delete code=' + fxDel_('payments', id));
+}
+
+// ======================= درايف: نفس مجلد الصفحة ونفس اسم الملف =======================
+const BK_FOLDER = "Clinic App Backups";
+
+function driveFolder_() {
+  const it = DriveApp.getFoldersByName(BK_FOLDER);
+  let best = null, bestScore = -1;
+  while (it.hasNext()) {
+    const f = it.next();
+    let score = 0;
+    try { const fs = f.getFiles(); while (fs.hasNext()) { if (fs.next().getName().indexOf("clinic-backup-") === 0) { score += 10; break; } } } catch (e) {}
+    if (score > bestScore) { best = f; bestScore = score; }
+  }
+  if (best) return best;
+  return DriveApp.createFolder(BK_FOLDER);
+}
+
+function driveSave_(name, b64, records) {
+  const folder = driveFolder_();
+  const blob = Utilities.newBlob(b64, "application/json", name);
+  const file = folder.createFile(blob);
+  file.setDescription("نسخة احتياطية تلقائية — " + records + " سجل · enc=gzip+b64");
+  const list = [];
+  const it = folder.getFiles();
+  while (it.hasNext()) { const f = it.next(); if (f.getName().indexOf("clinic-backup-") === 0) list.push(f); }
+  list.sort(function (a, b) { return b.getName().localeCompare(a.getName()); });
+  let removed = 0;
+  for (let i = 15; i < list.length; i++) { try { list[i].setTrashed(true); removed++; } catch (e) {} }
+  return { id: file.getId(), name: name, bytes: blob.getBytes().length, records: records, removed: removed, folder: folder.getName() };
+}
+
+function driveProve() {
+  const list = fsList_("backups", 200).filter(function (d) { return fv_(d.f, "complete") !== false && Number(fv_(d.f, "records") || 0) > 0; });
+  list.sort(function (a, b) { return String(fv_(b.f, "createdAt") || "").localeCompare(String(fv_(a.f, "createdAt") || "")); });
+  if (!list.length) { Logger.log("مفيش نسخة في فايرستور"); return; }
+  const meta = list[0].f;
+  const parts = Number(fv_(meta, "parts") || 0);
+  let payload = "";
+  for (let i = 0; i < parts; i++) {
+    const p = fsFetch_(fsBase_() + "/" + CLINIC + "/backups/" + list[0].id + "/parts/" + i);
+    payload += String(fv_(p.fields || {}, "data") || "");
+  }
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 13);
+  const name = "clinic-backup-" + stamp + ".json";
+  const body = JSON.stringify({ secret: webSecret_(), name: name, b64: payload, records: Number(fv_(meta, "records") || 0) });
+  const res = UrlFetchApp.fetch(pGet_("WEB_URL"), { method: "post", contentType: "text/plain;charset=utf-8", payload: body, muteHttpExceptions: true });
+  Logger.log("[POST] HTTP " + res.getResponseCode() + " body=" + String(res.getContentText()).slice(0, 200));
+  let saved = null;
+  try { saved = JSON.parse(res.getContentText()); } catch (e) {}
+  if (!saved || !saved.ok) return;
+  const back = DriveApp.getFileById(saved.id).getBlob().getDataAsString();
+  Logger.log("read-back: name=" + saved.name + " bytes=" + saved.bytes + " payloadChars=" + payload.length + " backChars=" + back.length + " identical=" + (back === payload));
+  const txt = Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(back))).getDataAsString();
+  const obj = JSON.parse(txt);
+  let n = 0; BK_COLLS.forEach(function (c) { n += (obj[c] || []).length; });
+  Logger.log("read-back decode: records=" + n + " patients=" + ((obj.patients || []).length));
+}
+function drivePing() {
+  const f = driveFolder_();
+  Logger.log('folder=' + f.getName() + ' id=' + f.getId());
+}
+
+function driveProve2() {
+  const list = fsList_('backups', 200).filter(function (d) { return fv_(d.f, 'complete') !== false && Number(fv_(d.f, 'records') || 0) > 0; });
+  list.sort(function (a, b) { return String(fv_(b.f, 'createdAt') || '').localeCompare(String(fv_(a.f, 'createdAt') || '')); });
+  if (!list.length) { Logger.log('no backup'); return; }
+  const meta = list[0].f;
+  const parts = Number(fv_(meta, 'parts') || 0);
+  let payload = '';
+  for (let i = 0; i < parts; i++) {
+    const p = fsFetch_(fsBase_() + '/' + CLINIC + '/backups/' + list[0].id + '/parts/' + i);
+    payload += String(fv_(p.fields || {}, 'data') || '');
+  }
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 13);
+  const name = 'clinic-backup-' + stamp + '.json';
+  const r = driveSave_(name, payload, Number(fv_(meta, 'records') || 0));
+  Logger.log('saved: ' + JSON.stringify(r));
+  const back = DriveApp.getFileById(r.id).getBlob().getDataAsString();
+  Logger.log('read-back identical=' + (back === payload) + ' bytes=' + back.length);
+  const obj = JSON.parse(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(back))).getDataAsString());
+  let n = 0; BK_COLLS.forEach(function (c) { n += (obj[c] || []).length; });
+  Logger.log('decoded records=' + n + ' patients=' + ((obj.patients || []).length) + ' bookings=' + ((obj.bookings || []).length));
+}
+
+function fixHook() {
+  pSet_('WEB_URL', 'https://script.google.com/macros/s/AKfycbxbGrau_L-odO2qJmuTLV-PR8OhgBmmzfouRrvvtQmC6C5ooizrvJhEpNM-_Q0Zetdy_g/exec');
+  publishHook();
+  const r = UrlFetchApp.fetch(pGet_('WEB_URL'), { method: 'post', contentType: 'text/plain;charset=utf-8', payload: JSON.stringify({ secret: 'wrong', name: 'x.json', b64: 'x' }), muteHttpExceptions: true });
+  Logger.log('post guard: HTTP ' + r.getResponseCode() + ' body=' + String(r.getContentText()).slice(0, 40));
+  Logger.log('web_url=' + pGet_('WEB_URL'));
+}
+
+function fixHook2() {
+  pSet_('WEB_URL', 'https://script.google.com/macros/s/AKfycbxbGrau_L-odO2qJmuTLV-PR8OhgBmmzfouRrvvtQmC6C5ooizrvJhEpNM-_Q0Zetdy_g/exec');
+  publishHook();
+  try { DriveApp.getFileById('1MZXnpYUgwD0uGYf7f4BytVk-s0rg9_nv').setTrashed(true); Logger.log('dup trashed'); } catch (e) { Logger.log('dup: ' + e.message); }
+  const bad = UrlFetchApp.fetch(pGet_('WEB_URL'), { method: 'post', contentType: 'text/plain;charset=utf-8', payload: JSON.stringify({ secret: 'wrong', name: 'x.json', b64: 'x' }), muteHttpExceptions: true });
+  Logger.log('wrong secret: HTTP ' + bad.getResponseCode() + ' body=' + String(bad.getContentText()).slice(0, 30));
+  const good = UrlFetchApp.fetch(pGet_('WEB_URL'), { method: 'post', contentType: 'text/plain;charset=utf-8', payload: JSON.stringify({ secret: webSecret_(), name: 'clinic-backup-' + new Date().toISOString().replace(/[-:]/g, '').slice(0, 13) + '.json', b64: 'AAAA', records: 0 }), muteHttpExceptions: true });
+  Logger.log('right secret: HTTP ' + good.getResponseCode() + ' body=' + String(good.getContentText()).slice(0, 120));
+}
+
+function dropJunk() {
+  try { DriveApp.getFileById('1WOwmDOw2-WkYbI8u09gpha4QhOmRvXzK').setTrashed(true); Logger.log('junk trashed'); } catch (e) { Logger.log('junk: ' + e.message); }
+  const f = driveFolder_();
+  const it = f.getFiles();
+  const names = [];
+  while (it.hasNext()) { const x = it.next(); if (x.getName().indexOf('clinic-backup-') === 0) names.push(x.getName()); }
+  names.sort();
+  Logger.log('files in folder: ' + names.length + ' | newest=' + names[names.length - 1] + ' | oldest=' + names[0]);
+}
+
+function restoreTwo() {
+  const mine = { '1MZXnpYUgwD0uGYf7f4BytVk-s0rg9_nv': 1, '1WOwmDOw2-WkYbI8u09gpha4QhOmRvXzK': 1 };
+  const list = [];
+  const it = DriveApp.getTrashedFiles();
+  while (it.hasNext()) {
+    const f = it.next();
+    const n = f.getName();
+    if (n.indexOf('clinic-backup-') !== 0) continue;
+    if (mine[f.getId()]) continue;
+    list.push({ id: f.getId(), name: n, f: f });
+  }
+  list.sort(function (a, b) { return a.name.localeCompare(b.name); });
+  Logger.log('candidates in trash: ' + list.length);
+  list.slice(0, 2).forEach(function (x) { try { x.f.setTrashed(false); Logger.log('restored ' + x.name); } catch (e) { Logger.log('restore failed ' + x.name + ': ' + e.message); } });
+  const it2 = driveFolder_().getFiles();
+  const names = [];
+  while (it2.hasNext()) { const x = it2.next(); if (x.getName().indexOf('clinic-backup-') === 0) names.push(x.getName()); }
+  names.sort();
+  Logger.log('active: ' + names.length + ' | oldest=' + names[0] + ' | newest=' + names[names.length - 1]);
 }
