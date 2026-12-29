@@ -29,3 +29,19 @@ document.querySelector('.cm-content').cmView.view.state.doc.toString()
 
 الكتابة في المحرر بنفس الطريقة: `cmView.view.dispatch({changes:{from:0,to:len,insert:txt}})`،
 وبعدها اقرا النص تاني قبل ما تدوس Publish.
+
+## الفحص الدوري (عشان تعديل بإيد في الكونسول ما يعديش في صمت)
+
+البصمة المثبتة في `tools/rules-pin.txt`. الفحص:
+
+1. افتح `https://console.firebase.google.com/u/0/project/clinic-app-8a117/firestore/databases/-default-/security/rules`
+   (الرابط المختصر `/firestore/rules` بيرجع للـoverview، فالطريق الصح: Firestore ← تاب Rules)
+   واستنى المحرر يحمّل.
+2. شغّل `tools/rules-readback.js` في نفس الصفحة.
+3. الناتج `ok: true` معناه المنشور مطابق للمثبت. `ok: false` فيه `alarm` ومعاه الحجم
+   والبصمة اللي لقاها، ولو النص فيه `match /audit` و`itemsMatchPrice` أو لأ.
+
+**ليه المثبت مش `f054d93`:** الكوميت ده من ٢٥/١٢ ونصه ١١٬٠٩٢ بايت
+(`25dd8b9c…`)، وناقص منه إصلاح الفلوس (`itemsMatchPrice`) وقاعدة `audit` والنسخ
+من غير فلوس (`bookingBrief`/`serviceBrief`/`drugBrief`). المنشور الحقيقي هو نص
+`f0f5389` بـ١٥٬٠٠٧ بايت. التثبيت على `f054d93` كان هيطلع إنذار في كل مرة.
