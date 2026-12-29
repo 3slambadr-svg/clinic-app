@@ -128,6 +128,38 @@ service cloud.firestore {
         allow delete: if can(cid, 'delete');
       }
 
+      // نسخة الحجز من غير أي فلوس: التطبيق والصفحة بيكتبوها مع كل كتابة حجز،
+      // والمساعد بيقراها لوحده عشان يشوف الطابور من غير ما يشوف الأسعار.
+      // الشرطين منقولين بالحرف من قواعد bookings اللي فوق.
+      match /bookingBrief/{id} {
+        allow read: if can(cid, 'book') || can(cid, 'checkin') || can(cid, 'patients');
+        allow create: if can(cid, 'accounts')
+          || ((can(cid, 'book') || can(cid, 'checkin')) && pricedFromList(cid, request.resource.data));
+        allow update: if can(cid, 'accounts') || (
+          (can(cid, 'book') || can(cid, 'checkin'))
+          && request.resource.data.get('price', 0) == resource.data.get('price', 0)
+          && request.resource.data.get('discount', 0) == resource.data.get('discount', 0)
+          && request.resource.data.get('items', []) == resource.data.get('items', [])
+        );
+        allow delete: if can(cid, 'delete');
+      }
+
+      // نسخة قايمة الخدمات من غير سعر: المساعد بيقرا الأسماء بس.
+      // قراءة زي الحجوزات، وكتابة زي services بالحرف (المدير).
+      match /serviceBrief/{id} {
+        allow read: if can(cid, 'book') || can(cid, 'checkin') || can(cid, 'patients');
+        allow write: if isAdmin(cid);
+      }
+
+      // نسخة قايمة الأدوية من غير سعر: قراءة زي الحجوزات، وكتابة زي drugs بالحرف.
+      match /drugBrief/{id} {
+        // و«الروشتة» كمان: مساعد شغله الروشتات لازم يشوف أسماء الأدوية،
+        // والمستند مافيهوش سعر فمفيش حاجة تتسرب.
+        allow read: if can(cid, 'book') || can(cid, 'checkin') || can(cid, 'patients')
+          || can(cid, 'prescribe');
+        allow write: if can(cid, 'prescribe') || can(cid, 'prices');
+      }
+
       match /visits/{doc} {
         // القراية بصلاحية «الحسابات» بس: مستند الزيارة فيه سعر الزيارة والخصم،
         // وقراية المستند كامل معناها قراية الفلوس — والقواعد مابتعرفش تخفي حقل
