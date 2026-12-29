@@ -43,11 +43,22 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/clinics/$(cid)/services/$(sid)).data.price;
     }
 
+    // بنود الخدمة لازم تطابق المبلغ اللي في المستند: الصفحة بتحسب الخصم من
+    // فرق البنود عن السعر، فبند مسعّر ٥٠٠ ومستند سعره صفر = خصم ٥٠٠ كامل،
+    // وده كان باب لتسجيل خدمة ببلاش من غير صلاحية «الحسابات».
+    // المقبول: من غير بنود خالص، أو بند واحد سعره هو هو سعر المستند.
+    function itemsMatchPrice(d) {
+      let items = d.get('items', []);
+      return items.size() == 0
+        || (items.size() == 1 && items[0].get('price', 0) == d.get('price', 0));
+    }
+
     // اللي بيكتبه عضو من غير صلاحية «الحسابات»: من غير خصم، ومن غير سعر
     // إلا سعر القايمة بالحرف، أو من غير سعر خالص (صفر) والمدير يسعّره عند الدفع.
     // الرقم اللي في الطلب مش سعر — السعر هو اللي في services.
     function pricedFromList(cid, d) {
       return d.get('discount', 0) == 0
+        && itemsMatchPrice(d)
         && (d.get('price', 0) == 0
             || (d.get('serviceId', '') != ''
                 && d.get('price', 0) == listPrice(cid, d.get('serviceId', ''))));
