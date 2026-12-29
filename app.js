@@ -702,9 +702,70 @@ function saveDB(immediate) {
 
 
 /* -------- كتابة موحّدة: بتحدّث المحلي + السحابة لو مفعّلة -------- */
+/* ---------------- bookingBrief: نسخة الحجز من غير فلوس ----------------
+   مستند لكل حجز في مجموعة bookingBrief، بيتكتب مع كل كتابة حجز (إنشاء/تعديل/حالة/مسح).
+   مفيش فيه price ولا discount ولا serviceGross ولا أسعار البنود — عشان يفضل مقروء لأي حساب. */
+function briefOf(b) {
+  b = b || {};
+  const it = (Array.isArray(b.items) && b.items[0]) ? b.items[0] : null;
+  const now = new Date().toISOString();
+  return {
+    patientId: b.patientId || '',
+    patientName: b.patientName || (b.patientId ? patientName(b.patientId) : '') || '',
+    date: b.date || '',
+    time: b.time || '',
+    at: b.at || b.createdAt || '',
+    status: b.status || '',
+    phone: b.phone || '',
+    serviceId: b.serviceId || (it && it.serviceId) || '',
+    serviceName: b.serviceName || (it && it.name) || '',
+    fromFollowup: !!b.fromFollowup,
+    followUp: b.followUp || '',
+    notes: b.notes || '',
+    createdAt: b.createdAt || now,
+    updatedAt: now
+  };
+}
+function briefPut(b) {
+  if (!b || !b.id) return;
+  if (!(window.Cloud && Cloud.online)) return;
+  try { Promise.resolve(Cloud.write('bookingBrief', b.id, briefOf(b))).catch(function () {}); } catch (e) {}
+}
+function briefDel(id) {
+  if (!id) return;
+  if (!(window.Cloud && Cloud.online)) return;
+  try { Promise.resolve(Cloud.remove('bookingBrief', id)).catch(function () {}); } catch (e) {}
+}
+// كتابة نسخة لكل حجز قديم مرة واحدة (بيد المدير). بترجّع عدد اللي اتكتب واللي فشل.
+let briefBackfillRunning = false;
+async function backfillBriefs() {
+  if (briefBackfillRunning) return { ok: false, reason: 'running' };
+  if (!(window.Cloud && Cloud.online)) return { ok: false, reason: 'offline' };
+  briefBackfillRunning = true;
+  const list = (db.bookings || []).slice();
+  let written = 0, failed = 0;
+  try {
+    for (const b of list) {
+      try {
+        const r = await Cloud.write('bookingBrief', b.id, briefOf(b));
+        if (r === false) failed++; else written++;
+      } catch (e) { failed++; }
+    }
+    // مايتعلّمش «خلص» إلا لو كل الحجوزات اتكتبت — أي فشل معناه نحاول تاني بعدين
+    if (failed === 0 && written === list.length) {
+      db.settings.briefBackfillAt = new Date().toISOString();
+      db.settings.briefBackfillCount = written;
+      saveDB(true);
+    }
+  } finally { briefBackfillRunning = false; }
+  logErr('backfill', 'bookingBrief: ' + written + '/' + list.length + ' (فشل ' + failed + ')');
+  return { ok: true, total: list.length, written: written, failed: failed };
+}
+try { window.__briefBackfill = backfillBriefs; } catch (e) {}
 function addRec(coll, obj) {
   obj.id = obj.id || uid(coll.slice(0, 3));
   db[coll].push(obj); saveDB();
+  if (coll === 'bookings') briefPut(obj);
   if (window.Cloud && Cloud.online) {
     const tk = outboxPut('write', coll, obj.id, obj);
     scheduleVerify();
@@ -727,6 +788,7 @@ function patchRec(coll, id, patchObj) {
   }
   Object.assign(it, patchObj);
   saveDB();
+  if (coll === 'bookings') briefPut(it);
   if (window.Cloud && Cloud.online) {
     const tk = outboxPut('write', coll, id, Object.assign({}, it));
     scheduleVerify();
@@ -743,6 +805,7 @@ function patchRec(coll, id, patchObj) {
 function delRec(coll, id) {
   db[coll] = db[coll].filter(x => x.id !== id);
   saveDB();
+  if (coll === 'bookings') briefDel(id);
   if (window.Cloud && Cloud.online) {
     const tk = outboxPut('remove', coll, id, null);
     scheduleVerify();
@@ -1348,6 +1411,8 @@ async function showApp() {
   // النسخة التلقائية على درايف كانت بتتنادى من startApp بس، والمسار السحابي
   // (cloudBoot → enterCloudApp → showApp) مابيعديش على startApp، فالنسخة كانت مابتشتغلش أبدًا.
   if (u && u.role === 'admin') autoBackupWhenReady();
+  // ملاحظة: backfillBriefs() جاهزة في الكود بس **مابتشتغلش لوحدها** —
+  // بتتنادى بأمر لما قواعد bookingBrief تتنشر. مفيش أي نداء تلقائي هنا. (window.__briefBackfill متاح للنداء اليدوي)
 }
 
 let pendingTimer = null;
