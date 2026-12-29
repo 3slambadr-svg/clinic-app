@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.36 · 20261229AD';
+const APP_VERSION = '1.0.37 · 20261229AE';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -476,10 +476,20 @@ function writeOutbox(list) {
 }
 function outboxPut(op, coll, id, data) {
   if (!coll || !id) return 0;
-  const list = readOutbox().filter(x => !(x && x.coll === coll && x.id === id));
+  const list = readOutbox();
+  const same = list.find(x => x && x.coll === coll && x.id === id);
+  // تعديلين على نفس السجل قبل ما يتبعتوا: بنضم الحقول في بعض. زمان كان التاني بيمسح
+  // الأول، ولو الاتنين patch كان واحد منهم بيضيع.
+  if (same && same.op === 'patch' && op === 'patch') {
+    Object.assign(same.data, data || {});
+    same.ts = Date.now() + Math.random();
+    writeOutbox(list);
+    return same.ts;
+  }
+  const next = list.filter(x => !(x && x.coll === coll && x.id === id));
   const tk = Date.now() + Math.random();
-  list.push({ op: op, coll: coll, id: id, data: data || null, ts: tk });
-  writeOutbox(list);
+  next.push({ op: op, coll: coll, id: id, data: data || null, ts: tk });
+  writeOutbox(next);
   return tk;
 }
 function outboxDrop(coll, id, tk) {
@@ -536,7 +546,12 @@ async function flushOutbox() {
       try {
         const p = item.op === 'remove'
           ? (Cloud.removeAsync ? Cloud.removeAsync(item.coll, item.id) : Cloud.remove(item.coll, item.id))
-          : Cloud.write(item.coll, item.id, item.data || {});
+          // **الـpatch بيفضل patch وهو في الصندوق كمان.** ده الفرق بين «عدّلت الميعاد»
+          // و«كتبت السجل كله بالنسخة اللي على الجهاز ده»: التانية بترجّع تاريخ قديم
+          // على سجل عمرها ما لمسته.
+          : item.op === 'patch'
+            ? Cloud.patch(item.coll, item.id, item.data || {})
+            : Cloud.write(item.coll, item.id, item.data || {});
         // لو الوعد ما ردّش في ١٢ ثانية (نت بيفصل ونرجع)، مش بنعلّق الصندوق كله — بنتأكد بالقراءة
         const r = await Promise.race([
           Promise.resolve(p).then(function (v) { return { v: v }; }).catch(function (e) { return { e: e }; }),
@@ -550,8 +565,11 @@ async function flushOutbox() {
       // لكن مجموعة الحساب ده مش بينزّلها أصلاً (زي المدفوعات للمساعد) مفيش طريقة نتأكد منها بالقراءة،
       // فبنعيد المحاولة بهدوء بدل ما نعلّق السجل بخطأ «السحابة رفضت (صلاحيات)» وهو مش رفض.
       const readable = !(Cloud.readable && !Cloud.readable(item.coll));
+      // وجود المستند مش دليل إن التعديل وصل — القراءة بتنفع للحذف والإنشاء بس.
+      // لو اعتبرنا الـpatch «وصل» لأن المستند موجود، الصندوق بيتفضّى والتعديل يضيع في السكوت.
+      const verifiable = readable && item.op !== 'patch';
       let verified = false;
-      if (readable && Cloud.readDoc) {
+      if (verifiable && Cloud.readDoc) {
         try {
           const chk = await Cloud.readDoc(item.coll, item.id);
           if (chk && chk.ok) {
@@ -561,7 +579,7 @@ async function flushOutbox() {
         } catch (e) { /* سيبها تتحاول تاني */ }
       }
       if (verified) { outboxDrop(item.coll, item.id, item.ts); res.sent++; continue; }
-      if (!readable) {
+      if (!verifiable) {
         res.pending = (res.pending || 0) + 1;
         outboxUpdate(item.coll, item.id, item.ts, { tries: (Number(item.tries) || 0) + 1, lastErr: '', lastTry: Date.now() });
         continue;
@@ -601,6 +619,8 @@ async function verifyOutbox() {
   let n = 0;
   for (const item of list) {
     // مجموعة مش بتتنزّل على الجهاز ده (زي المدفوعات للمساعد): مفيش قراءة نتأكد بيها، فمش بنحاول
+    // الـpatch مايتأكدش بالقراءة: وجود المستند مش دليل إن التعديل وصل.
+    if (item.op === 'patch') continue;
     if (Cloud.readable && !Cloud.readable(item.coll)) continue;
     try {
       const chk = await Cloud.readDoc(item.coll, item.id);
@@ -819,14 +839,17 @@ function patchRec(coll, id, patchObj) {
   saveDB();
   if (BRIEFS[coll]) briefPut(coll, it);
   if (window.Cloud && Cloud.online) {
-    const tk = outboxPut('write', coll, id, Object.assign({}, it));
+    // **اللي بيتسجل في الصندوق هو التعديل، مش السجل كله.** الكتابة الكاملة كانت بتخلي
+    // الجهاز اللي نسخته قديمة يرجع حقول عمره ما لمسها (تاريخ متابعة، عدّاد ترحيل،
+    // وقت النقل) — ده اللي رجّع متابعات لـ٢٨/١٢ بعد ما اتصلّحت ٢٩/١٢.
+    const tk = outboxPut('patch', coll, id, Object.assign({}, patchObj));
     scheduleVerify();
     Promise.resolve(Cloud.patch(coll, id, patchObj)).then(ok => {
       if (ok === false) { logErr('رفض السحابة', coll + ' / ' + id); toast('اتحفظ على الجهاز — لسه ما وصلش للسحابة، هيتبعت لوحده'); queueFlushSoon(); }
       else outboxDrop(coll, id, tk);
     }).catch(function () { logErr('رفض السحابة', coll + ' / ' + id); });
   } else if (cloudEnabled()) {
-    outboxPut('write', coll, id, Object.assign({}, it));
+    outboxPut('patch', coll, id, Object.assign({}, patchObj));
     toast('اتحفظ على الجهاز — هيتبعت للسحابة أول ما النت يرجع');
   }
   return it;
