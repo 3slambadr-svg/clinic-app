@@ -99,6 +99,14 @@ service cloud.firestore {
 
       // نقطة الحضور: كل حساب بيكتب مستنده هو بس (خضرا/حمرا في شاشة المستخدمين)،
       // وكل أعضاء العيادة بيقروا المستندات دي عشان يعرفوا مين فاتح التطبيق دلوقتي
+      // سجل الأحداث: التطبيق بيكتب فيه سطر لكل حدث (Audit.write) وبيقراه في
+      // AuditFeed. مالوش قاعدة خالص، فكل كتابة كانت بترجع PERMISSION_DENIED
+      // وكل رفض كان بيكتب سطر خطأ تاني في نفس السجل. الشرط هو شرط العضوية
+      // اللي كل مجموعات العيادة بتستخدمه: عضو مفعّل في users/{uid} وبس.
+      match /audit/{id} {
+        allow read, write: if isMember(cid);
+      }
+
       match /presence/{uid} {
         allow read: if isMember(cid);
         allow write: if isMember(cid) && request.auth.uid == uid;
