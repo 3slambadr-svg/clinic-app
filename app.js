@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.32 · 20261228AF';
+const APP_VERSION = '1.0.33 · 20261229AA';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -1650,7 +1650,15 @@ function orderedServices() {
 function activeServices() { return orderedServices().filter(s => s.active !== false); }
 
 function patientCharges(pid) { return sum(db.visits.filter(v => v.patientId === pid), v => v.price); }
-function patientPaid(pid) { return sum(db.payments.filter(p => p.patientId === pid), p => p.amount); }
+// مستند تعارض: التطبيق بيكتبه لما جهازين يسجلوا مبالغ مختلفة لنفس الحجز (id فيه -conflict-، resolved=false).
+// ده مش دفعة حقيقية: بيتجاهل في كل الحسابات والقوايم، ومابيتمسحش ومابيتعدلش.
+function isConflictDoc(x) {
+  if (!x) return false;
+  if (String(x.id || '').indexOf('-conflict-') >= 0) return true;
+  return Object.prototype.hasOwnProperty.call(x, 'resolved') && x.resolved === false;
+}
+function realPayments() { return (db.payments || []).filter(function (p) { return !isConflictDoc(p); }); }
+function patientPaid(pid) { return sum(realPayments().filter(p => p.patientId === pid), p => p.amount); }
 // الخصومات اللي على مستوى الملف كله (مش خصم الزيارة) — كل خصم سطر لوحده
 function patientDiscounts(pid) {
   return (db.discounts || []).filter(d => d.patientId === pid)
@@ -1694,7 +1702,7 @@ function followupClosedOn(pid) {
   });
   return best;
 }
-function visitPaid(vid) { return sum(db.payments.filter(p => p.visitId === vid), p => p.amount); }
+function visitPaid(vid) { return sum(realPayments().filter(p => p.visitId === vid), p => p.amount); }
 // كشف حساب المريض: كل زيارة بتتضاف (+) وكل دفعة بتتخصم (−) والرصيد بعد كل حركة
 // تصنيف طريقة الدفع: كاش / إنستاباي / محافظ / تحويل بنكي / أي طريقة تانية بالاسم
 // عدد الدفعات بالعربي: دفعة واحدة / دفعتين / 5 دفعات
@@ -1720,7 +1728,7 @@ function patientLedger(pid) {
     date: v.date, at: v.createdAt || '', kind: 'visit', label: recNames(v) || v.serviceName || 'خدمة',
     amount: Number(v.price) || 0, gross: recGross(v), discount: recDiscount(v)
   }));
-  db.payments.filter(p => p.patientId === pid).forEach(p => rows.push({
+  realPayments().filter(p => p.patientId === pid).forEach(p => rows.push({
     date: p.date, at: p.createdAt || '', kind: 'pay', label: 'دفع · ' + (p.method || 'كاش') + (p.note ? ' · ' + p.note : ''), amount: -(Number(p.amount) || 0)
   }));
   patientDiscounts(pid).forEach(x => rows.push({
@@ -1736,7 +1744,7 @@ function patientLedger(pid) {
 function lastActivity(pid) {
   const dates = [];
   db.visits.filter(v => v.patientId === pid).forEach(v => dates.push(v.date));
-  db.payments.filter(p => p.patientId === pid).forEach(p => dates.push(p.date));
+  realPayments().filter(p => p.patientId === pid).forEach(p => dates.push(p.date));
   return dates.sort().pop() || null;
 }
 function overdueList() {
@@ -1759,7 +1767,7 @@ function overdueList() {
 function todayBookings() { return db.bookings.filter(b => b.date === todayISO() && b.status !== 'cancelled'); }
 function patientBookings(pid) { return db.bookings.filter(b => b.patientId === pid).sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || ''))); }
 function patientVisits(pid) { return db.visits.filter(v => v.patientId === pid).sort((a, b) => b.date.localeCompare(a.date)); }
-function patientPayments(pid) { return db.payments.filter(p => p.patientId === pid).sort((a, b) => b.date.localeCompare(a.date)); }
+function patientPayments(pid) { return realPayments().filter(p => p.patientId === pid).sort((a, b) => b.date.localeCompare(a.date)); }
 
 const STATUS = {
   booked: { label: 'محجوز', cls: 'info' },
@@ -1966,7 +1974,7 @@ function viewDashboard() {
   const arrived = tBookings.filter(b => b.status === 'arrived' || b.status === 'inchair');
   const doneToday = tBookings.filter(b => b.status === 'done');
   const queue = tBookings.filter(b => b.status !== 'done'); // اللي خلص خرج من الطابور وبيقى في الحجوزات وسجل المريض
-  const collected = sum(db.payments.filter(p => p.date === today), p => p.amount);
+  const collected = sum(realPayments().filter(p => p.date === today), p => p.amount);
   const debts = db.patients.reduce((t, p) => t + debtOf(p.id), 0);
   const debtorCount = db.patients.filter(p => debtOf(p.id) > 0.001).length;
   const fuDebtors = db.patients.filter(p => patientBalance(p.id) > 0.001 && inFollowup(p.id)).length;
@@ -1999,7 +2007,7 @@ function viewDashboard() {
   <div class="grid stats4" style="margin-top:14px">
     <button class="stat stat-link" data-act="statCard" data-target="bookings"><div class="lbl">حجوزات النهاردة</div><div class="val">${tBookings.length}</div><div class="hint">${doneToday.length} خلصوا</div><span class="chev">‹</span></button>
     <button class="stat stat-link ${arrived.length ? 'warn' : ''}" data-act="statCard" data-target="waiting"><div class="lbl">مستنيين الدكتور</div><div class="val">${arrived.length}</div><div class="hint">${tBookings.filter(b => b.status === 'arrived').length} في الانتظار · ${tBookings.filter(b => b.status === 'inchair').length} في الكرسي</div><span class="chev">‹</span></button>
-    ${can('accounts') ? `<button class="stat stat-link ok" data-act="statCard" data-target="collected"><div class="lbl">محصّل النهاردة</div><div class="val">${money(collected)}</div><div class="hint">${db.payments.filter(p => p.date === today).length} دفعة</div><span class="chev">‹</span></button>
+    ${can('accounts') ? `<button class="stat stat-link ok" data-act="statCard" data-target="collected"><div class="lbl">محصّل النهاردة</div><div class="val">${money(collected)}</div><div class="hint">${realPayments().filter(p => p.date === today).length} دفعة</div><span class="chev">‹</span></button>
     <button class="stat stat-link ${debts > 0 ? 'danger' : ''}" data-act="statCard" data-target="debts"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(debts)}</div><div class="hint">${debtorCount} مريض عليهم فلوس · منهم ${over.length} متأخر ${num(db.settings.overdueDays) || 7} يوم+${fuDebtors ? ` · ${fuDebtors} في المتابعة` : ''}</div><span class="chev">‹</span></button>` : ''}
   </div>
 
@@ -2407,21 +2415,21 @@ function viewAccounts() {
     <button class="btn ghost sm" data-act="clearFilter">عرض الكل</button>
   </div>
   <div class="card">
-    <h3 style="margin-top:0">مدفوعات النهاردة (${db.payments.filter(p => p.date === today).length})</h3>
-    ${db.payments.filter(p => p.date === today).length ? db.payments.filter(p => p.date === today)
+    <h3 style="margin-top:0">مدفوعات النهاردة (${realPayments().filter(p => p.date === today).length})</h3>
+    ${realPayments().filter(p => p.date === today).length ? realPayments().filter(p => p.date === today)
       .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
       .map(p => `<div class="list-item list-row">
         <div class="who"><b>${esc(patientName(p.patientId))}</b><small>${esc(p.method || 'كاش')}${p.note ? ' · ' + esc(p.note) : ''}</small></div>
         <div class="row-acts"><span class="pill ok">${money(p.amount)}</span>
           ${can('delete') ? `<button class="icon-btn" data-act="delPayment" data-id="${p.id}" aria-label="احذف الدفعة">${icon('trash', 15)}</button>` : ''}</div>
       </div>`).join('') : '<p class="muted small">مفيش مدفوعات النهاردة.</p>'}
-    <p class="small" style="margin-top:10px">إجمالي النهاردة: <b>${money(sum(db.payments.filter(p => p.date === today), p => p.amount))}</b></p>
+    <p class="small" style="margin-top:10px">إجمالي النهاردة: <b>${money(sum(realPayments().filter(p => p.date === today), p => p.amount))}</b></p>
   </div>` : ''}
 
   <div class="grid stats3">
     <div class="stat danger"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(totalDebt)}</div><div class="hint">${rows.filter(r => r.bal > 0 && !inFollowup(r.p.id)).length} مريض عليه فلوس${fuDebtors ? ` · ${fuDebtors} في المتابعة` : ''}</div></div>
     <div class="stat warn"><div class="lbl">متأخرين ${num(db.settings.overdueDays) || 7} يوم+</div><div class="val">${over.length}</div><div class="hint">محتاجين تنبيه</div></div>
-    <div class="stat ok"><div class="lbl">محصّل الشهر ده</div><div class="val">${money(sum(db.payments.filter(p => p.date.slice(0, 7) === today.slice(0, 7)), p => p.amount))}</div><div class="hint">${db.payments.filter(p => p.date.slice(0, 7) === today.slice(0, 7)).length} دفعة</div></div>
+    <div class="stat ok"><div class="lbl">محصّل الشهر ده</div><div class="val">${money(sum(realPayments().filter(p => p.date.slice(0, 7) === today.slice(0, 7)), p => p.amount))}</div><div class="hint">${realPayments().filter(p => p.date.slice(0, 7) === today.slice(0, 7)).length} دفعة</div></div>
   </div>
 
   ${over.length ? `<div class="card" style="margin-top:14px;border-color:var(--danger)">
@@ -2691,7 +2699,7 @@ function periodActivity(from, to) {
   });
   // الدفعات مش بتضيف ناس للقايمة، بس بتقول كل واحد دفع كام
   const pays = {};
-  db.payments.forEach(p => {
+  realPayments().forEach(p => {
     if (p.date < from || p.date > to) return;
     if (!pays[p.patientId]) pays[p.patientId] = { n: 0, sum: 0 };
     pays[p.patientId].n++; pays[p.patientId].sum += Number(p.amount) || 0;
@@ -2718,7 +2726,7 @@ function viewReports() {
   const inRange = (d) => d >= from && d <= to;
   const known = (pid) => !!patientById(pid);
   const visits = db.visits.filter(v => inRange(v.date) && known(v.patientId));
-  const payments = db.payments.filter(p => inRange(p.date) && known(p.patientId));
+  const payments = realPayments().filter(p => inRange(p.date) && known(p.patientId));
   const expenses = db.expenses.filter(e => inRange(e.date));
   const servicesTotal = sum(visits, v => v.price);
   const collected = sum(payments, p => p.amount);
@@ -2749,7 +2757,7 @@ function viewReports() {
   // كل اللي كانوا في العيادة النهاردة — زيارة أو دفعة أو حجز وصل أو متابعة، كل واحد مرة واحدة
   const todayPatientsArr = periodActivity(nowISO, nowISO)
     .sort((x, y) => patientName(x.pid).localeCompare(patientName(y.pid), 'ar'));
-  const todayPays = db.payments.filter(p => p.date === nowISO);
+  const todayPays = realPayments().filter(p => p.date === nowISO);
   const todayPayers = {};
   todayPays.forEach(p => {
     const k = p.patientId;
@@ -3018,7 +3026,7 @@ function monthlySeries(count) {
     const d = new Date(y, m - 1 - i, 1);
     const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
     const inMonth = (s) => String(s || '').slice(0, 7) === key;
-    const pays = db.payments.filter(p => inMonth(p.date));
+    const pays = realPayments().filter(p => inMonth(p.date));
     const exps = db.expenses.filter(e => inMonth(e.date));
     const vis = db.visits.filter(v => inMonth(v.date));
     const pats = {};
@@ -3755,7 +3763,7 @@ function svcTouch(box) {
 function deleteVisitModal(id) {
   const v = db.visits.find(x => x.id === id);
   if (!v) return;
-  const pays = db.payments.filter(p => p.visitId === id);
+  const pays = realPayments().filter(p => p.visitId === id);
   const paysTotal = Math.round(pays.reduce((t, p) => t + (Number(p.amount) || 0), 0) * 100) / 100;
   openModal('حذف الزيارة', `
     <p class="small" style="margin:0 0 6px"><b>${esc(patientName(v.patientId))}</b> — ${dmy(v.date)} · ${money(v.price)}</p>
@@ -3773,7 +3781,7 @@ function deleteVisitModal(id) {
 }
 
 function deleteVisitNow(id, withPayments) {
-  const pays = db.payments.filter(p => p.visitId === id);
+  const pays = realPayments().filter(p => p.visitId === id);
   if (withPayments) {
     pays.forEach(p => delRec('payments', p.id));
   } else {
@@ -3832,7 +3840,7 @@ function deleteBookingModal(id) {
   const visits = db.visits.filter(v => v.bookingId === id);
   const fus = db.followups.filter(f => f.bookingId === id);
   const src = bookingSourceFollowup(b);
-  const pays = db.payments.filter(p => visits.some(v => v.id === p.visitId));
+  const pays = realPayments().filter(p => visits.some(v => v.id === p.visitId));
   openModal('حذف الحجز', `
     <p class="small" style="margin:0 0 6px"><b>${esc(b.patientName)}</b> — ${dmy(b.date)} · ${fmtTime(b.time)}</p>
     ${src ? `<p class="hint" style="margin:0 0 8px">الصف ده جاي من متابعة${src.note ? ' (' + esc(src.note) + ')' : ''} — لو مسحته: الحجز يتمسح من الطابور والعدّادات، والمتابعة ترجع لقايمة المتابعات مستحقة زي ما كانت.</p>`
@@ -6128,7 +6136,7 @@ const FORMS = {
     const keepD = rows.filter(r => r.dataset.kind === 'disc').map(r => r.dataset.id);
     // الزيارة مابقتش بتتمسح من الشاشة دي خالص — كان ده بيسيب دفعة متعلقة بزيارة متمسوحة،
     // وكان بيمسح زيارة اتسجلت على تليفون تاني والت sheet مفتوح. حذف الزيارة له مسار واحد بس: جدول الزيارات.
-    const goneP = db.payments.filter(x => x.patientId === pid && keepP.indexOf(x.id) < 0).map(x => x.id);
+    const goneP = realPayments().filter(x => x.patientId === pid && keepP.indexOf(x.id) < 0).map(x => x.id);
     const goneD = (db.discounts || []).filter(x => x.patientId === pid && keepD.indexOf(x.id) < 0).map(x => x.id);
     // المسح محتاج «الحسابات» + «المسح» زي ما القواعد بتطلب، وأزرار المسح في القوايم مخفية
     // من غير الصلاحية — فشيل السطر من الجدول هنا لازم يتبع نفس الشرط، ويقول السبب لو مش مسموح.
@@ -6197,7 +6205,7 @@ const FORMS = {
     const firstSvc = (sv.items[0] && sv.items[0].serviceId) || b.serviceId || '';
     const wasSettled = patientBalance(b.patientId) <= 0.001 && patientCharges(b.patientId) > 0.001;
     const vRec = addRec('visits', { id: 'v' + b.id, patientId: b.patientId, date: b.date, items: sv.items, discount: visitDisc, serviceId: firstSvc, serviceName: serviceName, price: price, notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
-    if (paid > 0) { addRec('payments', { id: 'pay' + b.id, patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', visitId: vRec.id, by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() }); }
+    if (paid > 0) { addRec('payments', { id: uid('pay'), patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', visitId: vRec.id, by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() }); }
     // الجزء اللي فوق سعر الزيارة بيتسجل خصم على حساب المريض، عشان ينزل من اللي عليه فعلًا
     // الخصم بيلغي فلوس، فمحتاج صلاحية «الحسابات» — نفس شرط مسار تسجيل الزيارة فوق.
     // من غير الصلاحية: الزيارة والدفعة بيتسجلوا، والخصم ما بيتسجلش، وبنقولها للمستخدم صريحة.
