@@ -820,7 +820,7 @@ function addRec(coll, obj) {
     scheduleVerify();
     Promise.resolve(Cloud.write(coll, obj.id, obj)).then(ok => {
       if (ok === false) { logErr('رفض السحابة', coll + ' / ' + obj.id); toast('اتحفظ على الجهاز — لسه ما وصلش للسحابة، هيتبعت لوحده'); queueFlushSoon(); }
-      else { outboxDrop(coll, obj.id, tk); if (TG_COLLS[coll]) tgPing(coll + '-new'); }
+      else { outboxDrop(coll, obj.id, tk); tgNotify(coll, obj, 'new'); }
     }).catch(function () { logErr('رفض السحابة', coll + ' / ' + obj.id); });
   } else if (cloudEnabled()) {
     outboxPut('write', coll, obj.id, obj);
@@ -846,7 +846,7 @@ function patchRec(coll, id, patchObj) {
     scheduleVerify();
     Promise.resolve(Cloud.patch(coll, id, patchObj)).then(ok => {
       if (ok === false) { logErr('رفض السحابة', coll + ' / ' + id); toast('اتحفظ على الجهاز — لسه ما وصلش للسحابة، هيتبعت لوحده'); queueFlushSoon(); }
-      else { outboxDrop(coll, id, tk); if (TG_COLLS[coll]) tgPing(coll + '-edit'); }
+      else { outboxDrop(coll, id, tk); tgNotify(coll, it, 'edit'); }
     }).catch(function () { logErr('رفض السحابة', coll + ' / ' + id); });
   } else if (cloudEnabled()) {
     outboxPut('patch', coll, id, Object.assign({}, patchObj));
@@ -6538,17 +6538,18 @@ function scriptAllowed() {
   try { return location.origin === SCRIPT_ORIGIN; } catch (e) { return false; }
 }
 
-/* ---------------- النبضة اللحظية ----------------
-   سكريبت تلجرام بيعمل دورة كل دقيقة ويبعت اللي جديد. النبضة بتقصّر الدقيقة دي:
-   نداء GET واحد على عنوان السكريبت بمفتاحه، ومعناه «عدّي دلوقتي» وبس. السكريبت هو
-   اللي بيقرا السحابة ويقرر يبعت إيه — النداء مابيشيلش أي بيانات (مفيش اسم ولا مبلغ).
-   الإعداد في مستند العيادة clinics/main2 (tgUrl / tgKey) لأن كل جهاز بيقراه عند الفتح،
-   فجهاز المساعد بينبض من غير أي تغيير في القواعد. ولو مش موجود، backups/_script
-   (url / secret) للمدير زي ما كان.
-   الحفظ مابيستناش: مفيش await على الكتابة، ومفيش رسالة خطأ، ومفيش إعادة محاولة.
-   المؤقت مابيتشالش — هو اللي بيغطي الجهاز اللي مالوش نت وأي نداء ضاع. */
+/* ---------------- التنبيه اللحظي ----------------
+   مسارين بالترتيب:
+   ١) Worker على كلاودفلير (wkUrl / wkKey): الصفحة بتبعت النص جاهز، والـWorker بيبعته
+      لتلجرام على طول، وبيبلّغ السكريبت بعلامة `mark` عشان ما يبعتش نفس الحدث تاني
+      في دورته. (نفس الشكل اللي التطبيق بيبعته.)
+   ٢) لو الـWorker مش متاح للصفحة، أو رد بخطأ، أو اتأخر أكتر من ٣ ثواني: نبضة على
+      سكريبت تلجرام (tgUrl / tgKey) زي الأول — «عدّي دلوقتي» — والسكريبت يبعت بنفسه.
+   الحفظ مابيستناش أي حاجة من ده: مفيش await على الكتابة، ومفيش رسالة خطأ للمستخدم،
+   ومفيش إعادة محاولة. ومفيش سر في اللوج: المفتاح في الهيدر بس، ومش بيتطبع في أي مكان.
+   الإعداد كله في مستند العيادة clinics/main2 — مفيش سر في الكود. */
 const TG_COLLS = { patients: 1, bookings: 1, payments: 1, discounts: 1 };
-let tgCfg = null, tgCfgState = 'idle', tgLastAt = 0;
+let tgCfg = null, tgCfgState = 'idle', tgLastAt = 0, wkState = 'idle';
 // https بس، لأن المفتاح بيسافر في العنوان نفسه. الاستثناء الوحيد: نسخة محلية للفحص.
 function tgUrlOk(u) {
   if (/^https:\/\//i.test(u)) return true;
@@ -6558,11 +6559,14 @@ async function tgConfig() {
   if (tgCfgState === 'ok' && tgCfg) return tgCfg;
   if (tgCfgState === 'running') return null;
   tgCfgState = 'running';
-  let url = '', key = '';
+  let url = '', key = '', wu = '', wk = '';
   try {
     if (window.Cloud && Cloud.enabled && Cloud.clinicFields) {
       const c = await Cloud.clinicFields();
-      if (c) { url = String(c.tgUrl || '').trim(); key = String(c.tgKey || '').trim(); }
+      if (c) {
+        url = String(c.tgUrl || '').trim(); key = String(c.tgKey || '').trim();
+        wu = String(c.wkUrl || '').trim(); wk = String(c.wkKey || '').trim();
+      }
     }
   } catch (e) {}
   if ((!url || !key) && window.Cloud && Cloud.readDoc) {
@@ -6571,12 +6575,121 @@ async function tgConfig() {
       if (r && r.ok && r.doc) { url = url || String(r.doc.url || '').trim(); key = key || String(r.doc.secret || '').trim(); }
     } catch (e) {}
   }
-  if (url && key && tgUrlOk(url)) { tgCfg = { url: url, key: key }; tgCfgState = 'ok'; return tgCfg; }
+  const okTg = url && key && tgUrlOk(url);
+  const okWk = wu && wk && tgUrlOk(wu);
+  if (okTg || okWk) {
+    tgCfg = { url: okTg ? url : '', key: okTg ? key : '', wkUrl: okWk ? wu : '', wkKey: okWk ? wk : '' };
+    tgCfgState = 'ok';
+    return tgCfg;
+  }
   tgCfgState = 'idle'; // نحاول تاني في الحدث الجاي — الغالب إن النت كان مقطوع
   return null;
 }
-// نداء واحد لكل حدث محفوظ. الدوسة الواحدة ممكن تكتب أكتر من مستند، فبنسيب ثانية ونص
-// بين النداءات — السكريبت بيعدّي على السحابة كلها في الدورة، فنداء واحد يكفي.
+
+/* ---- نص الرسالة: نفس كلام السكريبت بالحرف، عشان الجروب تشوف نفس الصيغة من المسارين ---- */
+function tgEsc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function tgMoney(n) {
+  const v = Math.round((Number(n) || 0) * 100) / 100;
+  const t = (v % 1 === 0) ? String(v) : v.toFixed(2);
+  return '<b>' + t.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '</b> ج.م';
+}
+function tgTime12(hhmm) {
+  const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return '';
+  let h = Number(m[1]);
+  const pm = h >= 12;
+  h = h % 12; if (h === 0) h = 12;
+  return h + ':' + m[2] + ' ' + (pm ? 'م' : 'ص');
+}
+function tgDay(ymd) {
+  const m = String(ymd || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? m[3] + '/' + m[2] : '';
+}
+function tgPatName(id) {
+  const p = (db.patients || []).find(function (x) { return x.id === id; });
+  return p ? String(p.name || '') : '';
+}
+function tgLine(title, parts, foot) {
+  const cl = parts.filter(function (p) { return p !== '' && p != null; });
+  let out = '<b>' + title + '</b>';
+  if (cl.length) out += '\n' + cl.join(' · ');
+  const f = foot == null ? '' : String(foot).trim();
+  if (f) out += '\n' + f;
+  return out;
+}
+// نفس الأربع رسايل اللي السكريبت بيبعتها: حجز · دفعة · خصم · ملف مريض.
+// (مفيش رسالة للمسح: السكريبت بياخدها من سجل الأحداث، والصفحة مابتكتبهوش.)
+function tgText(coll, obj, kind) {
+  obj = obj || {};
+  const by = String(obj.by || '').trim();
+  if (coll === 'bookings' && kind === 'new') {
+    const parts = [tgEsc(obj.patientName || tgPatName(obj.patientId) || 'حجز من غير اسم')];
+    if (obj.serviceName) parts.push(tgEsc(obj.serviceName));
+    const amount = Number(obj.price) || Number(obj.serviceGross) || 0;
+    if (amount) parts.push(tgMoney(amount));
+    if (Number(obj.discount) > 0) parts.push('خصم ' + tgMoney(obj.discount));
+    if (obj.time) parts.push(tgTime12(obj.time));
+    if (obj.date) parts.push(tgDay(obj.date));
+    return tgLine('حجز جديد', parts, by ? 'سجّله ' + tgEsc(by) : '');
+  }
+  if (coll === 'payments' && kind === 'new') {
+    const parts = [tgEsc(tgPatName(obj.patientId) || 'دفعة على حساب')];
+    if (obj.amount !== '' && obj.amount != null) parts.push(tgMoney(obj.amount));
+    if (obj.method) parts.push(tgEsc(obj.method));
+    const day = obj.date || (obj.createdAt ? String(obj.createdAt).slice(0, 10) : '');
+    if (day) parts.push(tgDay(day));
+    return tgLine('دفعة جديدة', parts, by ? 'سجّلها ' + tgEsc(by) : '');
+  }
+  if (coll === 'discounts' && kind === 'new') {
+    const parts = [tgEsc(tgPatName(obj.patientId) || 'على حساب')];
+    if (obj.amount !== '' && obj.amount != null) parts.push(tgMoney(obj.amount));
+    if (obj.date) parts.push(tgDay(obj.date));
+    return tgLine('خصم', parts, by ? 'سجّله ' + tgEsc(by) : '');
+  }
+  if (coll === 'patients') {
+    const fresh = kind === 'new';
+    return tgLine(fresh ? 'ملف مريض جديد' : 'تعديل في ملف مريض', [tgEsc(obj.name || 'من غير اسم')], by ? (fresh ? 'سجّله ' : 'عدّله ') + tgEsc(by) : '');
+  }
+  return '';
+}
+
+/* ---- النداءات ---- */
+// فحص واحد لكل فتحة صفحة: هل الـWorker بيرد على الصفحة أصلاً؟ لو لأ (زي ما هو دلوقتي:
+// مفيش CORS)، بنروح على السكريبت على طول من غير ما نعمل طلب بيفشل مع كل حفظ.
+async function wkReady(c) {
+  if (wkState !== 'idle') return wkState === 'yes';
+  if (!c.wkUrl) { wkState = 'no'; return false; }
+  try {
+    const ctl = ('AbortController' in window) ? new AbortController() : null;
+    const t = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 1500);
+    const r = await fetch(c.wkUrl, { method: 'GET', mode: 'cors', cache: 'no-store', signal: ctl ? ctl.signal : undefined });
+    clearTimeout(t);
+    wkState = (r && r.ok) ? 'yes' : 'no';
+  } catch (e) { wkState = 'no'; }
+  return wkState === 'yes';
+}
+// نداء واحد على الـWorker. بيرجّع true لو تلجرام استلم (200 من الـWorker).
+// mark بيتبعت مع الطلب، والـWorker هو اللي بيعلّم المستند بعد نجاح تلجرام — الصفحة
+// مابتعلّمش alerted بنفسها.
+async function wkPost(c, text, coll, id) {
+  if (!text) return false;
+  const ctl = ('AbortController' in window) ? new AbortController() : null;
+  const t = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 3000);
+  try {
+    const r = await fetch(c.wkUrl, {
+      method: 'POST',
+      mode: 'cors',
+      headers: { 'content-type': 'application/json', 'x-clinic-key': c.wkKey },
+      body: JSON.stringify({ text: text, mark: { coll: coll, id: id } }),
+      signal: ctl ? ctl.signal : undefined,
+      keepalive: true
+    });
+    clearTimeout(t);
+    return !!(r && r.ok);
+  } catch (e) { clearTimeout(t); return false; }
+}
+// نبضة السكريبت: «عدّي دلوقتي». مسار الاحتياط، وهو اللي بيغطي الجهاز اللي مالوش نت
+// وأي نداء ضاع. نداء واحد كل ثانية ونص — الدورة بتشوف السحابة كلها، فنداء يكفي.
 function tgPing(reason) {
   if (!scriptAllowed()) return;
   const now = Date.now();
@@ -6584,14 +6697,27 @@ function tgPing(reason) {
   tgLastAt = now;
   Promise.resolve().then(async function () {
     const c = await tgConfig();
-    if (!c) return;
+    if (!c || !c.url || !c.key) return;
     const u = c.url + (c.url.indexOf('?') >= 0 ? '&' : '?') + 'k=' + encodeURIComponent(c.key);
-    // no-cors: النداء مالوش رد بنقراه — اللي يهمنا إنه اتبعت. وkeepalive عشان لو المستخدم
-    // قفل الصفحة بعد الحفظ على طول، الطلب يكمل.
     try { await fetch(u, { mode: 'no-cors', cache: 'no-store', keepalive: true }); } catch (e) {}
   }).catch(function () {});
 }
-try { window.tgPing = tgPing; } catch (e) {}
+// نقطة الدخول: بعد كل حدث محفوظ. مابتستناش حاجة ومابترميش حاجة للبرّه.
+function tgNotify(coll, obj, kind) {
+  if (!scriptAllowed()) return;
+  if (!TG_COLLS[coll]) return;
+  const text = tgText(coll, obj, kind);
+  Promise.resolve().then(async function () {
+    const c = await tgConfig();
+    if (!c) return;
+    if (c.wkUrl && c.wkKey && await wkReady(c)) {
+      const ok = await wkPost(c, text, coll, (obj && obj.id) || '');
+      if (ok) return;
+    }
+    tgPing(coll + '-' + kind); // الاحتياط: السكريبت زي الأول
+  }).catch(function () {});
+}
+try { window.tgPing = tgPing; window.tgNotify = tgNotify; } catch (e) {}
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwfIV09q1dJBERdfQtJbIbPiiqtqVY5Ji8UTLfZsFqDVPaVwMlQHVFgEx5QMn-VJ0ZMfQ/exec';
 // السر مابقاش في الكود: بيتقرا من مستند العيادة في السحابة (clinics/main2/backups/_script)،
 // والمستند ده المدير بس يقدر يقراه. لو القراءة فشلت بنقول بصوت عالي بدل ما النسخ يسكت.
