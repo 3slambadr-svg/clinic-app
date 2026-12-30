@@ -228,6 +228,20 @@
     }
   }
 
+  // حقول مستند العيادة نفسه (tgUrl/tgKey) — الصفحة بتحتاجها للنبضة اللحظية.
+  // ده نفس المستند اللي كل جهاز بيقراه عند الفتح (اسم العيادة)، فالمساعد بيقدر يقرا
+  // العنوان والمفتاح بقواعده الحالية من غير أي تغيير في firestore.rules.
+  async function clinicFields() {
+    if (!booted) { try { await boot(); } catch (e) { return null; } }
+    try {
+      const snap = await clinicDoc().get({ source: 'server' });
+      return snap.exists ? (snap.data() || {}) : null;
+    } catch (e) {
+      // مفيش نت أو السيرفر رفض: بنقع على النسخة اللي على الجهاز
+      try { const s2 = await clinicDoc().get(); return s2.exists ? (s2.data() || {}) : null; } catch (e2) { return null; }
+    }
+  }
+
   /* ---------------- writes ---------------- */
   // كل كتابة محلية لسه ما اتأكدتش من السحابة بنحتفظ بها هنا، عشان أي snapshot جاي
   // ما يمسحهاش من الذاكرة قبل ما تتسجل. ولو السحابة رفضت، بنبلّغ المستخدم.
@@ -535,7 +549,7 @@
     clinicClaimed: clinicClaimed, markClinicClaimed: markClinicClaimed,
     createAdminDoc: createAdminDoc, createPendingAssistant: createPendingAssistant,
     myDoc: myDoc, startSync: startSync, probe: probe,
-    write: write, patch: patch, remove: remove, removeAsync: removeAsync, writeClinic: writeClinic, readDoc: readDoc,
+    write: write, patch: patch, remove: remove, removeAsync: removeAsync, writeClinic: writeClinic, readDoc: readDoc, clinicFields: clinicFields,
     setPublicDoc: setPublicDoc,
     setWriteErrorHandler: setWriteErrorHandler,
     dropped: function () { return droppedWrites.slice(); },
