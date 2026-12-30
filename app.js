@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.38 · 20261230AF';
+const APP_VERSION = '1.0.39 · 20261230AG';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -298,15 +298,19 @@ const ALL_PERMS = [
   { key: 'checkin', label: 'تسجيل الحضور والانتظار' },
   { key: 'patients', label: 'عرض المرضى وملفاتهم' },
   { key: 'accounts', label: 'الحسابات والمدفوعات والمديونيات' },
+  // مفتاح التطبيق: قراية الأسعار والأرصدة من غير تسجيل فلوس (الاسم زي SettingsStore.PERMS عندهم)
+  { key: 'money_view', label: 'شوف الأسعار والأرصدة (من غير تسجيل فلوس)' },
   { key: 'reports', label: 'التقارير والأرباح' },
   { key: 'prices', label: 'تعديل الخدمات والأسعار' },
   { key: 'expenses', label: 'المصروفات' },
   { key: 'prescribe', label: 'كتابة الروشتات' },
   { key: 'delete', label: 'حذف البيانات' },
-  { key: 'settings', label: 'الإعدادات والمستخدمين' }
+  { key: 'settings', label: 'الإعدادات والمستخدمين' },
+  // مفتاح التطبيق: رمز التحميل اللي بيظهر للمريض
+  { key: 'qr', label: 'إظهار رمز التحميل' }
 ];
 const ADMIN_PERMS = ALL_PERMS.reduce((o, p) => (o[p.key] = true, o), {});
-const ASSISTANT_PERMS = { book: true, checkin: true, patients: true, accounts: false, reports: false, prices: false, expenses: false, prescribe: true, delete: false, settings: false };
+const ASSISTANT_PERMS = { book: true, checkin: true, patients: true, accounts: false, money_view: false, reports: false, prices: false, expenses: false, prescribe: true, delete: false, settings: false, qr: false };
 
 function defaultDB() {
   return {
@@ -5181,7 +5185,8 @@ const ACTIONS = {
   approveUser: (el) => {
     const u = db.users.find(x => x.id === el.dataset.id);
     if (!u) return;
-    const perms = {};
+    // نفس القاعدة: المفاتيح المعروفة بتتحدد، وأي مفتاح تاني في المستند بيفضل زي ما هو
+    const perms = Object.assign({}, u.perms || {});
     ALL_PERMS.forEach(p => perms[p.key] = ASSISTANT_PERMS[p.key] || false);
     patchRec('users', u.id, { active: true, perms });
     closeModal(); render(); toast('اتوافق على ' + u.name);
@@ -6479,7 +6484,10 @@ const FORMS = {
   perms: (form) => {
     const d = formData(form), u = db.users.find(x => x.id === form.dataset.id);
     if (!u) return;
-    const perms = {};
+    // بنبدأ من اللي في المستند ونحدّث عليه مفاتيح الشاشة بس.
+    // الكتابة من الصفر كانت بتمسح أي مفتاح يعرفه التطبيق ومش في القايمة هنا
+    // (زي qr وmoney_view) — الدكتور يحفظ صلاحية، والمفتاح يختفي من المستند.
+    const perms = Object.assign({}, u.perms || {});
     ALL_PERMS.forEach(p => perms[p.key] = !!d['perm_' + p.key]);
     patchRec('users', u.id, { perms });
     closeModal(); render(); toast('الصلاحيات اتحفظت');
