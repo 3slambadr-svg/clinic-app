@@ -1,0 +1,59 @@
+name: apk-sync
+
+# لينك الرمز بيخدم `download/my-clinic.apk` في المستودع ده، ومحدش بيعمل نسخ بإيده.
+#
+# المصدر: إصدار `apk-latest` في مستودع التطبيق. الـ acceptance بينشر فيه الـAPK اللي
+# اتفحص، على فرع `release` بس. الوركفلو ده بيسحب الأصل، بيقارن البايتات، وبيكوميت
+# لو اتغيّر — والصفحة بتتنشر لوحدها بعد الكوميت.
+#
+# ليه poll ومش trigger: الـdispatch عبر المستودعات محتاج توكن، والمستودعين دول
+# مابيشيلوش أسرار. السحب هنا مابيحتاجش ولا سر: المستودع التاني عام والأصل عام.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pull the latest APK from the app repo
+        run: |
+          set -euo pipefail
+          SRC="https://github.com/3slambadr-svg/my-clinic-android/releases/download/apk-latest/my-clinic.apk"
+          curl -sSL --fail --retry 3 -o /tmp/new.apk "$SRC"
+          SIZE=$(stat -c%s /tmp/new.apk)
+          MD5=$(md5sum /tmp/new.apk | cut -d' ' -f1)
+          echo "downloaded $SIZE bytes, md5 $MD5"
+          # أصغر من ١ ميجا = مش APK. الرابط بيرجّع صفحة HTML بدل الملف لما الأصل مش موجود.
+          if [ "$SIZE" -lt 1000000 ]; then
+            echo "::error::the download is $SIZE bytes — that is not an APK"
+            exit 1
+          fi
+          if cmp -s /tmp/new.apk download/my-clinic.apk; then
+            echo "already the latest ($SIZE bytes, $MD5) — nothing to do"
+            exit 0
+          fi
+          OLD=$(stat -c%s download/my-clinic.apk)
+          cp /tmp/new.apk download/my-clinic.apk
+          git config user.name "apk-sync"
+          git config user.email "apk-sync@users.noreply.github.com"
+          git add download/my-clinic.apk
+          git commit -m "تحميل التطبيق: my-clinic.apk → $SIZE بايت (md5 $MD5)"
+          for attempt in 1 2 3; do
+            if git push; then echo "pushed ($OLD → $SIZE bytes)"; exit 0; fi
+            git pull --rebase || true
+            sleep 3
+          done
+          echo "::error::the push failed after 3 attempts"
+          exit 1
