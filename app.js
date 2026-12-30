@@ -1799,8 +1799,18 @@ function isVoidedPayment(x) {
 }
 // كل الدفعات المخزّنة (مش مستند تعارض) — للمسح والتعديل والربط، مش للفلوس
 function storedPayments() { return (db.payments || []).filter(function (p) { return !isConflictDoc(p); }); }
-// الدفعات اللي بتتحسب فلوس: مش تعارض ومش ملغاة
-function realPayments() { return storedPayments().filter(function (p) { return !isVoidedPayment(p); }); }
+// مستند ناقص مش دفعة: من غير تاريخ أو من غير مبلغ، مش فلوس.
+// سجل واحد فاضي في `payments` (فيه `alerted` وبس) كان بيوقّع صفحة الحسابات كلها:
+// `p.date.slice(0,7)` على undefined = TypeError، والشاشة كلها تبيض.
+// الناقص بيتجاهل في الفلوس والأرقام، وبيفضل موجود في `storedPayments` للمسح/التعديل.
+function isIncompletePayment(x) {
+  if (!x) return true;
+  var d = String(x.date || '').trim();
+  var a = Number(x.amount);
+  return d === '' || !isFinite(a);
+}
+// الدفعات اللي بتتحسب فلوس: مش تعارض، ومش ملغاة، ومش ناقصة
+function realPayments() { return storedPayments().filter(function (p) { return !isVoidedPayment(p) && !isIncompletePayment(p); }); }
 function patientPaid(pid) { return sum(realPayments().filter(p => p.patientId === pid), p => p.amount); }
 // الخصومات اللي على مستوى الملف كله (مش خصم الزيارة) — كل خصم سطر لوحده
 function patientDiscounts(pid) {
@@ -2572,7 +2582,7 @@ function viewAccounts() {
   <div class="grid stats3">
     <div class="stat danger"><div class="lbl">إجمالي المديونيات</div><div class="val">${money(totalDebt)}</div><div class="hint">${rows.filter(r => r.bal > 0 && !inFollowup(r.p.id)).length} مريض عليه فلوس${fuDebtors ? ` · ${fuDebtors} في المتابعة` : ''}</div></div>
     <div class="stat warn"><div class="lbl">متأخرين ${num(db.settings.overdueDays) || 7} يوم+</div><div class="val">${over.length}</div><div class="hint">محتاجين تنبيه</div></div>
-    <div class="stat ok"><div class="lbl">محصّل الشهر ده</div><div class="val">${money(sum(realPayments().filter(p => p.date.slice(0, 7) === today.slice(0, 7)), p => p.amount))}</div><div class="hint">${realPayments().filter(p => p.date.slice(0, 7) === today.slice(0, 7)).length} دفعة</div></div>
+    <div class="stat ok"><div class="lbl">محصّل الشهر ده</div><div class="val">${money(sum(realPayments().filter(p => String(p.date || '').slice(0, 7) === today.slice(0, 7)), p => p.amount))}</div><div class="hint">${realPayments().filter(p => String(p.date || '').slice(0, 7) === today.slice(0, 7)).length} دفعة</div></div>
   </div>
 
   ${over.length ? `<div class="card" style="margin-top:14px;border-color:var(--danger)">
