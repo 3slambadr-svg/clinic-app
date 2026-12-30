@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.37 · 20261229AE';
+const APP_VERSION = '1.0.38 · 20261230AF';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -1783,7 +1783,20 @@ function isConflictDoc(x) {
   if (String(x.id || '').indexOf('-conflict-') >= 0) return true;
   return Object.prototype.hasOwnProperty.call(x, 'resolved') && x.resolved === false;
 }
-function realPayments() { return (db.payments || []).filter(function (p) { return !isConflictDoc(p); }); }
+// دفعة ملغاة: التطبيق بيكتب عليها voidedAt (ومين لغاها في voidedBy) لما يتراجع عن تسجيلها.
+// زي مستند التعارض بالظبط: مش فلوس، وبتتجاهل في كل الأرقام والقوايم. المستند نفسه بيفضل
+// في السحابة بمبلغه ومين ألغاه — الصفحة مابتمسحوش ومابتعدّلوش.
+function isVoidedPayment(x) {
+  if (!x) return false;
+  var at = x.voidedAt;
+  if (!at) return false;
+  if (typeof at === 'object' && typeof at.toDate === 'function') return true; // Firestore Timestamp
+  return String(at).trim() !== '';
+}
+// كل الدفعات المخزّنة (مش مستند تعارض) — للمسح والتعديل والربط، مش للفلوس
+function storedPayments() { return (db.payments || []).filter(function (p) { return !isConflictDoc(p); }); }
+// الدفعات اللي بتتحسب فلوس: مش تعارض ومش ملغاة
+function realPayments() { return storedPayments().filter(function (p) { return !isVoidedPayment(p); }); }
 function patientPaid(pid) { return sum(realPayments().filter(p => p.patientId === pid), p => p.amount); }
 // الخصومات اللي على مستوى الملف كله (مش خصم الزيارة) — كل خصم سطر لوحده
 function patientDiscounts(pid) {
@@ -3889,7 +3902,7 @@ function svcTouch(box) {
 function deleteVisitModal(id) {
   const v = db.visits.find(x => x.id === id);
   if (!v) return;
-  const pays = realPayments().filter(p => p.visitId === id);
+  const pays = storedPayments().filter(p => p.visitId === id);
   const paysTotal = Math.round(pays.reduce((t, p) => t + (Number(p.amount) || 0), 0) * 100) / 100;
   openModal('حذف الزيارة', `
     <p class="small" style="margin:0 0 6px"><b>${esc(patientName(v.patientId))}</b> — ${dmy(v.date)} · ${money(v.price)}</p>
@@ -3907,7 +3920,7 @@ function deleteVisitModal(id) {
 }
 
 function deleteVisitNow(id, withPayments) {
-  const pays = realPayments().filter(p => p.visitId === id);
+  const pays = storedPayments().filter(p => p.visitId === id);
   if (withPayments) {
     pays.forEach(p => delRec('payments', p.id));
   } else {
@@ -3966,7 +3979,7 @@ function deleteBookingModal(id) {
   const visits = db.visits.filter(v => v.bookingId === id);
   const fus = db.followups.filter(f => f.bookingId === id);
   const src = bookingSourceFollowup(b);
-  const pays = realPayments().filter(p => visits.some(v => v.id === p.visitId));
+  const pays = storedPayments().filter(p => visits.some(v => v.id === p.visitId));
   openModal('حذف الحجز', `
     <p class="small" style="margin:0 0 6px"><b>${esc(b.patientName)}</b> — ${dmy(b.date)} · ${fmtTime(b.time)}</p>
     ${src ? `<p class="hint" style="margin:0 0 8px">الصف ده جاي من متابعة${src.note ? ' (' + esc(src.note) + ')' : ''} — لو مسحته: الحجز يتمسح من الطابور والعدّادات، والمتابعة ترجع لقايمة المتابعات مستحقة زي ما كانت.</p>`
@@ -6262,7 +6275,7 @@ const FORMS = {
     const keepD = rows.filter(r => r.dataset.kind === 'disc').map(r => r.dataset.id);
     // الزيارة مابقتش بتتمسح من الشاشة دي خالص — كان ده بيسيب دفعة متعلقة بزيارة متمسوحة،
     // وكان بيمسح زيارة اتسجلت على تليفون تاني والت sheet مفتوح. حذف الزيارة له مسار واحد بس: جدول الزيارات.
-    const goneP = realPayments().filter(x => x.patientId === pid && keepP.indexOf(x.id) < 0).map(x => x.id);
+    const goneP = storedPayments().filter(x => x.patientId === pid && keepP.indexOf(x.id) < 0).map(x => x.id);
     const goneD = (db.discounts || []).filter(x => x.patientId === pid && keepD.indexOf(x.id) < 0).map(x => x.id);
     // المسح محتاج «الحسابات» + «المسح» زي ما القواعد بتطلب، وأزرار المسح في القوايم مخفية
     // من غير الصلاحية — فشيل السطر من الجدول هنا لازم يتبع نفس الشرط، ويقول السبب لو مش مسموح.
