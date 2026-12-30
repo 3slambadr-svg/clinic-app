@@ -6662,9 +6662,11 @@ async function wkReady(c) {
   try {
     const ctl = ('AbortController' in window) ? new AbortController() : null;
     const t = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 1500);
-    const r = await fetch(c.wkUrl, { method: 'GET', mode: 'cors', cache: 'no-store', signal: ctl ? ctl.signal : undefined });
+    await fetch(c.wkUrl, { method: 'GET', mode: 'cors', cache: 'no-store', signal: ctl ? ctl.signal : undefined });
     clearTimeout(t);
-    wkState = (r && r.ok) ? 'yes' : 'no';
+    // أي رد — حتى 405 «post only» — معناه إن الـCORS شغال والطلب وصل. اللي بيفشل
+    // (بيرمي) هو اللي معناه المتصفح رفضه قبل ما يخرج.
+    wkState = 'yes';
   } catch (e) { wkState = 'no'; }
   return wkState === 'yes';
 }
