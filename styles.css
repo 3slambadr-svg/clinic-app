@@ -963,3 +963,8 @@ body{overscroll-behavior-y:none}
 .mchart-legend{display:flex;gap:14px;justify-content:center;margin-top:8px;color:var(--muted);font-size:.74rem}
 .mchart-legend span{display:inline-flex;align-items:center;gap:5px}
 .mchart-legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
+
+/* منتقي شهر الرسمة: سابق / الشهر / تالي — نفس لون ووزن عناصر الكارت. */
+.mchart-pick{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 6px}
+.mchart-pick select{flex:1;max-width:140px;text-align:center;font-variant-numeric:tabular-nums}
+.mchart-pick .btn{padding:5px 10px;font-size:.78rem}

@@ -1567,6 +1567,8 @@ const state = {
   route: 'dashboard', param: null,
   bookingDate: todayISO(), bookingFilter: null, bookingQuery: '', accFilter: null,
   reportPeriod: 'month', reportFrom: todayISO(), reportTo: todayISO(), repPayAll: false,
+  // الشهر اللي رسمة الشهور بتنتهي عنده. null = الشهر الحالي، والتنقّل حر لورا لأي سنة.
+  reportMonthEnd: null,
   expenseMonth: todayISO().slice(0, 7),
   patientTab: 'visits'
 };
@@ -2921,7 +2923,8 @@ function viewReports() {
   const todayPayersArr = Object.keys(todayPayers).map(k => todayPayers[k]).sort((x, y) => y.total - x.total);
   const todayPaidTotal = todayPayersArr.reduce((t, x) => t + x.total, 0);
   const monthName = fmtDate(monthStart, { month: 'long' });
-  const months = monthlySeries(10);
+  const mEndKey = state.reportMonthEnd || nowISO.slice(0, 7);
+  const months = monthlySeries(10, mEndKey);
   const periodAct = periodActivity(from, to);
   const periodPatients = periodAct.length;
   const isCustom = state.reportPeriod === 'custom';
@@ -3120,7 +3123,8 @@ function viewReports() {
     <div class="legend"><span><i style="background:var(--primary)"></i>تحصيل</span><span><i style="background:var(--accent)"></i>مصروفات</span></div>
   </div>` : `<div class="card" style="margin-top:22px">
     <h3>الإيرادات والمصروفات شهريًا</h3>
-    <p class="hint" style="margin-top:-4px">آخر 10 شهور، آخرهم ${esc(monthName)}. الإيراد = اللي اتحصّل فعلاً، والمصروف = المصروفات المسجلة.</p>
+    ${monthPicker(mEndKey)}
+    <p class="hint" style="margin-top:-4px">آخر 10 شهور، آخرهم ${esc(monthKeyLabel(mEndKey))}. الإيراد = اللي اتحصّل فعلاً، والمصروف = المصروفات المسجلة.</p>
     ${monthBars(months)}
     <div class="legend"><span><i style="background:var(--primary)"></i>إيراد</span><span><i style="background:var(--accent)"></i>مصروف</span></div>
     ${monthTable(months)}
@@ -3171,9 +3175,11 @@ function shortMoney(v) {
 function plainMoney(v) { return (Math.round(Number(v) || 0)).toLocaleString('en-US'); }
 
 // آخر 10 شهور، آخرهم الشهر الحالي. أي شهر مفيش فيه بيانات بيظهر أصفار.
-function monthlySeries(count) {
+function monthlySeries(count, endKey) {
   const today = todayISO();
-  const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7));
+  // endKey = 'YYYY-MM' للشهر اللي النافذة بتنتهي عنده؛ من غيره الشهر الحالي.
+  const end = endKey || today.slice(0, 7);
+  const y = Number(end.slice(0, 4)), m = Number(end.slice(5, 7));
   const out = [];
   for (let i = count - 1; i >= 0; i--) {
     const d = new Date(y, m - 1 - i, 1);
@@ -3193,6 +3199,40 @@ function monthlySeries(count) {
     });
   }
   return out;
+}
+
+/** «2026-03» → «3/2026» — نفس شكل الجدول، من غير أي لغة جهاز. */
+function monthKeyLabel(key) {
+  return Number(key.slice(5, 7)) + '/' + key.slice(0, 4);
+}
+
+function addMonthsKey(key, n) {
+  const y = Number(key.slice(0, 4)), m = Number(key.slice(5, 7));
+  const d = new Date(y, m - 1 + n, 1);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
+
+/**
+ * منتقي الشهر: «السابق» / الشهر / «التالي» + قائمة كل الشهور من أول حركة في الداتا
+ * لحد الشهر الحالي. قبل كده كانت نافذة متحركة مالهاش تنقّل، فشهور ٢٠٢٦ كانت هتخرج
+ * شهر بشهر ومفيش طريق يرجّع لها (طلب الدكتور ٣١/١٢ ١١:٣٦ م).
+ */
+function monthPicker(endKey) {
+  const nowKey = todayISO().slice(0, 7);
+  const firstOf = (arr) => arr.map(x => String(x.date || '').slice(0, 7)).filter(Boolean).sort()[0];
+  const firsts = [firstOf(realPayments()), firstOf(db.expenses), firstOf(db.visits)].filter(Boolean).sort();
+  const oldest = firsts[0] || nowKey;
+  const opts = [];
+  let k = nowKey;
+  for (let i = 0; i < 120 && k >= oldest; i++) { opts.push(k); k = addMonthsKey(k, -1); }
+  const canNext = endKey < nowKey;
+  return `<div class="mchart-pick">
+    <button class="btn ghost" data-act="reportMonth" data-d="-1">السابق</button>
+    <select data-act="reportMonthSel" aria-label="الشهر">
+      ${opts.map(o => `<option value="${o}"${o === endKey ? ' selected' : ''}>${monthKeyLabel(o)}</option>`).join('')}
+    </select>
+    <button class="btn ghost" data-act="reportMonth" data-d="1"${canNext ? '' : ' disabled'}>التالي</button>
+  </div>`;
 }
 
 function monthBars(months) {
@@ -5790,6 +5830,15 @@ const ACTIONS = {
     if (first) first.focus();
   },
 
+  // الشهر اللي رسمة الشهور بتنتهي عنده: زرار سابق/تالي. «التالي» بيقف عند الشهر الحالي.
+  reportMonth: (el) => {
+    const nowKey = todayISO().slice(0, 7);
+    const cur = state.reportMonthEnd || nowKey;
+    const next = addMonthsKey(cur, Number(el.dataset.d) || 0);
+    state.reportMonthEnd = next > nowKey ? nowKey : next;
+    render();
+  },
+
   reportPeriod: (el) => {
     state.reportPeriod = el.dataset.p; state.repPayAll = false;
     // أول مرة يفتح مخصص يبدأ من أول الشهر لحد النهاردة، وهو يعدّل من بعد كده
@@ -6994,6 +7043,11 @@ function bindEvents() {
 
   document.addEventListener('change', (e) => {
     if (e.target.closest && e.target.closest('form[data-form=money]')) { moneyPreview(e.target.closest('form[data-form=money]')); return; }
+    if (e.target.matches('[data-act="reportMonthSel"]')) {
+      state.reportMonthEnd = e.target.value;
+      render();
+      return;
+    }
     if (e.target.matches('[data-act="svcAdd"]')) {
       const sel = e.target;
       const box = sel.closest('[data-svc-editor]');
