@@ -3124,7 +3124,7 @@ function viewReports() {
   </div>` : `<div class="card" style="margin-top:22px">
     <h3>الإيرادات والمصروفات شهريًا</h3>
     ${monthPicker(mEndKey)}
-    <p class="hint" style="margin-top:-4px">آخر 10 شهور، آخرهم ${esc(monthKeyLabel(mEndKey))}. الإيراد = اللي اتحصّل فعلاً، والمصروف = المصروفات المسجلة.</p>
+    <p class="hint" style="margin-top:-4px">آخر 10 شهور، آخرهم ${esc(monthLongLabel(mEndKey))}. الإيراد = اللي اتحصّل فعلاً، والمصروف = المصروفات المسجلة.</p>
     ${monthBars(months)}
     <div class="legend"><span><i style="background:var(--primary)"></i>إيراد</span><span><i style="background:var(--accent)"></i>مصروف</span></div>
     ${monthTable(months)}
@@ -3206,6 +3206,11 @@ function monthKeyLabel(key) {
   return Number(key.slice(5, 7)) + '/' + key.slice(0, 4);
 }
 
+/** «2026-03» → «مارس 2026» — سطر الشرح تحت عنوان الكارت. */
+function monthLongLabel(key) {
+  return fmtDate(key + '-01', { month: 'long' }) + ' ' + key.slice(0, 4);
+}
+
 function addMonthsKey(key, n) {
   const y = Number(key.slice(0, 4)), m = Number(key.slice(5, 7));
   const d = new Date(y, m - 1 + n, 1);
@@ -3222,9 +3227,13 @@ function monthPicker(endKey) {
   const firstOf = (arr) => arr.map(x => String(x.date || '').slice(0, 7)).filter(Boolean).sort()[0];
   const firsts = [firstOf(realPayments()), firstOf(db.expenses), firstOf(db.visits)].filter(Boolean).sort();
   const oldest = firsts[0] || nowKey;
+  // «السابق» مسموح يعدّي أقدم شهر فيه بيانات، فالقائمة لازم تفضل فيها الشهر المختار
+  // وإلا القايمة تقف على شهر تاني والرسمة تبقى على شهر مختلف عنها.
+  const floor = endKey < oldest ? endKey : oldest;
   const opts = [];
   let k = nowKey;
-  for (let i = 0; i < 120 && k >= oldest; i++) { opts.push(k); k = addMonthsKey(k, -1); }
+  for (let i = 0; i < 240 && k >= floor; i++) { opts.push(k); k = addMonthsKey(k, -1); }
+  if (!opts.includes(endKey)) opts.push(endKey);
   const canNext = endKey < nowKey;
   return `<div class="mchart-pick">
     <button class="btn ghost" data-act="reportMonth" data-d="-1">السابق</button>
