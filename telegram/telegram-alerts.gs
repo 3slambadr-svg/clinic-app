@@ -675,8 +675,14 @@ function runScheduled_() {
     dailyReport_();
     if (dow === '6') periodReport_('تقرير الأسبوع', addDays_(today, -6), today);
     if (dom === '1') {
-      periodReport_('تقرير الشهر', today.slice(0, 7) + '-01', today);
-      if (month === '01') periodReport_('تقرير السنة', today.slice(0, 4) + '-01-01', today);
+      // التقرير الشهري عن الشهر اللي خلص، والسنوي عن السنة اللي خلصت.
+      // قبل كده كانوا من أول الشهر/السنة لليوم نفسه، فيوم 1/1 كان «تقرير السنة» بيطلع عن يوم واحد.
+      const prevMonthEnd = addDays_(today.slice(0, 7) + '-01', -1);
+      periodReport_('تقرير الشهر', prevMonthEnd.slice(0, 8) + '01', prevMonthEnd);
+      if (month === '01') {
+        const prevYear = String(Number(today.slice(0, 4)) - 1);
+        periodReport_('تقرير السنة', prevYear + '-01-01', prevYear + '-12-31');
+      }
     }
     backupWatch_();
   }

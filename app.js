@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.39 · 20261230AG';
+const APP_VERSION = '1.0.40 · 20261231AH';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -2923,7 +2923,8 @@ function viewReports() {
   const todayPayersArr = Object.keys(todayPayers).map(k => todayPayers[k]).sort((x, y) => y.total - x.total);
   const todayPaidTotal = todayPayersArr.reduce((t, x) => t + x.total, 0);
   const monthName = fmtDate(monthStart, { month: 'long' });
-  const mEndKey = state.reportMonthEnd || nowISO.slice(0, 7);
+  // الشهر اللي الرسمة بتنتهي عنده، مقيّد بين أقدم شهر في الداتا والشهر الحالي
+  const mEndKey = clampMonthKey(state.reportMonthEnd);
   const months = monthlySeries(10, mEndKey);
   const periodAct = periodActivity(from, to);
   const periodPatients = periodAct.length;
@@ -3222,12 +3223,27 @@ function addMonthsKey(key, n) {
  * لحد الشهر الحالي. قبل كده كانت نافذة متحركة مالهاش تنقّل، فشهور ٢٠٢٦ كانت هتخرج
  * شهر بشهر ومفيش طريق يرجّع لها (طلب الدكتور ٣١/١٢ ١١:٣٦ م).
  */
-function monthPicker(endKey) {
-  const nowKey = todayISO().slice(0, 7);
+/** أقدم شهر فيه حركة في الداتا — الحد اللي «السابق» بيقف عنده والقايمة بتبدأ منه. */
+function oldestMonthKey() {
   const firstOf = (arr) => arr.map(x => String(x.date || '').slice(0, 7)).filter(Boolean).sort()[0];
   const firsts = [firstOf(realPayments()), firstOf(db.expenses), firstOf(db.visits)].filter(Boolean).sort();
-  const oldest = firsts[0] || nowKey;
-  // «السابق» مسموح يعدّي أقدم شهر فيه بيانات، فالقائمة لازم تفضل فيها الشهر المختار
+  return firsts[0] || todayISO().slice(0, 7);
+}
+/**
+ * مفتاح شهر مقيّد بين أقدم شهر في الداتا والشهر الحالي.
+ * مقارنة نصية عن قصد: '2027-01' مفاتيح ISO مصفّرة، وMath.min/Math.max على نص زي ده بيرجّع NaN.
+ */
+function clampMonthKey(key) {
+  const nowKey = todayISO().slice(0, 7);
+  const v = String(key || nowKey);
+  if (!/^\d{4}-\d{2}$/.test(v)) return nowKey;
+  const oldest = oldestMonthKey();
+  return v > nowKey ? nowKey : v < oldest ? oldest : v;
+}
+function monthPicker(endKey) {
+  const nowKey = todayISO().slice(0, 7);
+  const oldest = oldestMonthKey();
+  // «السابق» مسموح يعدّي أقدم شهر فيه بيانات، فالقايمة لازم تفضل فيها الشهر المختار
   // وإلا القايمة تقف على شهر تاني والرسمة تبقى على شهر مختلف عنها.
   const floor = endKey < oldest ? endKey : oldest;
   const opts = [];
@@ -4892,7 +4908,8 @@ function supplyNextText() {
     const x = new Date(d.getTime() + i * 86400000);
     const day = x.getDay();
     if ((day === 3 || day === 6) && (i > 0 || x.getHours() < 21)) {
-      return (day === 3 ? 'الأربع' : 'السبت') + ' ' + dmy(x.toISOString().slice(0, 10)) + ' الساعة 9 بالليل';
+      // تاريخ محلي مش UTC: toISOString بين 12 و2 بالليل بيرجّع يوم فات
+      return (day === 3 ? 'الأربع' : 'السبت') + ' ' + dmy(todayISO(x)) + ' الساعة 9 بالليل';
     }
   }
   return 'الأربع والسبت الساعة 9 بالليل';
@@ -5844,7 +5861,9 @@ const ACTIONS = {
     const nowKey = todayISO().slice(0, 7);
     const cur = state.reportMonthEnd || nowKey;
     const next = addMonthsKey(cur, Number(el.dataset.d) || 0);
-    state.reportMonthEnd = next > nowKey ? nowKey : next;
+    // ممنوع ننزل تحت أقدم شهر في الداتا: القايمة مابتعرضهوش، فكانت بتوري شهر
+    // تاني والجدول كله أصفار — رقمين متضادين على نفس الشاشة.
+    state.reportMonthEnd = clampMonthKey(next);
     render();
   },
 
