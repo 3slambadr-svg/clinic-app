@@ -968,3 +968,11 @@ body{overscroll-behavior-y:none}
 .mchart-pick{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 6px}
 .mchart-pick select{flex:1;max-width:140px;text-align:center;font-variant-numeric:tabular-nums}
 .mchart-pick .btn{padding:5px 10px;font-size:.78rem}
+
+/* صف الشهر/السنة تحت أزرار الفلاتر: نفس شكل الحبّة، والقائمة نفسها هي اللي بتختار. */
+.rep-month-row{gap:8px}
+.rep-month-row .rep-month-sel{
+  font:inherit; font-size:.86rem; font-variant-numeric:tabular-nums; text-align:center;
+  background:var(--primary); color:#fff; border:0; border-radius:999px;
+  padding:6px 12px; appearance:none; -webkit-appearance:none; cursor:pointer}
+.rep-month-row .rep-month-sel:focus{outline:2px solid var(--primary);outline-offset:2px}

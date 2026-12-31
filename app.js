@@ -2826,7 +2826,16 @@ function reportRange() {
   switch (state.reportPeriod) {
     case 'today': return { from: today, to: today, label: 'النهاردة' };
     case 'week': return { from: addDays(today, -6), to: today, label: 'آخر 7 أيام' };
-    case 'month': return { from: today.slice(0, 8) + '01', to: today, label: 'الشهر ده' };
+    // **«شهر» بقى الشهر اللي الدكتور بيختاره** (طلبه ١/١ ١٢:٠٧ ص: «عاوز اقدر اغير
+    // السنه من هنا من الشهر»). الشهر الحالي زي ما كان (من أوله للنهاردة)؛ وأي شهر
+    // قبله بيتقفل على آخر يوم فيه، فالأرقام كلها بتمشي ورا الاختيار مش الرسمة بس.
+    case 'month': {
+      const key = clampMonthKey(state.reportMonthEnd);
+      const nowKey = today.slice(0, 7);
+      if (key === nowKey) return { from: today.slice(0, 8) + '01', to: today, label: monthKeyLabel(key) };
+      const lastDay = new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)), 0).getDate();
+      return { from: key + '-01', to: key + '-' + String(lastDay).padStart(2, '0'), label: monthKeyLabel(key) };
+    }
     default: return { from: state.reportFrom, to: state.reportTo, label: 'فترة مخصصة' };
   }
 }
@@ -3058,6 +3067,11 @@ function viewReports() {
         `<button class="${state.reportPeriod === k ? 'on' : ''}" data-act="reportPeriod" data-p="${k}">${l}</button>`).join('')}
     </div>
   </div>
+  ${state.reportPeriod === 'month' ? `<div class="seg rep-month-row" style="margin-top:10px">
+    <button data-act="reportMonth" data-d="-1">السابق</button>
+    <select id="reportMonthSel" class="rep-month-sel" aria-label="الشهر والسنة">${monthOptions(mEndKey)}</select>
+    <button data-act="reportMonth" data-d="1"${mEndKey < todayISO().slice(0, 7) ? '' : ' disabled'}>التالي</button>
+  </div>` : ''}
   ${state.reportPeriod === 'custom' ? `<div class="card rep-custom" style="margin-bottom:12px">
     <div class="rep-presets">
       ${[['today', 'النهاردة'], ['yesterday', 'إمبارح'], ['d7', 'آخر 7 أيام'], ['d30', 'آخر 30 يوم']].map(([k, l]) =>
@@ -3124,7 +3138,6 @@ function viewReports() {
     <div class="legend"><span><i style="background:var(--primary)"></i>تحصيل</span><span><i style="background:var(--accent)"></i>مصروفات</span></div>
   </div>` : `<div class="card" style="margin-top:22px">
     <h3>الإيرادات والمصروفات شهريًا</h3>
-    ${monthPicker(mEndKey)}
     <p class="hint" style="margin-top:-4px">آخر 10 شهور، آخرهم ${esc(monthLongLabel(mEndKey))}. الإيراد = اللي اتحصّل فعلاً، والمصروف = المصروفات المسجلة.</p>
     ${monthBars(months)}
     <div class="legend"><span><i style="background:var(--primary)"></i>إيراد</span><span><i style="background:var(--accent)"></i>مصروف</span></div>
@@ -3240,6 +3253,18 @@ function clampMonthKey(key) {
   const oldest = oldestMonthKey();
   return v > nowKey ? nowKey : v < oldest ? oldest : v;
 }
+/** خيارات كل الشهور من أقدم شهر في الداتا للشهر الحالي — للقائمة تحت أزرار الفلاتر. */
+function monthOptions(endKey) {
+  const nowKey = todayISO().slice(0, 7);
+  const oldest = oldestMonthKey();
+  const floor = endKey < oldest ? endKey : oldest;
+  const out = [];
+  let k = nowKey;
+  for (let i = 0; i < 240 && k >= floor; i++) { out.push(k); k = addMonthsKey(k, -1); }
+  if (!out.includes(endKey)) out.push(endKey);
+  return out.map(o => `<option value="${o}"${o === endKey ? ' selected' : ''}>${monthKeyLabel(o)}</option>`).join('');
+}
+
 function monthPicker(endKey) {
   const nowKey = todayISO().slice(0, 7);
   const oldest = oldestMonthKey();
@@ -7071,7 +7096,7 @@ function bindEvents() {
 
   document.addEventListener('change', (e) => {
     if (e.target.closest && e.target.closest('form[data-form=money]')) { moneyPreview(e.target.closest('form[data-form=money]')); return; }
-    if (e.target.matches('[data-act="reportMonthSel"]')) {
+    if (e.target.matches('#reportMonthSel')) {
       state.reportMonthEnd = e.target.value;
       render();
       return;
