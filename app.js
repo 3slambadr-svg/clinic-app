@@ -4765,7 +4765,34 @@ function storePays(storeId) {
 }
 function storePaid(storeId) { return Math.round(sum(storePays(storeId), p => num(p.amount)) * 100) / 100; }
 function storeOpening(storeId) { const s = storeById(storeId); return Math.round((Number(s && s.opening) || 0) * 100) / 100; }
-function storeLeft(storeId) { return Math.round((storeOpening(storeId) - storePaid(storeId)) * 100) / 100; }
+// **مصروفات الاستور** — مصفوفة `buys` جوّه مستند الاستور (طلب الدكتور ٣١/١٢ ٦:٥٠ و٦:٥٤).
+// ليه مش مجموعة جديدة: قواعد فايربيز بتسمح بالكتابة في `stores` لمن عنده «المصروفات»،
+// ومجموعة جديدة كانت هتحتاج تعديل في القواعد. ومفيش مصروف في «المصروفات» لكل مصروف
+// استور — الدفعة هي الفلوس الخارجة، والمصروف ده اللي اتأخر على الدكتور. كده مفيش عدّ مرتين.
+const dayOf = (x) => String(x || '').slice(0, 10);
+function storeBuys(storeId) {
+  const s = storeById(storeId);
+  return Array.isArray(s && s.buys) ? s.buys.filter(b => num(b.amount) > 0) : [];
+}
+function storeToday(storeId) {
+  const t = todayISO();
+  return Math.round(sum(storeBuys(storeId).filter(b => dayOf(b.date) === t), b => num(b.amount)) * 100) / 100;
+}
+// **بحساب اليوم**: «كان عليا» بيتجدد كل يوم — الرصيد اللي فضل بعد آخر دفعة، مش رقم
+// الافتتاح المدفون. «دفعت» مدفوع النهاردة بس، عشان مايتخصمش مرتين.
+function storeCarried(storeId) {
+  const t = todayISO();
+  const beforeBuys = sum(storeBuys(storeId).filter(b => dayOf(b.date) < t), b => num(b.amount));
+  const beforePays = sum(storePays(storeId).filter(p => dayOf(p.date) < t), p => num(p.amount));
+  return Math.round((storeOpening(storeId) + beforeBuys - beforePays) * 100) / 100;
+}
+function storePaidToday(storeId) {
+  const t = todayISO();
+  return Math.round(sum(storePays(storeId).filter(p => dayOf(p.date) === t), p => num(p.amount)) * 100) / 100;
+}
+function storeTotal(storeId) { return Math.round((storeCarried(storeId) + storeToday(storeId)) * 100) / 100; }
+// «يتبقى» = الإجمالي − مدفوع النهاردة. وبكرة «كان عليا» = «يتبقى» بتاع النهاردة.
+function storeLeft(storeId) { return Math.round((storeTotal(storeId) - storePaidToday(storeId)) * 100) / 100; }
 function supplyItems(storeId) { return supplies().filter(s => s.storeId === storeId); }
 function supplyPending(storeId) { return supplies().filter(s => s.storeId === storeId && ((s.status || 'need') === 'need')); }
 function supplyAllPending() { return supplies().filter(s => ((s.status || 'need') === 'need')); }
@@ -4877,13 +4904,16 @@ function viewSupplies() {
       </div>
       ${s.phone ? `<div class="small muted" dir="ltr" style="margin-top:2px">${esc(s.phone)}</div>` : ''}
       ${!can('accounts') ? '' : `<div class="store-money">
-        <div><span>كان عليا</span><b>${plainMoney(storeOpening(s.id))} <small>ج.م</small></b></div>
-        <div><span>دفعت</span><b>${plainMoney(paid)} <small>ج.م</small></b></div>
+        <div><span>كان عليا</span><b>${plainMoney(storeCarried(s.id))} <small>ج.م</small></b></div>
+        <div><span>مصروف اليوم</span><b>${plainMoney(storeToday(s.id))} <small>ج.م</small></b></div>
+        <div><span>الإجمالي</span><b>${plainMoney(storeTotal(s.id))} <small>ج.م</small></b></div>
+        <div><span>دفعت</span><b>${plainMoney(storePaidToday(s.id))} <small>ج.م</small></b></div>
         <div><span>يتبقى</span><b class="${left > 0.001 ? 'due' : ''}">${plainMoney(Math.abs(left))} <small>ج.م</small></b>${left < -0.001 ? '<small class="muted" style="display:block;font-size:.62rem">دفعت زيادة</small>' : ''}</div>
       </div>`}
       <div class="row wrap" style="gap:8px;margin-top:10px">
         ${need.length ? `<button class="btn sm" data-act="sendSupplyWa" data-id="${esc(s.id)}">${waIcon(16)} ابعت الطلب (${need.length})</button>
         <button class="btn soft sm" data-act="supplySent" data-id="${esc(s.id)}">تم الإرسال</button>` : `<span class="muted small">مفيش أصناف مطلوبة</span>`}
+        <button class="btn ghost sm" data-act="newStoreBuy" data-id="${esc(s.id)}">+ مصروف</button>
         <button class="btn ghost sm" data-act="newStorePay" data-id="${esc(s.id)}">+ دفعة</button>
         <button class="btn ghost sm" data-act="storeLog" data-id="${esc(s.id)}">الدفعات (${pays.length})</button>
         ${notArrived.length ? `<button class="btn ghost sm" data-act="supplyAllArrived" data-id="${esc(s.id)}">الكل وصل</button>` : ''}
@@ -4998,14 +5028,43 @@ function storePayModal(storeId) {
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);
 }
+function storeBuyModal(storeId) {
+  const s = storeById(storeId);
+  if (!s) return;
+  openModal('مصروف على ' + s.name, `
+  <form data-form="storeBuy">
+    <input type="hidden" name="storeId" value="${esc(s.id)}">
+    <div class="field-row">
+      <label class="field"><span>المبلغ</span><input name="amount" type="number" step="1" min="1" required inputmode="numeric"></label>
+      ${dateFieldHTML('date', todayISO(), 'التاريخ')}
+    </div>
+    <p class="hint">بيتجمّع على «مصروف اليوم» وعلى «الإجمالي»، و«يتبقى» بينزل بيه. مابيتسجلش مصروف في «المصروفات» — عشان مايتحسبش مرتين مع الدفعة.</p>
+    <div class="modal-foot"><button class="btn" type="submit">حفظ المصروف</button>
+      <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+  </form>`);
+}
+// مصروف استور: بيتضاف لمصفوفة buys على مستند الاستور. مفيش addRec('expenses') هنا عن قصد.
+function addStoreBuy(storeId, amount, date) {
+  const s = storeById(storeId);
+  const val = Math.round((Number(amount) || 0) * 100) / 100;
+  if (!s || val <= 0) return null;
+  const buys = Array.isArray(s.buys) ? s.buys.slice() : [];
+  const row = { id: 'buy-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    amount: val, date: date || todayISO() };
+  buys.push(row);
+  patchRec('stores', storeId, { buys: buys });
+  return row;
+}
 function storeLogModal(storeId) {
   const s = storeById(storeId);
   if (!s) return;
   const pays = storePays(storeId);
   openModal('دفعات ' + s.name, `
     ${!can('accounts') ? '' : `<div class="store-money" style="margin-bottom:10px">
-      <div><span>كان عليا</span><b>${plainMoney(storeOpening(s.id))} <small>ج.م</small></b></div>
-      <div><span>دفعت</span><b>${plainMoney(storePaid(s.id))} <small>ج.م</small></b></div>
+      <div><span>كان عليا</span><b>${plainMoney(storeCarried(s.id))} <small>ج.م</small></b></div>
+      <div><span>مصروف اليوم</span><b>${plainMoney(storeToday(s.id))} <small>ج.م</small></b></div>
+      <div><span>الإجمالي</span><b>${plainMoney(storeTotal(s.id))} <small>ج.م</small></b></div>
+      <div><span>دفعت</span><b>${plainMoney(storePaidToday(s.id))} <small>ج.م</small></b></div>
       <div><span>يتبقى</span><b class="${storeLeft(s.id) > 0.001 ? 'due' : ''}">${plainMoney(Math.abs(storeLeft(s.id)))} <small>ج.م</small></b>${storeLeft(s.id) < -0.001 ? '<small class="muted" style="display:block;font-size:.62rem">دفعت زيادة</small>' : ''}</div>
     </div>`}
     ${pays.length ? `<div class="sup-list">${pays.map(p => `<div class="sup-row">
@@ -5536,6 +5595,7 @@ const ACTIONS = {
       <div class="sup-list" style="margin-top:10px">${stores().map(s2 => `<button class="btn ghost" style="width:100%" data-act="supplyMoveTo" data-id="${esc(it.id)}" data-store="${esc(s2.id)}">${esc(s2.name)}</button>`).join('')}</div>
       <div class="modal-foot"><button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>`);
   },
+  newStoreBuy: (el) => storeBuyModal(el.dataset.id),
   newStorePay: (el) => storePayModal(el.dataset.id),
   storeLog: (el) => storeLogModal(el.dataset.id),
   delStorePay: (el) => { const p2 = (db.storePays || []).find(x => x.id === el.dataset.id); if (!p2) return; if (!confirm('تحذف الدفعة دي والمصروف اللي اتعمل معاها؟')) return; if (p2.expenseId) delRec('expenses', p2.expenseId); delRec('storePays', p2.id); render(); toast('الدفعة والمصروف اتمسحوا'); storeLogModal(p2.storeId); },
@@ -6076,6 +6136,13 @@ const FORMS = {
     const body = { name: String(d.name).trim(), phone: String(d.phone || '').replace(/\s/g, ''), opening: Math.round((Number(d.opening) || 0) * 100) / 100 };
     if (id) patchRec('stores', id, body); else addRec('stores', Object.assign({ createdAt: new Date().toISOString() }, body));
     closeModal(); render(); toast(id ? 'الاستور اتعدّل' : 'الاستور اتضاف');
+  },
+  storeBuy: (form) => {
+    const d = formData(form);
+    const val = Math.round((Number(d.amount) || 0) * 100) / 100;
+    if (val <= 0) return toast('اكتب المبلغ');
+    addStoreBuy(d.storeId, val, d.date || todayISO());
+    closeModal(); render(); toast('المصروف اتسجل على حساب الاستور');
   },
   storePay: (form) => {
     const d = formData(form);
