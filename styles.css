@@ -958,3 +958,8 @@ body{overscroll-behavior-y:none}
   background:var(--surface-2); border-radius:999px; padding:4px 10px; font-size:.8rem; color:var(--muted)}
 /* قراءة الوقت بنظام 12 ساعة تحت خانة الوقت (الخانة نفسها بنظام الموبايل) */
 .time12-hint{display:block; margin-top:4px; font-size:.78rem; color:var(--muted); font-variant-numeric:tabular-nums}
+
+/* ليجند رسمة الشهور: نفس ترتيب وألوان الأعمدة (إيراد / مصروف / ربح أحمر). */
+.mchart-legend{display:flex;gap:14px;justify-content:center;margin-top:8px;color:var(--muted);font-size:.74rem}
+.mchart-legend span{display:inline-flex;align-items:center;gap:5px}
+.mchart-legend i{width:10px;height:10px;border-radius:2px;display:inline-block}

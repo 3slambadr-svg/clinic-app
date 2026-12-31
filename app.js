@@ -3198,7 +3198,8 @@ function monthlySeries(count) {
 function monthBars(months) {
   const W = 340, H = 214, padL = 40, padR = 8, padT = 12, padB = 40;
   const plotH = H - padT - padB, plotW = W - padL - padR;
-  const maxV = Math.max(1, ...months.map(m => Math.max(m.rev, m.exp)));
+  // الربح داخل المقياس كمان، وإلا عموده يطلع بره الرسمة.
+  const maxV = Math.max(1, ...months.map(m => Math.max(m.rev, m.exp, Math.max(0, m.profit))));
   const top = niceMax(maxV);
   const yOf = (v) => padT + plotH - (Math.max(0, v) / top) * plotH;
   const slot = plotW / months.length;
@@ -3211,16 +3212,23 @@ function monthBars(months) {
   }).join('');
   const bars = months.map((m, i) => {
     const cx = padL + slot * i + slot / 2;
-    const xr = cx - bw - 1.5, xe = cx + 1.5;
+    const xr = cx - bw * 1.5 - 2, xe = cx - bw / 2, xp = cx + bw / 2 + 2;
     const hR = Math.max(0, padT + plotH - yOf(m.rev));
     const hE = Math.max(0, padT + plotH - yOf(m.exp));
+    const hp = Math.max(0, padT + plotH - yOf(Math.max(0, m.profit)));
     return `<rect x="${xr}" y="${yOf(m.rev)}" width="${bw}" height="${hR}" rx="2.5" fill="var(--primary)"><title>${m.label}: إيراد ${plainMoney(m.rev)}</title></rect>
       <rect x="${xe}" y="${yOf(m.exp)}" width="${bw}" height="${hE}" rx="2.5" fill="var(--accent)"><title>${m.label}: مصروف ${plainMoney(m.exp)}</title></rect>
+      <rect x="${xp}" y="${yOf(Math.max(0, m.profit))}" width="${bw}" height="${hp}" rx="2.5" fill="var(--danger)"><title>${m.label}: ربح ${plainMoney(m.profit)}</title></rect>
       <text x="${cx}" y="${H - padB + 16}" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="${m.current ? '.95' : '.55'}" font-weight="${m.current ? '700' : '400'}">${m.num}</text>`;
   }).join('');
   return `<svg class="mchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="الإيرادات والمصروفات شهريًا">
     ${grid}${bars}
   </svg>
+  <div class="mchart-legend">
+    <span><i style="background:var(--primary)"></i>إيراد</span>
+    <span><i style="background:var(--accent)"></i>مصروف</span>
+    <span><i style="background:var(--danger)"></i>ربح</span>
+  </div>
   <div class="mchart-cap">الأرقام تحت الأعمدة = رقم الشهر</div>`;
 }
 
@@ -3231,7 +3239,7 @@ function monthTable(months) {
       <td class="mtab-m">${esc(m.label)}</td>
       <td class="num" dir="ltr">${plainMoney(m.rev)}</td>
       <td class="num" dir="ltr">${plainMoney(m.exp)}</td>
-      <td class="num ${m.profit > 0 ? 'pos' : m.profit < 0 ? 'neg' : 'zero'}" dir="auto">${profitText(m.profit)}</td>
+      <td class="num ${m.profit !== 0 ? 'neg' : 'zero'}" dir="auto">${profitText(m.profit)}</td>
       <td class="num" dir="ltr">${m.patients}</td>
     </tr>`).join('')}</tbody></table></div>`;
 }
