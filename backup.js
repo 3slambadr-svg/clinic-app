@@ -64,16 +64,36 @@
   }
 
   /* ---------- التخطيط للاستعادة ---------- */
-  function planRestore(backup, current) {
-    const toSet = [], toDelete = [];
+  /** تاريخ السجل من أي حقل وقت معروف، أو null لو مالوش وقت. */
+  function stampOf(item) {
+    const v = item && (item.createdAt || item.at || item.date || item.takenAt || item.updatedAt);
+    const t = v ? Date.parse(String(v)) : NaN;
+    return isNaN(t) ? null : t;
+  }
+
+  /**
+   * **مفيش حذف لسجل أحدث من النسخة** (المراجع ١/١ ٥:٠٥ ص): قبل كده كل سجل مش موجود
+   * في النسخة كان بيتحذف — يعني استرجاع نسخة قديمة بيمسح كل حاجة اتعملت بعدها (مرضى
+   * جدد، دفعات الشهر كله). دلوقتي بيتحذف بس اللي تاريخه **قبل** وقت النسخة؛ واللي
+   * مالوش تاريخ مابيتحذفش خالص (الحذف مش مكان الشك).
+   */
+  function planRestore(backup, current, backupAt) {
+    const toSet = [], toDelete = [], keptNewer = [];
+    const cut = backupAt ? Date.parse(String(backupAt)) : NaN;
     BACKUP_COLLS.forEach(function (c) {
       const b = backup[c] || [];
       const cur = current[c] || [];
       const bIds = {};
       b.forEach(function (item) { bIds[item.id] = true; toSet.push({ coll: c, id: item.id, data: item }); });
-      cur.forEach(function (item) { if (!bIds[item.id]) toDelete.push({ coll: c, id: item.id }); });
+      cur.forEach(function (item) {
+        if (bIds[item.id]) return;
+        const t = stampOf(item);
+        if (!isNaN(cut) && t !== null && t > cut) { keptNewer.push({ coll: c, id: item.id }); return; }
+        if (t === null) { keptNewer.push({ coll: c, id: item.id }); return; }
+        toDelete.push({ coll: c, id: item.id });
+      });
     });
-    return { toSet: toSet, toDelete: toDelete };
+    return { toSet: toSet, toDelete: toDelete, keptNewer: keptNewer };
   }
 
   function toRotate(list) {
@@ -132,7 +152,8 @@
   }
 
   /* ---------- استعادة ---------- */
-  async function restore(fs, backupId) {
+  async function restore(fs, backupId, opts) {
+    opts = opts || {};
     const meta = await fs.getBackup(backupId);
     if (!meta) throw new Error('النسخة مش موجودة');
     if (meta.complete === false) throw new Error('النسخة دي ما كملتش — ناقصة ومش بتنفع للاسترجاع');
@@ -145,9 +166,29 @@
     const data = await decodePayload(meta.encoding, payload);
     const current = {};
     for (const c of BACKUP_COLLS) current[c] = await fs.listDocs(c);
-    const plan = planRestore(data, current);
+    const plan = planRestore(data, current, meta.takenAt || meta.createdAt);
+
+    // **نسخة أمان قبل أول حذف** (المراجع): الاسترجاع بيمسح سجلات، والنسخة اللي
+    // بترجع ليها ممكن تكون هي نفسها غلط. النسخة دي بتتعمل من الحالة الحالية **قبل**
+    // أي كتابة، فمفيش طريق يضيع بيه الشغل الحالي.
+    let safety = null;
+    if (plan.toDelete.length) {
+      try {
+        const before = await runBackup(fs, { by: (opts.by || '') + ' · قبل استرجاع', app: opts.app || 'clinic-app', clinic: data.clinic || null });
+        safety = (before && before.meta && before.meta.id) || null;
+      } catch (e) {
+        throw new Error('مش قادر أعمل نسخة أمان قبل الحذف — مفيش استرجاع من غيرها: ' + (e.message || e));
+      }
+    }
+
     await fs.applyRestore(plan, data.clinic || null);
-    return { set: plan.toSet.length, deleted: plan.toDelete.length, clinic: data.clinic || null };
+    return {
+      set: plan.toSet.length,
+      deleted: plan.toDelete.length,
+      keptNewer: plan.keptNewer.length,
+      safety: safety,
+      clinic: data.clinic || null
+    };
   }
 
   /* ---------- تلقائي كل 12 ساعة ---------- */
@@ -186,7 +227,8 @@
     const app = root.ClinicApp;
     if (!app || !app.getDB) throw new Error('التطبيق مش جاهز');
     const db = app.getDB();
-    const plan = planRestore(data, db);
+    // نفس الحارس على المسار المحلي: مفيش حذف لسجل أحدث من النسخة.
+    const plan = planRestore(data, db, data.takenAt);
     plan.toDelete.forEach(function (o) {
       db[o.coll] = (db[o.coll] || []).filter(function (x) { return x.id !== o.id; });
     });
@@ -199,7 +241,7 @@
     if (data.clinic) db.clinic = Object.assign({}, data.clinic);
     app.save();
     if (app.render) app.render();
-    return { set: plan.toSet.length, deleted: plan.toDelete.length };
+    return { set: plan.toSet.length, deleted: plan.toDelete.length, keptNewer: plan.keptNewer.length };
   }
 
   root.BackupCore = {

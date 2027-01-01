@@ -953,6 +953,19 @@ function loginHTML() {
 }
 
 /** شروط الباسورد الجديد — نفس الأربعة اللي في التطبيق (طلب الدكتور ١/١ ٥:٠٢ ص). */
+/** نسخة من `db` بدون أي سر: هاشات المستخدمين والـsecrets. */
+function stripSecrets(copy) {
+  try {
+    (copy.users || []).forEach(u => { delete u.salt; delete u.hash; });
+    if (copy.settings) {
+      delete copy.settings.backupSecret;
+      delete copy.settings.driveToken;
+      delete copy.settings.driveRefresh;
+    }
+  } catch (e) { /* نسخة مش متوقعة: بنصدّر زي ما هي */ }
+  return copy;
+}
+
 function pwdProblem(old, fresh, confirm) {
   if (!fresh) return 'اكتب الباسورد الجديد';
   if (String(fresh).length < 8) return 'الباسورد الجديد لازم 8 حروف على الأقل';
@@ -6094,7 +6107,10 @@ const ACTIONS = {
     } catch (e) { toast('الاستعادة فشلت: ' + (e.message || e)); }
   },
   exportJSON: () => {
-    const data = JSON.stringify(db, null, 2);
+    // **الملف المصدَّر مافيهوش أسرار** (جرد ١/١ ٥:٠٥ ص): قبل كده كان بيصدّر `db` كامل —
+    // يعني `users[].salt/hash` و`settings.backupSecret` — والملف ده بيتشير على واتساب
+    // أو يتحفظ في أي مكان. الاستيراد متعوّد على غيابهم (`importFile`).
+    const data = JSON.stringify(stripSecrets(JSON.parse(JSON.stringify(db))), null, 2);
     const blob = new Blob([data], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);

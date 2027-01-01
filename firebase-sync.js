@@ -408,7 +408,12 @@
   /* ---------------- النسخ الاحتياطي ---------------- */
   const backupFs = {
     async listDocs(coll) {
-      const snap = await clinicDoc().collection(coll).get();
+      // **قراية من السيرفر مش من الكاش** قبل أي استرجاع (المراجع ١/١ ٥:٠٥ ص): كاش
+      // Firestore ممكن يكون ورا، والتخطيط بيبني عليه قرار **حذف** — قرار حذف على
+      // بيانات قديمة بيمسح سجلات موجودة في السحابة.
+      let snap;
+      try { snap = await clinicDoc().collection(coll).get({ source: 'server' }); }
+      catch (e) { snap = await clinicDoc().collection(coll).get(); }
       return snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
     },
     async setBackup(meta) {
@@ -448,7 +453,10 @@
       for (let i = 0; i < ops.length; i += CH) {
         const batch = store.batch();
         ops.slice(i, i + CH).forEach(function (o) {
-          if (o.type === 'del') batch.delete(o.ref); else batch.set(o.ref, o.data);
+          // **merge مش set** (المراجع): `set` بيمسح أي حقل مش موجود في النسخة
+          // (زي `perms` جديد أو `pwdV2`)، فالاسترجاع كان بيرجّع المستندات لشكل قديم.
+          if (o.type === 'del') batch.delete(o.ref);
+          else batch.set(o.ref, o.data, { merge: true });
         });
         await batch.commit();
       }
@@ -470,9 +478,18 @@
     return await backupFs.listBackups();
   }
 
+  let restoring = null;
   async function restoreBackup(id) {
     if (!online) throw new Error('مفيش اتصال بالسحابة');
-    return await window.BackupCore.restore(backupFs, id);
+    // **قفل**: استرجاعين مع بعض بيبنوا خطتين على نفس الحالة، والتاني بيمسح اللي
+    // الأول كتبه (المراجع ١/١ ٥:٠٥ ص).
+    if (restoring) throw new Error('فيه استرجاع شغال دلوقتي — استنى لما يخلص');
+    restoring = id;
+    try {
+      return await window.BackupCore.restore(backupFs, id, { by: (authUser && authUser.email) || '' });
+    } finally {
+      restoring = null;
+    }
   }
 
   async function maybeAutoBackup(db, isAdmin) {
