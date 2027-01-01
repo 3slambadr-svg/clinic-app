@@ -372,7 +372,7 @@ let me = null;
 
 function loadDB() {
   try {
-    const raw = localStorage.getItem(dbKey());
+    const raw = secGetText(dbKey());
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     const base = defaultDB();
@@ -403,6 +403,14 @@ const SEC_ERR_KEY = 'clinic_err_log';
 let secCryptoKey = null;
 let secWhy = 'لسه';            // سبب قصير للتشخيص، من غير أي بيانات
 const secChain = {};           // ترتيب كتابات كل مفتاح
+let secNoticeAt = 0;
+let secPlainLogged = false;
+function secNotice() {
+  const now = Date.now();
+  if (now - secNoticeAt < 60000) return;
+  secNoticeAt = now;
+  try { if (typeof toast === 'function') toast('مش قادر أحفظ على الجهاز — المساحة مليانة؟'); } catch (e) {}
+}
 
 function secB64(buf) {
   const b = new Uint8Array(buf); let s = '';
@@ -472,11 +480,11 @@ function secWrite(name, text) {
       return;
     }
     return secSeal(text).then(function (sealed) {
-      try { localStorage.setItem(name + SEC_ENC_SUFFIX, sealed); } catch (e) { secWhy = 'مساحة الجهاز'; return; }
+      try { localStorage.setItem(name + SEC_ENC_SUFFIX, sealed); } catch (e) { secWhy = 'مساحة الجهاز'; secNotice(); return; }
       try { localStorage.removeItem(name); } catch (e) {}
       secWhy = 'ok';
     });
-  }).catch(function () { secWhy = 'فشل التشفير'; });
+  }).catch(function () { secWhy = 'فشل التشفير'; secNotice(); });
   return secChain[name];
 }
 function secRemove(name) {
@@ -534,6 +542,80 @@ function errEntryClean(e) {
   };
 }
 
+
+/* --- مخازن نصية مشفّرة بالمفتاح نفسه ---
+   قاعدة العيادة، نسخة السحابة على الجهاز، الجلسة، نسخة «قبل الاستعادة»، سجل الإشعارات،
+   ونسخ `precloud` القديمة: كلها بقت مشفّرة بنفس المفتاح، والقراءة والكتابة في باقي
+   الملف فاضلة متزامنة على مرآة في الذاكرة. */
+const SEC_PRE_RESTORE_KEY = 'clinic_pre_restore';
+const SEC_NOTIF_LOG_KEY = 'clinic_notif_log_v1';
+const SEC_PRECLOUD = 'clinic_app_db_precloud_';
+const secKeys = {};   // name -> { ready, text, mode: 'enc' | 'plain' }
+
+function secReg(name) {
+  if (!secKeys[name]) secKeys[name] = { ready: false, text: null, mode: 'enc' };
+  return secKeys[name];
+}
+function secGetText(name) {
+  const st = secKeys[name];
+  // مش بنقرا قبل ما نحمّل: قيمة فاضية بدل ما نكتب فوق بيانات لسه ماقريناهاش
+  if (!st || !st.ready) return null;
+  return st.text;
+}
+// بيرجع false لو المخزن لسه ماحمّلش — الكتابة بتترمي بدل ما تمحي اللي على الجهاز
+function secSetText(name, text) {
+  let st = secKeys[name];
+  if (!st) { st = secReg(name); st.ready = true; }   // مفتاح جديد مالوش قديم نحميه
+  if (!st.ready) return false;
+  st.text = text;
+  if (st.mode === 'plain') { try { localStorage.setItem(name, text); } catch (e) { secWhy = 'مساحة الجهاز'; secNotice(); } return true; }
+  secWrite(name, text);
+  return true;
+}
+function secDropText(name) {
+  const st = secReg(name);
+  st.text = null;
+  st.ready = true;
+  secRemove(name);
+}
+// تحميل مفتاح: المشفّر الأول، وإلا النص القديم بيتشفّر ويتفك ويتقارن، وبعد ما يتأكد إنه
+// رجع زي ما هو بالحرف بيتشال. أي خطوة تفشل ⇒ بنسيب النص القديم وبنشتغل بيه (مفيش بيانات بتضيع).
+async function secLoadKey(name) {
+  const st = secReg(name);
+  let blob = null, plain = null;
+  try { blob = localStorage.getItem(name + SEC_ENC_SUFFIX); } catch (e) { blob = null; }
+  if (blob) {
+    try { st.text = await secUnseal(blob); st.ready = true; st.mode = 'enc'; return st; }
+    catch (e) {
+      // المفتاح مش بيفكها (اتغير أو اتمسح): بنحتفظ بالنسخة جانبًا بدل ما نكتب فوقها
+      try {
+        localStorage.setItem(name + SEC_ENC_SUFFIX + '.unreadable', blob);
+        localStorage.removeItem(name + SEC_ENC_SUFFIX);
+      } catch (e2) {}
+    }
+  }
+  try { plain = localStorage.getItem(name); } catch (e) { plain = null; }
+  if (plain == null) { st.text = null; st.ready = true; st.mode = 'enc'; return st; }
+  try {
+    if (!secCryptoKey) throw new Error('no-key');
+    const sealed = await secSeal(plain);
+    const back = await secUnseal(sealed);
+    if (back !== plain) throw new Error('mismatch');
+    localStorage.setItem(name + SEC_ENC_SUFFIX, sealed);
+    localStorage.removeItem(name);
+    st.text = plain; st.ready = true; st.mode = 'enc';
+  } catch (e) {
+    // **الترحيل فشل: بنرجع للنص القديم** — الشغل بيكمل زي الأول بدل ما القاعدة تضيع
+    st.text = plain; st.ready = true; st.mode = 'plain';
+    secWhy = 'ترحيل';
+    if (!secPlainLogged) {
+      secPlainLogged = true;
+      try { logErr('تخزين', 'ترحيل: ' + ((e && e.message) || '')); } catch (e2) {}
+    }
+  }
+  return st;
+}
+
 /* --- مرايا متزامنة: القراءة والكتابة في باقي الملف زي ما هي --- */
 let secOutboxText = null, secOutboxReady = false;
 const secOutboxQueue = [];
@@ -579,11 +661,26 @@ async function secBoot() {
     if (secCryptoKey) secWrite(SEC_ERR_KEY, secErrText);
     pruneErrLog();
   } catch (e) { secErrReady = true; if (secErrText == null) secErrText = '[]'; }
+  // قاعدة العيادة، الجلسة، نسخة ما قبل الاستعادة، سجل الإشعارات، ونسخ precloud القديمة
+  for (const n of [DB_KEY, DB_KEY_CLOUD_CACHE, SESSION_KEY, SEC_PRE_RESTORE_KEY, SEC_NOTIF_LOG_KEY]) {
+    try { await secLoadKey(n); } catch (e) {}
+  }
+  try {
+    const names = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || k.indexOf(SEC_PRECLOUD) !== 0) continue;
+      const base = (k.length > SEC_ENC_SUFFIX.length && k.slice(-SEC_ENC_SUFFIX.length) === SEC_ENC_SUFFIX)
+        ? k.slice(0, -SEC_ENC_SUFFIX.length) : k;
+      if (names.indexOf(base) < 0) names.push(base);
+    }
+    for (const n of names) { try { await secLoadKey(n); } catch (e) {} }
+  } catch (e) {}
   try { refreshOutboxBar(); } catch (e) {}
   // فيه حاجة في الطابور من قبل ما الصفحة تفتح؟ بنحاول نبعتها لو فيه نت
   try { if (readOutbox().length && navigator.onLine) setTimeout(function () { flushOutbox(); }, 800); } catch (e) {}
 }
-secBoot();
+const secReadyPromise = secBoot();
 let saveTimer = null;
 // سجل أخطاء صغير: آخر 20 حاجة فشلت أو اتقفلت، عشان لو حصلت مشكلة على جهاز حد نقدر نشوفها
 const ERR_KEY = 'clinic_err_log';
@@ -627,6 +724,8 @@ function errArabic(kind, msg) {
       return { ar: 'ملخص اليوم ماتنشرش على السحابة (public/digest) — الأجهزة التانية مش هتشوفه.', raw: m };
     case 'إشعارات':
       return { ar: 'الإشعارات على الجهاز ده ماشتغلتش.', raw: m };
+    case 'تخزين':
+      return { ar: 'التشفير على الجهاز مش شغال (مساحة أو متصفح قديم) — الشغل محفوظ على الجهاز من غير تشفير.', raw: m };
     default:
       return { ar: 'حصلت مشكلة: ' + (k || 'حاجة') + '.', raw: m };
   }
@@ -648,6 +747,15 @@ function readErrLog() {
     const a = JSON.parse(secErrText || '[]');
     return Array.isArray(a) ? a.map(errEntryClean).filter(Boolean) : [];
   } catch (e) { return []; }
+}
+// بعد ما قاعدة العيادة تتحمّل، بنعيد تنقية السجل مرة كمان: الترحيل بيحصل قبل ما أسماء
+// المرضى تكون معروفة، فالسطور القديمة كانت هتتشال منها الأرقام والمبالغ بس من غير الأسماء.
+function resealErrLog() {
+  try {
+    errNamesCache = { at: 0, re: null };
+    const arr = readErrLog();
+    if (arr.length) writeErrLog(arr);
+  } catch (e) {}
 }
 function writeErrLog(list) {
   const capped = (list || []).slice(-20);
@@ -973,8 +1081,11 @@ window.ClinicOutbox = { has: outboxHas, isRemove: outboxIsRemove, count: outboxC
 function saveDB(immediate) {
   db.updatedAt = new Date().toISOString();
   const write = () => {
-    try { localStorage.setItem(dbKey(), JSON.stringify(db)); }
-    catch (e) { toast('مش قادر أحفظ على الجهاز — المساحة مليانة؟'); console.error(e); }
+    try {
+      const text = JSON.stringify(db);
+      // مش بنكتب قبل ما المخزن يتحمّل — الحفظ اللي قبل التحميل بيترمي بدل ما يمسح القاعدة
+      if (!secSetText(dbKey(), text)) logErr('تخزين', 'حفظ قبل تحميل المخزن');
+    } catch (e) { toast('مش قادر أحفظ على الجهاز — المساحة مليانة؟'); console.error(e); }
   };
   clearTimeout(saveTimer);
   if (immediate) write(); else saveTimer = setTimeout(write, 120);
@@ -1137,12 +1248,12 @@ function patchClinic(patchObj) {
 
 /* ---------------------------- auth ---------------------------- */
 function sessionGet() {
-  try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { return null; }
+  try { const raw = secGetText(SESSION_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
 }
 function sessionSet(userId) {
-  localStorage.setItem(SESSION_KEY, JSON.stringify({ userId, at: Date.now() }));
+  secSetText(SESSION_KEY, JSON.stringify({ userId, at: Date.now() }));
 }
-function sessionClear() { localStorage.removeItem(SESSION_KEY); }
+function sessionClear() { secDropText(SESSION_KEY); }
 
 function currentUser() {
   if (!me) return null;
@@ -1590,7 +1701,7 @@ async function logout() {
   }
   // **مسح اللي على الجهاز بعد الخروج** (المراجع ١/١ ٥:٠٤ ص) + كاش Firestore نفسه
   // (`clearPersistence`) — من غيره بيانات العيادة تفضل مقروءة على الجهاز بعد الخروج.
-  try { localStorage.removeItem(DB_KEY_CLOUD_CACHE); } catch (e) {}
+  try { secDropText(DB_KEY_CLOUD_CACHE); } catch (e) {}
   try { clearOutboxStore(); } catch (e) {}
   try { if (Cloud.clearLocalPersistence) await Cloud.clearLocalPersistence(); } catch (e) {}
   sessionClear();
@@ -1841,7 +1952,7 @@ async function migrateLocalToCloud(force) {
   try {
     const snap = {};
     sources.forEach(function (src) { snap[src.key] = localStorage.getItem(src.key); });
-    if (Object.keys(snap).length) localStorage.setItem('clinic_app_db_precloud_' + todayISO(), JSON.stringify(snap));
+    if (Object.keys(snap).length) secSetText('clinic_app_db_precloud_' + todayISO(), JSON.stringify(snap));
   } catch (e) {}
 
   toast('بننقل ' + missing.length + ' سجل من بياناتك القديمة…');
@@ -4108,7 +4219,7 @@ function viewSettings() {
       </div>
     </form>
     ${drive.error && !drive.needsReconnect ? `<p class="hint" style="color:var(--danger);margin-top:6px">آخر خطأ: ${esc(drive.error)}</p>` : ''}
-    ${(() => { try { const j = JSON.parse(localStorage.getItem(PRE_RESTORE_KEY) || 'null');
+    ${(() => { try { const j = JSON.parse(secGetText(PRE_RESTORE_KEY) || 'null');
       return j && j.at ? `<div class="alert warn" style="margin-top:8px"><b>استعادة حصلت ${esc(fmtStamp(j.at))}</b><br>
         <span class="small">لو النتيجة مش عاجبتك، تقدر ترجع لبياناتك اللي كانت قبلها.</span><br>
         <button class="btn ghost sm" data-act="driveUndoRestore" style="margin-top:8px">رجوع للوضع قبل الاستعادة</button></div>` : ''; }
@@ -4162,7 +4273,7 @@ let pendingRx = null;
 let oldBanner = null;          // { file, res } لما نلاقي نسخة قديمة جديدة في درايف
 let oldBannerBusy = false;
 const OLD_DISMISS_KEY = 'clinic_old_backup_dismissed';
-const PRE_RESTORE_KEY = 'clinic_pre_restore';
+const PRE_RESTORE_KEY = SEC_PRE_RESTORE_KEY;
 
 function oldImportStamp() {
   return db && db.settings && db.settings.lastOldImportAt ? Date.parse(db.settings.lastOldImportAt) : 0;
@@ -5088,12 +5199,12 @@ function wirePresence() {
 }
 // سجل الإشعارات: كل تنبيه اتقال على الجهاز ده بيتسجل هنا بحالة «مقروء»،
 // والجرس بيعرض السجل ده — مش قايمة مديونيات. العدّاد بتاعه من السجل نفسه.
-const NOTIF_LOG_KEY = 'clinic_notif_log_v1';
+const NOTIF_LOG_KEY = SEC_NOTIF_LOG_KEY;
 function notifLogRead() {
-  try { const a = JSON.parse(localStorage.getItem(NOTIF_LOG_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  try { const a = JSON.parse(secGetText(NOTIF_LOG_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
 }
 function notifLogWrite(list) {
-  try { localStorage.setItem(NOTIF_LOG_KEY, JSON.stringify((list || []).slice(0, 100))); } catch (e) {}
+  try { secSetText(NOTIF_LOG_KEY, JSON.stringify((list || []).slice(0, 100))); } catch (e) {}
 }
 function notifLogAdd(it) {
   if (!it || !it.title) return;
@@ -6674,7 +6785,7 @@ const ACTIONS = {
       // نسخة أمان محلية: دي الطريق للرجوع حتى لو درايف فشل بعد كده
       try {
         const snap = window.BackupCore.snapshotFromDB(db);
-        localStorage.setItem(PRE_RESTORE_KEY, JSON.stringify({ at: new Date().toISOString(), snap: snap }));
+        secSetText(PRE_RESTORE_KEY, JSON.stringify({ at: new Date().toISOString(), snap: snap }));
       } catch (e) {}
       try { await window.DriveSync.backupNow(); } catch (e) {}
       toast('بيسترجع…');
@@ -6685,7 +6796,7 @@ const ACTIONS = {
   },
   driveUndoRestore: async () => {
     let j = null;
-    try { j = JSON.parse(localStorage.getItem(PRE_RESTORE_KEY) || 'null'); } catch (e) { j = null; }
+    try { j = JSON.parse(secGetText(PRE_RESTORE_KEY) || 'null'); } catch (e) { j = null; }
     if (!j || !j.snap) return toast('مفيش وضع محفوظ للرجوع');
     if (!confirm('هرجّع بياناتك زي ما كانت قبل الاستعادة. نكمل؟')) return;
     try {
@@ -6693,7 +6804,7 @@ const ACTIONS = {
       let r;
       if (window.Cloud && Cloud.online) r = await Cloud.applySnapshot(snap);
       else r = window.BackupCore.applyToLocalDB(snap);
-      localStorage.removeItem(PRE_RESTORE_KEY);
+      secDropText(PRE_RESTORE_KEY);
       toast('رجعت زي ما كانت: ' + r.set + ' سجل');
       render();
     } catch (e) { toast('الرجوع فشل: ' + (e.message || e)); }
@@ -6724,10 +6835,10 @@ const ACTIONS = {
   resetAll: () => {
     if (!confirm('ده هيمسح كل بيانات العيادة من الجهاز. متأكد؟')) return;
     if (!confirm('آخر تأكيد: مسح نهائي؟')) return;
-    localStorage.removeItem(DB_KEY);
-    localStorage.removeItem(DB_KEY_CLOUD_CACHE);
+    secDropText(DB_KEY);
+    secDropText(DB_KEY_CLOUD_CACHE);
     localStorage.removeItem('clinic_migrated_v1');
-    localStorage.removeItem(SESSION_KEY);
+    secDropText(SESSION_KEY);
     location.reload();
   }
 };
@@ -7848,9 +7959,12 @@ function applyMotion() {
   } catch (e) { return 'c'; }
 }
 
-function init() {
+async function init() {
+  // **قاعدة العيادة بقت مشفّرة**: لازم تتفك الأول قبل أي قراءة، وإلا كنا هنكتب فوقها بقاعدة فاضية
+  try { await secReadyPromise; } catch (e) {}
   db = loadDB();
   if (!db) { db = defaultDB(); saveDB(true); }
+  try { resealErrLog(); } catch (e) {}
   applyTheme();
   try { applyMotion(); } catch (e) {}
   me = sessionGet();
@@ -8036,7 +8150,13 @@ function init() {
   setInterval(function () {
     if (document.visibilityState === 'visible' && db && currentUser()) rolloverTick();
   }, 5 * 60 * 1000);
-  window.addEventListener('beforeunload', () => { if (db) { try { localStorage.setItem(dbKey(), JSON.stringify(db)); } catch (e) {} } });
+  // الكتابة المشفّرة غير متزامنة: بنفلّش أي تعديل معلّق أول ما الصفحة تتخفي أو تتقفل،
+  // عشان آخر تعديل ما يضيعش في الـ120 مللي اللي بين الحفظ والكتابة.
+  window.addEventListener('beforeunload', () => { if (db) { try { saveDB(true); } catch (e) {} } });
+  window.addEventListener('pagehide', () => { if (db) { try { saveDB(true); } catch (e) {} } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && db) { try { saveDB(true); } catch (e) {} }
+  });
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
