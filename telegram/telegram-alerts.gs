@@ -160,7 +160,9 @@ function fsQuery_(coll, field, op, value, limit) {
   for (let i = 0; i < rows.length; i++) {
     const d = rows[i].document;
     if (!d) continue;
-    out.push({ id: String(d.name).split('/').pop(), f: d.fields || {} });
+    // `u` = وقت آخر تعديل على المستند في السيرفر. محتاج في كتابة الترحيل عشان
+    // `currentDocument.updateTime` = قارن-ثم-اكتب حقيقي (١/١).
+    out.push({ id: String(d.name).split('/').pop(), f: d.fields || {}, u: d.updateTime || '' });
   }
   return out;
 }
@@ -711,6 +713,10 @@ function tick() {
     pollEvents_();
     backupTick_();
     runScheduled_();
+    // الترحيل من السيرفر (١/١): بينادي كل دورة، والعلامة (`rollover/state`) بتخليه
+    // مرة واحدة في اليوم. الفشل هنا مايقفش الدورة: التنبيهات والنسخ أهم من الترحيل،
+    // والترحيل هيعيد في الدورة الجاية لأن العلامة ماتكتبتش.
+    try { rolloverServer(); } catch (e) { noteError_('الترحيل', e); }
     pSet_('lastOk', Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm'));
     pSet_('failCount', '0');
   } catch (e) {
@@ -790,6 +796,191 @@ function testCleanup() {
     Logger.log('مسح ' + d.id + ' → ' + res.getResponseCode());
   });
   Logger.log('عدد اللي اتمسح: ' + docs.length);
+}
+
+// ======================= الترحيل من السيرفر (١/١) =======================
+/**
+ * ترحيل الحجوزات والمتابعات **مرة واحدة في اليوم بتاريخ السيرفر**، بدل ما كل تليفون
+ * يحسب «النهاردة» من ساعته.
+ *
+ * ليه: الترحيل على العميل معناه إن التاريخ بيتحسب من ساعة الجهاز، وجهاز ساعته مقدّمة
+ * أو مرآته قديمة بيكتب تاريخ غلط — ده اللي عمل «حجوزات بتقفز» (٢٩/١٢) واللي لسه
+ * مقاس في الهارنس (`ROLL-LIMIT`). السيرفر عنده ساعة واحدة، ومفيش جهاز بيغلبها.
+ *
+ * الشكل:
+ *  - الحجز «محجوز» وتاريخه فات → بيتنقل لـ`today` بتاع السيرفر (نفس قاعدة الصفحة).
+ *  - المتابعة → خطوة **يوم واحد** ومرة واحدة في اليوم (`rolledAt`)، نفس قراره ٢٩/١٢.
+ *  - كل كتابة **قارن-ثم-اكتب**: `currentDocument.updateTime` من القراية. لو جهاز كتب
+ *    في نفس اللحظة، فايرستور بيرفض (409) والتالي بياخد دوره في الدورة الجاية.
+ *  - مستند العلامة `rollover/state` فيه تاريخ آخر ترحيل: الشغل مرة واحدة في اليوم،
+ *    ولو حصلت الدورة مرتين في نفس اليوم التانية بتلاقي العلامة وتخرج.
+ *  - سطر في سجل الأحداث كل مرة (`rollover_server`)، وفيه عدد اللي اتحوّل واللي فشل —
+ *    عشان «اشتغل ولا لأ» تبقى إجابة مقروءة مش تخمين.
+ *
+ * **التشغيل:** بينادى من `tick()` كل دورة، والعلامة بتمنع التكرار. يعني مفيش تريجر
+ * جديد، ولو السكريبت وقف (تريجر اتفصل، حصة خلصت) أول دورة ترجع بتلحق اللي فات.
+ *
+ * **قبل ما يتفتح على الأجهزة:** لازم `settings.rolloverOnServer = true` في مستند
+ * العيادة، وإلا كل جهاز هيفضل يرحّل بنفسه (والسيرفر بيرحّل كمان = كتابتين).
+ */
+const ROLL_MARKER = 'rollover/state';
+const ROLL_MAX_BOOKINGS = 500;
+
+/** قراية مستند واحد، و`null` لو مش موجود (404 مش خطأ هنا). */
+function fsGetOrNull_(path) {
+  const res = UrlFetchApp.fetch(fsBase_() + '/' + path, {
+    method: 'get',
+    muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }
+  });
+  const code = res.getResponseCode();
+  if (code === 404) return null;
+  if (code >= 300) throw new Error('فايرستور (' + code + '): ' + res.getContentText().slice(0, 200));
+  return JSON.parse(res.getContentText());
+}
+
+/** حقول النقلة زي ما التطبيق والصفحة بيكتبوها بالحرف. */
+function rollFields_(date, origDate, rollFrom, rollCount, at) {
+  return {
+    date: { stringValue: String(date) },
+    origDate: { stringValue: String(origDate || date) },
+    rollFrom: { stringValue: String(rollFrom) },
+    rollCount: { integerValue: String(rollCount) },
+    rolledAt: { stringValue: at },
+    updatedBy: { stringValue: 'server' },
+    updatedAt: { stringValue: at }
+  };
+}
+
+/**
+ * تعديل جزئي بشرط `updateTime` = قارن-ثم-اكتب.
+ * بيرجّع كود الرد: 200 = اتكتب، 409 = حد كتب قبلك (تخطّي)، غيره = فشل.
+ */
+function rollPatch_(coll, id, fields, updateTime) {
+  const mask = Object.keys(fields).map(function (k) {
+    return 'updateMask.fieldPaths=' + encodeURIComponent(k);
+  }).join('&');
+  const url = fsBase_() + '/' + CLINIC + '/' + coll + '/' + id + '?' + mask +
+    (updateTime ? '&currentDocument.updateTime=' + encodeURIComponent(updateTime) : '');
+  const res = UrlFetchApp.fetch(url, {
+    method: 'patch',
+    contentType: 'application/json',
+    muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+    payload: JSON.stringify({ fields: fields })
+  });
+  return res.getResponseCode();
+}
+
+/** سطر في سجل الأحداث — بنفس شكل مستند التطبيق، عشان يقرا في نفس السجل. */
+function auditServer_(kind, note, targetId, targetName) {
+  try {
+    const now = Date.now();
+    const fields = {
+      kind: { stringValue: kind },
+      at: { integerValue: String(now) },
+      byUid: { stringValue: 'server' },
+      by: { stringValue: 'السيرفر' },
+      session: { stringValue: 'server' },
+      seq: { integerValue: String(now % 1000000) },
+      screen: { stringValue: 'rollover' },
+      targetId: { stringValue: targetId || '' },
+      targetName: { stringValue: targetName || '' },
+      note: { stringValue: note || '' }
+    };
+    UrlFetchApp.fetch(fsBase_() + '/' + CLINIC + '/audit', {
+      method: 'post',
+      contentType: 'application/json',
+      muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+      payload: JSON.stringify({ fields: fields })
+    });
+  } catch (e) { Logger.log('سجل الترحيل: ' + e.message); }
+}
+
+/** كتابة علامة اليوم — بس لما كل حاجة تنجح، وإلا الدورة الجاية تعيد. */
+function rollMark_(today, at, moved) {
+  const fields = {
+    date: { stringValue: today },
+    at: { stringValue: at },
+    moved: { integerValue: String(moved) }
+  };
+  const res = UrlFetchApp.fetch(fsBase_() + '/' + CLINIC + '/rollover?documentId=state', {
+    method: 'post',
+    contentType: 'application/json',
+    muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+    payload: JSON.stringify({ fields: fields })
+  });
+  return res.getResponseCode();
+}
+
+/**
+ * الدورة نفسها. بترجّع `{date, skipped, moved, failed}` — وبتتنده من `tick()`.
+ * `DRY` (تشغيل تجريبي) بيطبع اللي هيتعمل من غير أي كتابة.
+ */
+function rolloverServer() {
+  const today = todayKey_();
+  const at = new Date().toISOString();
+  const marker = fsGetOrNull_(CLINIC + '/' + ROLL_MARKER);
+  if (marker && fv_(marker.fields, 'date') === today) {
+    return { date: today, skipped: true, moved: 0, failed: 0 };
+  }
+
+  let moved = 0;
+  let raced = 0;
+  const failed = [];
+
+  // الحجوزات: «محجوز» وتاريخه فات → للنهاردة بتاع السيرفر.
+  let bookings = [];
+  try {
+    bookings = fsQuery_('bookings', 'status', 'EQUAL', { stringValue: 'booked' }, ROLL_MAX_BOOKINGS);
+  } catch (e) { failed.push('bookings: ' + e.message); }
+  bookings.forEach(function (d) {
+    const date = fv_(d.f, 'date');
+    if (!date || String(date) >= today) return;
+    const count = Number(fv_(d.f, 'rollCount')) || 0;
+    const fields = rollFields_(today, fv_(d.f, 'origDate') || date, date, count + 1, at);
+    try {
+      const code = rollPatch_('bookings', d.id, fields, d.u);
+      if (code === 200) moved++;
+      else if (code === 409) raced++;
+      else failed.push('bookings/' + d.id + ': ' + code);
+    } catch (e) { failed.push('bookings/' + d.id + ': ' + e.message); }
+  });
+
+  // المتابعات: خطوة يوم واحد، مرة واحدة في اليوم.
+  let followUps = [];
+  try { followUps = fsList_('followups', 2000); } catch (e) { failed.push('followups: ' + e.message); }
+  followUps.forEach(function (d) {
+    const due = fv_(d.f, 'date');
+    if (!due || String(due) >= today) return;
+    if (fv_(d.f, 'done') === true || fv_(d.f, 'cancelled') === true) return;
+    const rolledAt = String(fv_(d.f, 'rolledAt') || '');
+    if (rolledAt.slice(0, 10) === today) return;   // اتنقلت النهاردة خلاص
+    const count = Number(fv_(d.f, 'rollCount')) || 0;
+    const next = addDays_(String(due), 1);
+    const fields = rollFields_(next, fv_(d.f, 'origDate') || due, due, count + 1, at);
+    try {
+      const code = rollPatch_('followups', d.id, fields, d.u);
+      if (code === 200) moved++;
+      else if (code === 409) raced++;
+      else failed.push('followups/' + d.id + ': ' + code);
+    } catch (e) { failed.push('followups/' + d.id + ': ' + e.message); }
+  });
+
+  const note = moved + ' اتحوّل' + (raced ? ' · ' + raced + ' سبقنا عليه جهاز' : '') +
+    (failed.length ? ' · فشل ' + failed.length + ': ' + failed.slice(0, 3).join(' | ') : '');
+  if (DRY) {
+    Logger.log('--- ترحيل (تجريبي) ' + today + ': ' + note);
+    return { date: today, skipped: false, moved: moved, failed: failed.length };
+  }
+  auditServer_(failed.length ? 'rollover_server_partial' : 'rollover_server', note);
+  // العلامة بتتكتب بس لو مفيش فشل **ومفيش سباق**: 409 معناه جهاز كتب في نفس اللحظة،
+  // والحجز ممكن يكون لسه محتاج نقلة — الدورة الجاية بعد دقيقة بتحاول تاني.
+  if (!failed.length && !raced) rollMark_(today, at, moved);
+  Logger.log('ترحيل السيرفر ' + today + ': ' + note);
+  return { date: today, skipped: false, moved: moved, failed: failed.length };
 }
 
 // ======================= التركيب =======================
