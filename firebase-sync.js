@@ -22,6 +22,8 @@
   // أي مجموعة وصلت من السحابة مرة واحدة على الأقل — عشان الشاشة تعرف الفرق بين
   // «مفيش دفعات» و«الدفعات لسه ما نزلتش»
   const loadedColls = {};
+  // المجموعات اللي وصل أول snapshot بتاعها في الجلسة دي (لعدّاد القراءات)
+  const readSeen = {};
 
   function loadScript(src) {
     return new Promise((resolve, reject) => {
@@ -249,6 +251,12 @@
             v.id = d.id;
             return v;
           });
+          // **عدّاد القراءات**: أول snapshot = كل مستندات المجموعة، وبعده = اللي اتغيّر بس.
+          try {
+            const first = !readSeen[c];
+            readSeen[c] = true;
+            noteReads(c, first ? snap.docs.length : snap.docChanges().length, first);
+          } catch (e) {}
           // بنحط السحابة، وبعدها بنرجّع أي سجل محلي لسه بيتكتب (مش موجود في الـ snapshot)
           const byId = {};
           // الحذف اللي لسه ما وصلش السحابة: منرجّعش السجل من السحابة كأنه موجود
@@ -374,6 +382,42 @@
       .then(function () { return true; })
       .catch(function (e) { lastError = e.message; return false; });
   }
+  /**
+   * **عدّاد القراءات** (المراجع ١/١ ٦:٠٠ ص): كل مستند بيوصل من فايربيج بيتحسب هنا —
+   * وده بالظبط اللي فايربيج بتحاسبه (قراءة لكل مستند، مش لكل طلب). الأرقام بتتجمّع في
+   * الذاكرة وبتتكتب كل دقيقة في مستند العيادة (`reads_<التاريخ>`)، فيبقى عندنا رقم من
+   * الجهاز نفسه بدل التخمين. الكتابة على مستند العيادة = صلاحية الأدمن، ومفيش مجموعة
+   * جديدة (القواعد مابتسمحش بمجموعة جديدة من غير نشر).
+   */
+  const readStats = { day: '', byColl: {}, opens: 0, syncs: 0, flushes: 0 };
+  function todayKey() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function noteReads(coll, n, firstSnapshot) {
+    if (!n) return;
+    const day = todayKey();
+    if (readStats.day !== day) { readStats.day = day; readStats.byColl = {}; readStats.opens = 0; readStats.syncs = 0; readStats.flushes = 0; }
+    readStats.byColl[coll] = (readStats.byColl[coll] || 0) + n;
+    if (firstSnapshot) readStats.syncs++;
+  }
+  function flushReadStats() {
+    if (!online || !authUser) return;
+    const day = todayKey();
+    if (readStats.day !== day) { readStats.day = day; readStats.byColl = {}; readStats.opens = 0; readStats.syncs = 0; readStats.flushes = 0; }
+    const total = Object.keys(readStats.byColl).reduce(function (t, k) { return t + readStats.byColl[k]; }, 0);
+    if (!total && !readStats.opens) return;
+    const body = { ['reads_' + day]: firebase.firestore.FieldValue.increment(total) };
+    // التفصيل لكل مجموعة، عشان نعرف مين اللي بياكل القراءات
+    Object.keys(readStats.byColl).forEach(function (c) {
+      body['reads_' + day + '_' + c] = firebase.firestore.FieldValue.increment(readStats.byColl[c]);
+    });
+    body['syncs_' + day] = firebase.firestore.FieldValue.increment(readStats.syncs);
+    body['opens_' + day] = firebase.firestore.FieldValue.increment(readStats.opens);
+    readStats.byColl = {}; readStats.syncs = 0; readStats.opens = 0; readStats.flushes++;
+    clinicDoc().set(body, { merge: true }).catch(function (e) { lastError = e.message; });
+  }
+
   function writeClinic(patchObj) {
     if (!online) return;
     clinicDoc().set(patchObj, { merge: true }).catch(function (e) { lastError = e.message; });
@@ -411,7 +455,7 @@
   /* ---------------- حضور المساعدين ---------------- */
   // مستند صغير لكل حساب: {online, at} — بيتكتب مرة في الدقيقة والتطبيق مفتوح بس،
   // ولما التاب يتقفل أو يخفى بيتكتب offline على طول.
-  let presenceTimer = null, presenceUnsub = null, presenceStarted = false;
+  let presenceTimer = null, presenceUnsub = null, presenceStarted = false, readStatsTimer = null;
   function presenceDoc(uid) { return clinicDoc().collection('presence').doc(uid); }
   function presenceBeat(profile, visible) {
     if (!ENABLED || !authUser) return;
@@ -431,6 +475,11 @@
       if (!authUser) return;
       presenceStarted = true;
       presenceBeat(profile, document.visibilityState === 'visible');
+      // فتحة جديدة + بدء كتابة العدّاد كل دقيقة (واحدة في اليوم لكل جهاز).
+      readStats.opens++;
+      clearInterval(readStatsTimer);
+      readStatsTimer = setInterval(flushReadStats, 60000);
+      window.addEventListener('pagehide', function () { flushReadStats(); });
       clearInterval(presenceTimer);
       // **نبضة الحضور كل ٥ دقايق بدل ٦٠ ثانية** (المراجع ١/١ ٥:٢٨ ص). كل نبضة =
       // كتابة عند الكاتب + قراءة عند كل جهاز مفتوح عنده اشتراك على `presence`.
