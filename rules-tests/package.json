@@ -1,0 +1,11 @@
+{
+  "name": "clinic-rules-tests",
+  "private": true,
+  "description": "اختبارات firestore.rules على محاكي محلي — من غير اعتماديات",
+  "scripts": {
+    "test": "node run.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
