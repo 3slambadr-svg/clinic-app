@@ -155,6 +155,11 @@
     // opts.money = هل الحساب عنده صلاحية «الحسابات»؟ لو لأ، مجموعات الفلوس ما تتطلبش.
     const money = !(opts && opts.money === false);
     activeColls = money ? COLLS.slice() : COLLS.filter(function (c) { return MONEY_COLLS.indexOf(c) < 0; });
+    // **`users` للأدمن بس** (وكيل القواعد ١/١ ٥:١٨ ص): قواعد `users` بقت للأدمن وصاحب
+    // المستند، والمساعد كان بيعمل onSnapshot على المجموعة كلها فياخد permission-denied
+    // و`db.users` تفضل فاضية عنده. الدخول نفسه مش بيتأثر — المستند بيتقرا لوحده.
+    const admin = !!(opts && opts.admin === true);
+    if (!admin) activeColls = activeColls.filter(function (c) { return c !== 'users'; });
     return new Promise(function (resolve) {
       unsubs.forEach(function (f) { try { f(); } catch (e) {} });
       unsubs = [];

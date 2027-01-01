@@ -1634,7 +1634,8 @@ async function enterCloudApp() {
   }
   clearInterval(pendingTimer);
   me.doc = mine;
-  await Cloud.startSync(db, () => { if (!$('#app').hidden) { rolloverTick({ render: false }); render(); } }, { money: can('accounts') });
+  // admin: قايمة `users` بقت بتتنزّل للأدمن بس (قواعد ١/١). المساعد بيقرا مستنده هو.
+  await Cloud.startSync(db, () => { if (!$('#app').hidden) { rolloverTick({ render: false }); render(); } }, { money: can('accounts'), admin: (currentUser() || {}).role === 'admin' });
   try { if (Cloud.startPresence) Cloud.startPresence({ name: (me.doc && me.doc.name) || (currentUser() && currentUser().name) || '' }); } catch (e) {}
   await showApp();
 }
