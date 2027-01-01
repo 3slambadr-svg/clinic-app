@@ -54,6 +54,12 @@ service cloud.firestore {
         && moneyOk(d.get('amount', 0));
     }
 
+    // الخصم ما يبقاش أكبر من السعر: خصم ٦٠٠ على زيارة ٥٠٠ معناه رصيد بالسالب
+    // (المريض بيبقى ليه فلوس عند العيادة) — كتابة غلط أو تصفير رصيد بخصم.
+    function discountOk(d) {
+      return d.get('discount', 0) <= d.get('price', 0);
+    }
+
     // بنود الخدمة لازم تطابق المبلغ اللي في المستند: الصفحة بتحسب الخصم من
     // فرق البنود عن السعر، فبند مسعّر ٥٠٠ ومستند سعره صفر = خصم ٥٠٠ كامل،
     // وده كان باب لتسجيل خدمة ببلاش من غير صلاحية «الحسابات».
@@ -177,10 +183,10 @@ service cloud.firestore {
         allow read: if can(cid, 'book') || can(cid, 'checkin') || can(cid, 'patients');
         // الحجز بيحمل السعر اللي الزيارة بتاخده منه، فالحجز هو نفس باب الزيارة:
         // عضو من غير «الحسابات» بيسجّل حجز بسعر القايمة بالحرف، أو من غير سعر خالص.
-        allow create: if (can(cid, 'accounts') && moneyFieldsOk(request.resource.data))
+        allow create: if (can(cid, 'accounts') && moneyFieldsOk(request.resource.data) && discountOk(request.resource.data))
           || ((can(cid, 'book') || can(cid, 'checkin')) && pricedFromList(cid, request.resource.data));
         // والتعديل مابيلمسش الفلوس: الحالة والتاريخ والكلام يتغيروا، والسعر والخصم لأ.
-        allow update: if (can(cid, 'accounts') && moneyFieldsOk(request.resource.data)) || (
+        allow update: if (can(cid, 'accounts') && moneyFieldsOk(request.resource.data) && discountOk(request.resource.data)) || (
           (can(cid, 'book') || can(cid, 'checkin'))
           && request.resource.data.get('price', 0) == resource.data.get('price', 0)
           && request.resource.data.get('discount', 0) == resource.data.get('discount', 0)
@@ -194,9 +200,9 @@ service cloud.firestore {
       // الشرطين منقولين بالحرف من قواعد bookings اللي فوق.
       match /bookingBrief/{id} {
         allow read: if can(cid, 'book') || can(cid, 'checkin') || can(cid, 'patients');
-        allow create: if (can(cid, 'accounts') && moneyFieldsOk(request.resource.data))
+        allow create: if (can(cid, 'accounts') && moneyFieldsOk(request.resource.data) && discountOk(request.resource.data))
           || ((can(cid, 'book') || can(cid, 'checkin')) && pricedFromList(cid, request.resource.data));
-        allow update: if (can(cid, 'accounts') && moneyFieldsOk(request.resource.data)) || (
+        allow update: if (can(cid, 'accounts') && moneyFieldsOk(request.resource.data) && discountOk(request.resource.data)) || (
           (can(cid, 'book') || can(cid, 'checkin'))
           && request.resource.data.get('price', 0) == resource.data.get('price', 0)
           && request.resource.data.get('discount', 0) == resource.data.get('discount', 0)
@@ -231,14 +237,14 @@ service cloud.firestore {
         // الإنشاء محتاج «الحسابات»: الزيارة هي اللي بتحدد المبلغ اللي على المريض.
         // عضو من غير «الحسابات» بيسجّل زيارة بسعر القايمة بالحرف أو من غير سعر خالص،
         // ومن غير خصم.
-        allow create: if (can(cid, 'accounts') && moneyFieldsOk(request.resource.data))
+        allow create: if (can(cid, 'accounts') && moneyFieldsOk(request.resource.data) && discountOk(request.resource.data))
           || (isMember(cid) && pricedFromList(cid, request.resource.data));
         // (١/١/٢٠٢٧) التعديل: الفلوس في حدود، أو المستند القديم اللي فيه رقم بره الحدود
         // بيتكتب زي ما هو (استرجاع نسخة احتياطية أو تعديل ملاحظة). فيه ١٩ زيارة قديمة
         // من أول نسخة سعرها سالب (سطور خصم قديمة) — من غير الاستثناء ده استرجاع النسخة
         // الاحتياطية كان هيقع عليها.
         allow update: if can(cid, 'accounts') && (
-          moneyFieldsOk(request.resource.data)
+          (moneyFieldsOk(request.resource.data) && discountOk(request.resource.data))
           || (request.resource.data.get('price', 0) == resource.data.get('price', 0)
             && request.resource.data.get('discount', 0) == resource.data.get('discount', 0))
         );
