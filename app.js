@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.42 · 20270101B';
+const APP_VERSION = '1.0.43 · 20270101C';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -929,11 +929,25 @@ function applyTheme() {
 function showLock() {
   $('#lock').hidden = false; $('#app').hidden = true;
   const body = $('#lock-body');
+  // **الجهاز اللي عليه علامة «وضع محلي» مايتقفلش نهائي** (المراجع ١/١ ٥:٤٥ ص):
+  // `cloudEnabled()` بترجع false، والدخول بالباسورد اتقفل، والمخرج الوحيد كان جوه
+  // الإعدادات — يعني مستحيل. الزرار ده بيمسح العلامة ويعيد التحميل.
+  if (localMode()) {
+    body.innerHTML = localModeLockHTML();
+    return;
+  }
   if (!db || !db.users.length) {
     body.innerHTML = setupWizardHTML();
   } else {
     body.innerHTML = loginHTML();
   }
+}
+
+function localModeLockHTML() {
+  return `
+  <h2 style="font-size:1.05rem;margin-bottom:8px">الجهاز ده متسجل «وضع محلي»</h2>
+  <p class="muted small" style="margin-bottom:14px">الدخول بقى بحساب العيادة، والوضع المحلي اتقفل.</p>
+  <button class="btn block" type="button" data-act="leaveLocalMode">شغّل السحابة على الجهاز ده</button>`;
 }
 
 function setupWizardHTML() {
@@ -1015,6 +1029,8 @@ function showForcedPassword() {
         <p class="hint">8 حروف على الأقل · حروف وأرقام · مختلف عن القديم</p>
         <p class="hint pwdv2-err" hidden></p>
         <button class="btn block" type="submit">احفظ الباسورد</button>
+        <button class="btn ghost block" type="button" data-act="pwdReset" style="margin-top:8px">ابعتلي لينك تغيير الباسورد</button>
+        <button class="btn ghost block" type="button" data-act="pwdLater" style="margin-top:8px">كمّل من غير ما تغيّر دلوقتي</button>
       </form>
     </div>`;
   document.body.appendChild(el);
@@ -1034,6 +1050,36 @@ function dropLegacyUserWrites() {
     localStorage.setItem('clinic_outbox_v1', JSON.stringify(kept));
     if (typeof refreshOutboxBar === 'function') refreshOutboxBar();
   } catch (e) { /* طابور تالف: مفيش حاجة تتشال */ }
+}
+
+/** علامة «التغيير لسه مطلوب» على الجهاز — الشريط اللي فوق بيقراها. */
+function pwdPendingKey(uid) { return 'pwdv2_pending_' + uid; }
+function markPwdPending() {
+  const u = currentUser();
+  if (u) { try { localStorage.setItem(pwdPendingKey(u.id), '1'); } catch (e) {} }
+  showPwdPendingBar();
+}
+function clearPwdPending() {
+  const u = currentUser();
+  if (u) { try { localStorage.removeItem(pwdPendingKey(u.id)); } catch (e) {} }
+  const bar = $('#pwdpending');
+  if (bar) bar.remove();
+}
+function showPwdPendingBar() {
+  const u = currentUser();
+  if (!u) return;
+  let pending = false;
+  try { pending = localStorage.getItem(pwdPendingKey(u.id)) === '1'; } catch (e) { pending = false; }
+  const old = $('#pwdpending');
+  if (!pending) { if (old) old.remove(); return; }
+  if (old) return;
+  const bar = document.createElement('div');
+  bar.id = 'pwdpending';
+  bar.className = 'pwdpending';
+  bar.innerHTML = '<span>الباسورد القديم لسه شغال — لازم تغيّره</span>' +
+    '<button class="btn sm" type="button" data-act="pwdOpen">غيّره دلوقتي</button>';
+  const app = $('#app');
+  if (app) app.appendChild(bar);
 }
 
 function pwdGateNeeded() {
@@ -1312,6 +1358,9 @@ async function logout() {
   try { if (Cloud.clearLocalPersistence) await Cloud.clearLocalPersistence(); } catch (e) {}
   sessionClear();
   me = null;
+  // **الذاكرة تتفضّى كمان** (المراجع ١/١ ٥:٤٥ ص): كانت بتفضل شايلة بيانات العيادة بعد
+  // الخروج لحد ما الصفحة تتعملها إعادة تحميل.
+  db = defaultDB();
   showCloudAuth();
 }
 
@@ -1641,6 +1690,7 @@ async function showApp() {
   // كان جوه `startApp`، والمسار السحابي (`cloudBoot → enterCloudApp → showApp`) مابيعديش
   // عليه — فالشاشة الإجبارية كانت كود ميت.
   if (pwdGateNeeded()) showForcedPassword();
+  showPwdPendingBar();
   // الـoutbox القديم ممكن يكون فيه كتابة `users` كاملة بالهاش؛ تتشال قبل أي flush.
   dropLegacyUserWrites();
   checkNotifications();
@@ -5550,6 +5600,29 @@ const ACTIONS = {
       <div class="modal-foot"><button class="btn" type="submit">ابعت اللينك</button>
         <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
     </form>`),
+  // **لينك تغيير الباسورد** (المراجع ١/١ ٥:٤٥ ص): كان مفيش أي طريق تاني لو الباسورد
+  // القديم مش معاه أو النت وقع.
+  pwdReset: async () => {
+    const u = currentUser();
+    if (!u) return;
+    try {
+      await Cloud.resetPassword(u.email || '');
+      toast('لو الإيميل مسجل، لينك تغيير الباسورد هيوصلك على البريد');
+    } catch (e) { toast(authErrorMsg(e)); }
+  },
+  // **مفيش قفل نهائي**: التغيير يتأجل، والتطبيق يشتغل (قراية) بعلامة واضحة فوق.
+  pwdLater: () => {
+    const box = $('#pwdv2');
+    if (box) box.remove();
+    markPwdPending();
+    toast('لازم تغيّر الباسورد — العلامة فوق لحد ما تعمله');
+  },
+  pwdOpen: () => { showForcedPassword(); },
+  leaveLocalMode: () => {
+    setLocalMode(false);
+    try { localStorage.removeItem('clinic_local_mode'); } catch (e) {}
+    location.reload();
+  },
   approveUser: (el) => {
     const u = db.users.find(x => x.id === el.dataset.id);
     if (!u) return;
@@ -6960,6 +7033,7 @@ const FORMS = {
         if (me && me.doc) me.doc.pwdv2 = true;
         if (window.Cloud && Cloud.markPwdChanged) Cloud.markPwdChanged(u.id).catch(function () {});
       }
+      clearPwdPending();
       const box = $('#pwdv2');
       if (box) box.remove();
       toast('الباسورد اتغير');
