@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.46 · 20270101F';
+const APP_VERSION = '1.0.47 · 20270101G';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -19,7 +19,22 @@ try {
 /* ---------------------------- helpers ---------------------------- */
 const $  = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-const uid = (p = 'id') => p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+// **معرّف من مولّد عشوائي آمن مش `Math.random`** (CodeQL ١/١ ٦:٠٩ ص): `Math.random`
+// متوقَّع، ومعرّف الدفعة/الزيارة هو اللي بيمنع تكرار السجل. `crypto.randomUUID` لو
+// موجود، وإلا `getRandomValues`، وإلا آخر حل `Math.random` (متصفح قديم جدًا).
+const uid = (p = 'id') => {
+  let tail = '';
+  try {
+    if (window.crypto && crypto.randomUUID) tail = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+    else if (window.crypto && crypto.getRandomValues) {
+      const a = new Uint8Array(6);
+      crypto.getRandomValues(a);
+      tail = Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch (e) { tail = ''; }
+  if (!tail) tail = Math.random().toString(36).slice(2, 7);
+  return p + '_' + Date.now().toString(36) + tail;
+};
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 const num = (v) => { const n = Number(String(v == null ? '' : v).replace(/[^\d.-]/g, '')); return isFinite(n) ? n : 0; };
