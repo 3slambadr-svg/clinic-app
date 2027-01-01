@@ -1,14 +1,14 @@
 rules_version = '2';
 
 // قواعد أمان Firestore لتطبيق العيادة.
-// كل البيانات تحت clinics/main، وكل مستخدم عنده مستند في clinics/main/users/{uid}
+// كل البيانات تحت clinics/main2، وكل مستخدم عنده مستند في clinics/main2/users/{uid}
 // فيه الدور (admin/assistant) والصلاحيات (perms) وحالة التفعيل (active).
 //
 // طريقة التركيب: Firebase Console → Firestore Database → Rules → الصق ده → Publish.
 //
-// نصيحة: بعد ما تعمل حسابك، تقدر تقفل إنشاء العيادة على إيميلك انت بس
-// بإضافة الشرط: request.auth.token.email == 'your@gmail.com'
-// في قاعدة create بتاعة /clinics/{cid}.
+// المراجعة الأمنية (١/١/٢٠٢٧): سجل الأحداث للأدمن بس، الفلوس بأرقام في حدود،
+// صلاحيات المساعد الجديد فاضية، إنشاء العيادة بإيميل الدكتور، وسعر الخدمة لازم
+// يطابق الخدمة اللي اتسجلت فعلًا. التفاصيل في كومنت كل بلوك.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -43,6 +43,17 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/clinics/$(cid)/services/$(sid)).data.price;
     }
 
+    // الفلوس: رقم حقيقي في حدود معقولة. نص زي "500" أو رقم سالب أو رقم فلكي = كتابة غلط.
+    // الحقل الغايب بيتقرا صفر، فمش بيمنع أي مستند ناقص حقل.
+    function moneyOk(v) {
+      return v is number && v >= 0 && v <= 100000;
+    }
+    function moneyFieldsOk(d) {
+      return moneyOk(d.get('price', 0))
+        && moneyOk(d.get('discount', 0))
+        && moneyOk(d.get('amount', 0));
+    }
+
     // بنود الخدمة لازم تطابق المبلغ اللي في المستند: الصفحة بتحسب الخصم من
     // فرق البنود عن السعر، فبند مسعّر ٥٠٠ ومستند سعره صفر = خصم ٥٠٠ كامل،
     // وده كان باب لتسجيل خدمة ببلاش من غير صلاحية «الحسابات».
@@ -56,39 +67,69 @@ service cloud.firestore {
     // اللي بيكتبه عضو من غير صلاحية «الحسابات»: من غير خصم، ومن غير سعر
     // إلا سعر القايمة بالحرف، أو من غير سعر خالص (صفر) والمدير يسعّره عند الدفع.
     // الرقم اللي في الطلب مش سعر — السعر هو اللي في services.
+    //
+    // (١/١/٢٠٢٧) الباب اللي كان مفتوح: السعر كان بيتقارن بأي خدمة في القايمة،
+    // فمساعد يسجّل خدمة بـ٣٠٠٠ بسعر الكشف ١٠٠ (serviceId بتاع الكشف في المستند
+    // والبند الحقيقي حاجة تانية). دلوقتي سعر الصفر لازم يكون من غير serviceId
+    // خالص، والسعر المسعّر لازم يكون سعر نفس الخدمة اللي في المستند واللي في البند.
     function pricedFromList(cid, d) {
+      let items = d.get('items', []);
+      let sid = d.get('serviceId', '');
+      let price = d.get('price', 0);
       return d.get('discount', 0) == 0
         && itemsMatchPrice(d)
-        && (d.get('price', 0) == 0
-            || (d.get('serviceId', '') != ''
-                && d.get('price', 0) == listPrice(cid, d.get('serviceId', ''))));
+        && moneyFieldsOk(d)
+        && (
+          (price == 0
+            && sid == ''
+            && (items.size() == 0 || items[0].get('serviceId', '') == ''))
+          || (sid != ''
+            && price == listPrice(cid, sid)
+            && (items.size() == 0 || items[0].get('serviceId', '') == sid))
+        );
     }
 
     match /clinics/{cid} {
 
-      // أول مرة: أي مستخدم مسجل يقدر ينشئ العيادة لو مش موجودة، بشرط يكون هو المالك
+      // أول مرة: العيادة بتتعمل بإيميل الدكتور وبس، وشرط يكون هو المالك.
       allow read: if isMember(cid);
       allow create: if request.auth != null
+        && request.auth.token.email == '3slambadr@gmail.com'
         && !exists(/databases/$(database)/documents/clinics/$(cid))
         && request.resource.data.ownerUid == request.auth.uid;
       allow update, delete: if isAdmin(cid);
 
       match /users/{uid} {
-        allow read: if isMember(cid) || request.auth.uid == uid;
+        // (١/١/٢٠٢٧) قايمة المستخدمين فيها إيميلات وصلاحيات كل المساعدين،
+        // فقراءتها بقت للأدمن أو لصاحب المستند بس — مش لكل الأعضاء.
+        allow read: if isAdmin(cid) || request.auth.uid == uid;
 
-        // المستخدم ينشئ مستنده هو بس: مساعد غير مفعّل، أو المدير الأول صاحب العيادة
-        allow create: if request.auth.uid == uid && (
-          (request.resource.data.role == 'assistant'
-            && request.resource.data.active == false
-            && request.resource.data.email.lower() == request.auth.token.email.lower())
-          || (request.resource.data.role == 'admin'
-            && request.resource.data.active == true
-            && get(/databases/$(database)/documents/clinics/$(cid)).data.ownerUid == request.auth.uid)
-        );
+        // المستخدم ينشئ مستنده هو بس: مساعد غير مفعّل، أو المدير الأول صاحب العيادة.
+        // (١/١/٢٠٢٧) والصلاحيات لازم تبدأ فاضية: قبل كده مساعد كان يقدر ينشئ
+        // مستنده بـ perms فيها «الحسابات» ويستنى التفعيل بس، فالتفعيل كان بيديه فلوس.
+        allow create: if request.auth.uid == uid
+          && request.resource.data.get('perms', {}) == {}
+          && (
+            (request.resource.data.role == 'assistant'
+              && request.resource.data.active == false
+              && request.resource.data.email.lower() == request.auth.token.email.lower())
+            || (request.resource.data.role == 'admin'
+              && request.resource.data.active == true
+              && get(/databases/$(database)/documents/clinics/$(cid)).data.ownerUid == request.auth.uid)
+          );
 
         // التفعيل والصلاحيات بيد الأدمن بس
+        // + صاحب المستند يقدر يكتب علامة تغيير كلمة السر (pwdv2) على مستنده هو بس،
+        //   عشان العلامة تبقى مع الحساب على السحابة مش على الجهاز: المساعد يغيّر
+        //   باسوره من التطبيق فيبقى الويب مش بيطالبه بالقديمة. مسموح حقلين بس:
+        //   pwdv2 (بوليان) و updatedAt. أي حقل تاني (role/perms/active/name/email)
+        //   = مرفوض، لسه بيد الأدمن.
         // + صاحب العيادة يقدر يصلّح مستنده هو بس (role admin و active true) لو المستند قديم أو ناقص
         allow update: if isAdmin(cid) || (
+          request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pwdv2', 'updatedAt'])
+          && request.resource.data.get('pwdv2', false) is bool
+        ) || (
           request.auth.uid == uid
           && request.resource.data.role == 'admin'
           && request.resource.data.active == true
@@ -99,17 +140,27 @@ service cloud.firestore {
 
       // نقطة الحضور: كل حساب بيكتب مستنده هو بس (خضرا/حمرا في شاشة المستخدمين)،
       // وكل أعضاء العيادة بيقروا المستندات دي عشان يعرفوا مين فاتح التطبيق دلوقتي
-      // سجل الأحداث: التطبيق بيكتب فيه سطر لكل حدث (Audit.write) وبيقراه في
-      // AuditFeed. مالوش قاعدة خالص، فكل كتابة كانت بترجع PERMISSION_DENIED
-      // وكل رفض كان بيكتب سطر خطأ تاني في نفس السجل. الشرط هو شرط العضوية
-      // اللي كل مجموعات العيادة بتستخدمه: عضو مفعّل في users/{uid} وبس.
+      // سجل الأحداث (١/١/٢٠٢٧): فيه أسماء مرضى ومبالغ وشاشات، فقراءته بقت للأدمن بس.
+      // الكتابة: العضو بيكتب باسمه هو (byUid = uid بتاعه) وبس. مفيش تعديل ولا مسح
+      // خالص — السجل ما يتمسحش وما يتعدلش أبدًا، حتى من المدير.
+      // (التطبيق بيكتب الحقل byUid — اتأكدنا منه في المستندات الموجودة، مش uid.)
       match /audit/{id} {
-        allow read, write: if isMember(cid);
+        allow create: if isMember(cid) && request.resource.data.byUid == request.auth.uid;
+        allow read: if isAdmin(cid);
+        allow update, delete: if false;
       }
 
       match /presence/{uid} {
         allow read: if isMember(cid);
         allow write: if isMember(cid) && request.auth.uid == uid;
+      }
+
+      // أجهزة الإشعارات (FCM): مستند لكل جهاز باسم {uid}_{hash}.
+      // (١/١/٢٠٢٧) كان مفيش بلوك خالص، فكل كتابة كانت بترجع PERMISSION_DENIED
+      // وتسجيل الأجهزة ما كانش شغال. دلوقتي: صاحب الجهاز بس يقرا ويكتب مستنده،
+      // ومفيش أي عضو تاني (ولا الأدمن) يقرا توكن جهاز حد.
+      match /devices/{doc} {
+        allow read, write: if isMember(cid) && doc.matches(request.auth.uid + '_.*');
       }
 
       match /services/{doc} {
@@ -135,10 +186,10 @@ service cloud.firestore {
         allow read: if can(cid, 'book') || can(cid, 'checkin') || can(cid, 'patients');
         // الحجز بيحمل السعر اللي الزيارة بتاخده منه، فالحجز هو نفس باب الزيارة:
         // عضو من غير «الحسابات» بيسجّل حجز بسعر القايمة بالحرف، أو من غير سعر خالص.
-        allow create: if can(cid, 'accounts')
+        allow create: if (can(cid, 'accounts') && moneyFieldsOk(request.resource.data))
           || ((can(cid, 'book') || can(cid, 'checkin')) && pricedFromList(cid, request.resource.data));
         // والتعديل مابيلمسش الفلوس: الحالة والتاريخ والكلام يتغيروا، والسعر والخصم لأ.
-        allow update: if can(cid, 'accounts') || (
+        allow update: if (can(cid, 'accounts') && moneyFieldsOk(request.resource.data)) || (
           (can(cid, 'book') || can(cid, 'checkin'))
           && request.resource.data.get('price', 0) == resource.data.get('price', 0)
           && request.resource.data.get('discount', 0) == resource.data.get('discount', 0)
@@ -152,9 +203,9 @@ service cloud.firestore {
       // الشرطين منقولين بالحرف من قواعد bookings اللي فوق.
       match /bookingBrief/{id} {
         allow read: if can(cid, 'book') || can(cid, 'checkin') || can(cid, 'patients');
-        allow create: if can(cid, 'accounts')
+        allow create: if (can(cid, 'accounts') && moneyFieldsOk(request.resource.data))
           || ((can(cid, 'book') || can(cid, 'checkin')) && pricedFromList(cid, request.resource.data));
-        allow update: if can(cid, 'accounts') || (
+        allow update: if (can(cid, 'accounts') && moneyFieldsOk(request.resource.data)) || (
           (can(cid, 'book') || can(cid, 'checkin'))
           && request.resource.data.get('price', 0) == resource.data.get('price', 0)
           && request.resource.data.get('discount', 0) == resource.data.get('discount', 0)
@@ -188,11 +239,18 @@ service cloud.firestore {
         allow read: if can(cid, 'accounts');
         // الإنشاء محتاج «الحسابات»: الزيارة هي اللي بتحدد المبلغ اللي على المريض.
         // عضو من غير «الحسابات» بيسجّل زيارة بسعر القايمة بالحرف أو من غير سعر خالص،
-        // ومن غير خصم. الحد اللي كان هنا (سعر >= 0) كان بيسمح بزيارة بسعر صفر — يعني
-        // خصم كامل من غير صلاحية الحسابات، والقاعدة تقول أيوه.
-        allow create: if can(cid, 'accounts')
+        // ومن غير خصم.
+        allow create: if (can(cid, 'accounts') && moneyFieldsOk(request.resource.data))
           || (isMember(cid) && pricedFromList(cid, request.resource.data));
-        allow update: if can(cid, 'accounts');
+        // (١/١/٢٠٢٧) التعديل: الفلوس في حدود، أو المستند القديم اللي فيه رقم بره الحدود
+        // بيتكتب زي ما هو (استرجاع نسخة احتياطية أو تعديل ملاحظة). فيه ١٩ زيارة قديمة
+        // من أول نسخة سعرها سالب (سطور خصم قديمة) — من غير الاستثناء ده استرجاع النسخة
+        // الاحتياطية كان هيقع عليها.
+        allow update: if can(cid, 'accounts') && (
+          moneyFieldsOk(request.resource.data)
+          || (request.resource.data.get('price', 0) == resource.data.get('price', 0)
+            && request.resource.data.get('discount', 0) == resource.data.get('discount', 0))
+        );
         allow delete: if can(cid, 'accounts') && can(cid, 'delete');
       }
 
@@ -202,10 +260,10 @@ service cloud.firestore {
         // وأي دور تاني مايقدرش يقراها حتى لو قرا قاعدة البيانات مباشرة.
         // التسجيل والتعديل والمسح بيد صلاحية «الحسابات».
         allow read: if isAdmin(cid) || can(cid, 'accounts') || can(cid, 'reports');
-        allow create: if can(cid, 'accounts');
+        allow create: if can(cid, 'accounts') && moneyFieldsOk(request.resource.data);
         // التعديل محتاج «الحسابات» بس: شاشة «تعديل الفلوس» بتعدّل مبلغ الدفعة (update)
         // وبتظهر لأي حد عنده الحسابات، فلو طلبنا «المسح» كمان معاها كانت هتترفض عند السيرفر.
-        allow update: if can(cid, 'accounts');
+        allow update: if can(cid, 'accounts') && moneyFieldsOk(request.resource.data);
         // المسح بيد «الحسابات» + «المسح»، وزر «مسح» نفسه مخفي في التطبيق لأي حد من غير صلاحية المسح.
         allow delete: if can(cid, 'accounts') && can(cid, 'delete');
       }
@@ -213,7 +271,8 @@ service cloud.firestore {
       match /expenses/{doc} {
         // المصروفات فلوس برضه: المدير أو «الحسابات» أو «التقارير» بس.
         allow read: if isAdmin(cid) || can(cid, 'accounts') || can(cid, 'reports');
-        allow write: if can(cid, 'expenses');
+        allow create, update: if can(cid, 'expenses') && moneyFieldsOk(request.resource.data);
+        allow delete: if can(cid, 'expenses');
       }
 
       match /prescriptions/{doc} {
@@ -240,7 +299,7 @@ service cloud.firestore {
         // نفس الكلام: الخصم فلوس، وقراية مستنده معناها قراية المبلغ.
         allow read: if can(cid, 'accounts');
         // الخصم بيلغي فلوس: صلاحية «الحسابات» بس — «المرضى» مش كفاية.
-        allow create, update: if can(cid, 'accounts');
+        allow create, update: if can(cid, 'accounts') && moneyFieldsOk(request.resource.data);
         allow delete: if can(cid, 'accounts') && can(cid, 'delete');
       }
 
