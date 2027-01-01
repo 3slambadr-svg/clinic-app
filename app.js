@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.45 · 20270101E';
+const APP_VERSION = '1.0.46 · 20270101F';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -6683,10 +6683,14 @@ const FORMS = {
     if (!d.date) { logErr('زيارة مرفوضة', 'مفيش تاريخ'); return toast('اكتب التاريخ بالشكل يوم/شهر/سنة'); }
     const visitDisc = Math.min(sv.discount, sv.gross);
     const extraDisc = Math.round((sv.discount - visitDisc) * 100) / 100;
+    // **زيارة بسعر صفر من عضو مش عنده «الحسابات»** (المراجع ١/١ ٦:٠٧ ص): القواعد
+    // `pricedFromList` بتقبلها بس لو `serviceId` فاضي و`items` فاضية (أو بند واحد سعره
+    // صفر). قبل كده كان بيتبعت `serviceId` بتاع البند، والسحابة كانت بترفض الزيارة كلها.
+    const zeroForList = !(sv.net > 0) && !can('accounts');
     const vRec = addRec('visits', {
       id: uid('v'), patientId: pid, date: d.date,
-      items: sv.items, discount: visitDisc,
-      serviceId: (sv.items[0] && sv.items[0].serviceId) || '',
+      items: zeroForList ? [] : sv.items, discount: zeroForList ? 0 : visitDisc,
+      serviceId: zeroForList ? '' : ((sv.items[0] && sv.items[0].serviceId) || ''),
       serviceName: sv.items.map(i => i.name).filter(Boolean).join(' + ') || 'خدمة مخصصة',
       price: sv.net, notes: d.notes || '', createdAt: new Date().toISOString()
     });
@@ -6826,9 +6830,12 @@ const FORMS = {
     // فيه سعر: الدفعة الزايدة مسموحة لو عليه فلوس قديمة، ومرفوضة لو مفيش عليه حاجة (غالبًا غلطة في الرقم).
     if (price > 0 && paid > price && owed <= 0.001) return toast('دفع الآن أكتر من السعر — راجع المبلغ');
     const serviceName = sv.items.map(i => i.name).filter(Boolean).join(' + ') || b.serviceName || 'متابعة';
-    const firstSvc = (sv.items[0] && sv.items[0].serviceId) || b.serviceId || '';
+    // **نفس الشرط في «خلص»**: متابعة بسعر صفر من غير «الحسابات» لازم تروح من غير
+    // `serviceId` ومن غير بنود، وإلا القواعد ترفض الزيارة (١/١ ٦:٠٧ ص).
+    const zeroForList = !(price > 0) && !can('accounts');
+    const firstSvc = zeroForList ? '' : ((sv.items[0] && sv.items[0].serviceId) || b.serviceId || '');
     const wasSettled = patientBalance(b.patientId) <= 0.001 && patientCharges(b.patientId) > 0.001;
-    const vRec = addRec('visits', { id: 'v' + b.id, patientId: b.patientId, date: b.date, items: sv.items, discount: visitDisc, serviceId: firstSvc, serviceName: serviceName, price: price, notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
+    const vRec = addRec('visits', { id: 'v' + b.id, patientId: b.patientId, date: b.date, items: zeroForList ? [] : sv.items, discount: zeroForList ? 0 : visitDisc, serviceId: firstSvc, serviceName: serviceName, price: price, notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
     if (paid > 0) { addRec('payments', { id: uid('pay'), patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', visitId: vRec.id, by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() }); }
     // الجزء اللي فوق سعر الزيارة بيتسجل خصم على حساب المريض، عشان ينزل من اللي عليه فعلًا
     // الخصم بيلغي فلوس، فمحتاج صلاحية «الحسابات» — نفس شرط مسار تسجيل الزيارة فوق.
