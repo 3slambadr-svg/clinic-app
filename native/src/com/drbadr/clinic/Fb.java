@@ -221,7 +221,9 @@ public class Fb {
             if (val instanceof Double || val instanceof Float) {
                 double d = ((Number) val).doubleValue();
                 if (!Double.isInfinite(d) && !Double.isNaN(d) && d == Math.rint(d) && Math.abs(d) < 9.0e15) {
-                    o.put("integerValue", String.valueOf((long) d));
+                    // Math.round بدل الكاست الضمني: نفس الناتج للأرقام الصحيحة اللي اتأكدنا منها
+                    // فوق، ومن غير تحويل ضيّق (CodeQL ١/١ ٦:١٥ ص).
+                    o.put("integerValue", String.valueOf(Math.round(d)));
                 } else {
                     o.put("doubleValue", d);
                 }
