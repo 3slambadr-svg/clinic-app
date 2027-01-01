@@ -1876,8 +1876,9 @@ public class PatientActivity extends BaseActivity {
         float y1p = (y1 - y2) / 2f;
         float lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
         if (lambda > 1f) {
-            rx *= Math.sqrt(lambda);
-            ry *= Math.sqrt(lambda);
+            // كاست صريح: `rx *= double` كان بيعمل تحويل ضيّق مستخبي (CodeQL ١/١ ٦:١٥ ص).
+            rx = (float) (rx * Math.sqrt(lambda));
+            ry = (float) (ry * Math.sqrt(lambda));
         }
         float num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;
         float den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
