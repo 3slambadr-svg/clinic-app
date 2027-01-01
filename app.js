@@ -1393,6 +1393,23 @@ function sessionSet(userId) {
 }
 function sessionClear() { secDropText(SESSION_KEY); }
 
+// سجل الأحداث من الصفحة — نفس مستند التطبيق بالحرف (kind/at/byUid/by/session/seq/
+// screen/targetId/targetName/note)، عشان يقرا في نفس السجل على جهاز المدير وفي تنبيهات
+// تلجرام. الصفحة ماكانتش بتكتب في السجل خالص قبل كده.
+function auditWarn(kind, targetId, targetName, note, screen) {
+  const u = currentUser();
+  if (!u || !db) return;
+  try {
+    if (!db.audit) db.audit = [];
+    addRec('audit', {
+      id: uid('aud'), kind: kind, at: Date.now(),
+      byUid: u.id, by: u.name || u.email || '',
+      session: 'web', seq: Date.now() % 1000000, screen: screen || '',
+      targetId: targetId || '', targetName: targetName || '', note: note || ''
+    });
+  } catch (e) { try { logErr('سجل الأحداث', kind); } catch (e2) {} }
+}
+
 function currentUser() {
   if (!me) return null;
   if (me.doc) {
@@ -7342,7 +7359,37 @@ const FORMS = {
     const firstSvc = zeroForList ? '' : ((sv.items[0] && sv.items[0].serviceId) || b.serviceId || '');
     const wasSettled = patientBalance(b.patientId) <= 0.001 && patientCharges(b.patientId) > 0.001;
     const vRec = addRec('visits', { id: 'v' + b.id, patientId: b.patientId, date: b.date, items: zeroForList ? [] : sv.items, discount: zeroForList ? 0 : visitDisc, serviceId: firstSvc, serviceName: serviceName, price: price, notes: b.notes || '', bookingId: b.id, createdAt: new Date().toISOString() });
-    if (paid > 0) { addRec('payments', { id: uid('pay'), patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', visitId: vRec.id, by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() }); }
+    // **دفعة «خلص» معرّفها من الزيارة، مش عشوائي** (المراجع ١/١): الفحص اللي فوق
+    // بيتشوف حالة الحجز على **الجهاز ده**، فجهازين (الدكتور والمساعد، أو تليفون وتابلت)
+    // بيفتحوا نفس الحجز بيعملوا الاتنين زيارة ودفعة. الزيارة معرّفها ثابت (`v` + معرّف
+    // الحجز) فبتتكتب مرة واحدة، لكن الدفعة كانت `uid('pay')` جديد كل مرة ⇒ دفعتين على
+    // زيارة واحدة: إجمالي اليوم يزيد ورصيد المريض يبقى بالسالب.
+    // دلوقتي المعرّف `pay_` + معرّف الزيارة: تاني جهاز بيكتب فوق نفس المستند بدل ما
+    // يزوّد دفعة. الدفعات اليدوية (شاشة الدفعة، وملف المريض) لسه معرّفها فريد — قرار
+    // الدكتور ٢٩/١٢ إن كل دفعة سجل لوحدها — والحارس ده على مسار «خلص» بس، اللي بيحصل
+    // مرة واحدة للحجز.
+    const payId = 'pay_' + vRec.id;
+    if (paid > 0) {
+      const prior = db.payments.find(x => x.id === payId);
+      const differs = prior && Math.abs(num(prior.amount) - paid) > 0.001;
+      // **تحذير في السجل، مش منع** (قرار المراجع ١/١): جهازين خلصوا نفس الحجز بمبلغين
+      // مختلفين — اللي بيكتب الأخير هو اللي يبقى. الحالة دي مقبولة، بس ماتعديش في صمت:
+      // بتتكتب في سجل الأحداث اللي الدكتور بيقراه، فيها المبلغين ومين سجّل.
+      if (differs) {
+        auditWarn('payment_overwrite', b.id, b.patientName || '',
+          'دفعة «خلص» لنفس الحجز كانت ' + moneyTxt(num(prior.amount)) + ' من ' + (prior.by || 'جهاز تاني') +
+          '، واتكتبت ' + moneyTxt(paid) + ' — الأخير هو اللي اتحفظ', 'checkout');
+      }
+      // نفس المبلغ = الدفعة اتسجلت خلاص على الجهاز ده أو على جهاز تاني ⇒ مفيش كتابة.
+      // مبلغ مختلف = **تعديل على نفس المستند** (`patchRec`، مش `addRec`): `addRec` بيضيف
+      // سطر جديد في المرآة، فالدفعة كانت هتتعد مرتين على الشاشة (٢٠٠ + ٣٠٠) وهي مستند
+      // واحد في السحابة.
+      if (!prior) {
+        addRec('payments', { id: payId, patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', visitId: vRec.id, by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() });
+      } else if (differs) {
+        patchRec('payments', payId, { amount: paid, method: d.method || 'كاش', by: (currentUser() || {}).name || '' });
+      }
+    }
     // الجزء اللي فوق سعر الزيارة بيتسجل خصم على حساب المريض، عشان ينزل من اللي عليه فعلًا
     // الخصم بيلغي فلوس، فمحتاج صلاحية «الحسابات» — نفس شرط مسار تسجيل الزيارة فوق.
     // من غير الصلاحية: الزيارة والدفعة بيتسجلوا، والخصم ما بيتسجلش، وبنقولها للمستخدم صريحة.
