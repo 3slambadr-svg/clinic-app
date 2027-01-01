@@ -7781,15 +7781,57 @@ async function notifCatchUp() {
 /**
  * إشعار لحظي بعد ما الكتابة توصل السحابة.
  *
- * بيستخدم `notifPost` اللي موجودة (سطر فوق) — نفس السكريبت ونفس السر، من غير أي
- * endpoint جديد. بيتنادى بعد نجاح الكتابة بس (مش لحظة الحفظ المحلي)، ومابيعطّلش
- * الحفظ ولا بيرمي أي حاجة: أي فشل بيتاكل، والصفحة بتكمل.
+ * **GET على نفس السكريبت بالبارامترات، مش POST بجسم.** المسار اللي بيشغّل الإرسال
+ * فعلاً هو اللي التطبيق بيستخدمه:
+ *   ?k=<السر>&ev=booking&id=…&at=…&by=…&patient=…&service=…&amount=…&time=…
+ *   ?k=<السر>&ev=payment&id=…&at=…&by=…&patient=…&amount=…&method=…
+ * الـPOST اللي كان هنا (`notifPost` بجسم فيه `action:'ping'`) كان بيوصل للسكريبت
+ * ومابيشغّلش الإرسال: قيس على الصفحة الحيّة — حجز 21:35:37 والإشعار خرج 21:36:48 من
+ * تشغيل المؤقت، يعني الصفحة نفسها مابعتتش ping خالص.
+ *
+ * `at` = `createdAt` بتاع المستند بالحرف (ISO). أي بارامتر مش موجود بيتبعت فاضي —
+ * مفيش قيمة بتتخترع. بيتنادى بعد نجاح الكتابة بس، ومابيعطّلش الحفظ: أي فشل بيتاكل.
  */
 function instantPing(coll, id) {
   if (coll !== 'bookings' && coll !== 'payments') return;
   try {
-    Promise.resolve(notifPost({ action: 'ping', what: coll, id: id })).catch(function () {});
+    Promise.resolve(sendHookPing(coll, id)).catch(function () {});
   } catch (e) { /* الإشعار اللحظي مش جزء من الحفظ */ }
+}
+
+// الرابط بالبارامترات — دالة لوحدها عشان الاختبار يشوف الـURL اللي بيتكوّن بالحرف.
+function hookPingUrl(coll, id, secret) {
+  const rec = ((db[coll] || []).find(function (x) { return x.id === id; })) || {};
+  const p = new URLSearchParams();
+  p.set('k', String(secret || ''));
+  p.set('ev', coll === 'bookings' ? 'booking' : 'payment');
+  p.set('id', String(id || ''));
+  p.set('at', String(rec.createdAt || ''));
+  p.set('by', String(rec.by || ''));
+  p.set('patient', String(rec.patientName || (rec.patientId ? patientName(rec.patientId) : '') || ''));
+  if (coll === 'bookings') {
+    p.set('service', String(rec.serviceName || ''));
+    p.set('amount', rec.price === undefined || rec.price === null ? '' : String(rec.price));
+    p.set('time', String(rec.time || ''));
+  } else {
+    p.set('amount', rec.amount === undefined || rec.amount === null ? '' : String(rec.amount));
+    p.set('method', String(rec.method || ''));
+  }
+  const base = String(db.settings.backupUrl || SCRIPT_URL || '').trim();
+  return base + (base.indexOf('?') >= 0 ? '&' : '?') + p.toString();
+}
+
+async function sendHookPing(coll, id) {
+  if (!scriptAllowed()) return null;
+  const secret = String(db.settings.backupSecret || await loadScriptSecret() || '').trim();
+  if (!secret) return null;
+  const url = hookPingUrl(coll, id, secret);
+  try {
+    // `no-cors`: السكريبت مابيرجّعش هيدر CORS للقراءة، والطلب نفسه بيوصل.
+    // `keepalive`: لو الصفحة اتقفلت بعد الحفظ الطلب يكمّل.
+    await fetch(url, { method: 'GET', mode: 'no-cors', keepalive: true, cache: 'no-store' });
+    return true;
+  } catch (e) { return null; }
 }
 
 async function notifPost(payload) {
