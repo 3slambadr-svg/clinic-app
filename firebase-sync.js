@@ -19,6 +19,9 @@
 
   let app = null, auth = null, store = null, booted = false;
   let online = false, unsubs = [], authUser = null, lastError = '';
+  // عدّاد القراءات للأدمن بس (المراجع ١/١ ٦:٠٥ ص): الكتابة على مستند العيادة مرفوضة
+  // للمساعد، وكل محاولة كانت بتطلع permission-denied كل دقيقة.
+  let isAdminFlag = false;
   // أي مجموعة وصلت من السحابة مرة واحدة على الأقل — عشان الشاشة تعرف الفرق بين
   // «مفيش دفعات» و«الدفعات لسه ما نزلتش»
   const loadedColls = {};
@@ -209,6 +212,7 @@
     // المستند، والمساعد كان بيعمل onSnapshot على المجموعة كلها فياخد permission-denied
     // و`db.users` تفضل فاضية عنده. الدخول نفسه مش بيتأثر — المستند بيتقرا لوحده.
     const admin = !!(opts && opts.admin === true);
+    isAdminFlag = admin;
     if (!admin) activeColls = activeColls.filter(function (c) { return c !== 'users'; });
     return new Promise(function (resolve) {
       unsubs.forEach(function (f) { try { f(); } catch (e) {} });
@@ -402,7 +406,8 @@
     if (firstSnapshot) readStats.syncs++;
   }
   function flushReadStats() {
-    if (!online || !authUser) return;
+    // **للأدمن بس.** المساعد مايابعتش أي حاجة — مش كتابة مرفوضة كل شوية.
+    if (!online || !authUser || !isAdminFlag) return;
     const day = todayKey();
     if (readStats.day !== day) { readStats.day = day; readStats.byColl = {}; readStats.opens = 0; readStats.syncs = 0; readStats.flushes = 0; }
     const total = Object.keys(readStats.byColl).reduce(function (t, k) { return t + readStats.byColl[k]; }, 0);
@@ -415,7 +420,9 @@
     body['syncs_' + day] = firebase.firestore.FieldValue.increment(readStats.syncs);
     body['opens_' + day] = firebase.firestore.FieldValue.increment(readStats.opens);
     readStats.byColl = {}; readStats.syncs = 0; readStats.opens = 0; readStats.flushes++;
-    clinicDoc().set(body, { merge: true }).catch(function (e) { lastError = e.message; });
+    // **فشل العدّاد مايتكتبش في «آخر خطأ»** اللي الدكتور بيشوفه: ده تشخيص داخلي،
+    // ولو فشل مايغطّيش على خطأ حقيقي.
+    clinicDoc().set(body, { merge: true }).catch(function () {});
   }
 
   function writeClinic(patchObj) {
@@ -478,8 +485,13 @@
       // فتحة جديدة + بدء كتابة العدّاد كل دقيقة (واحدة في اليوم لكل جهاز).
       readStats.opens++;
       clearInterval(readStatsTimer);
-      readStatsTimer = setInterval(flushReadStats, 60000);
+      // **كل ١٠ دقايق، مش كل دقيقة**: كل كتابة بتنبّه اشتراك مستند العيادة عند كل جهاز
+      // = قراءة إضافية لكل جهاز. بنقيس الحصة ومش عايزين ناكلها.
+      readStatsTimer = setInterval(flushReadStats, 600000);
       window.addEventListener('pagehide', function () { flushReadStats(); });
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'hidden') flushReadStats();
+      });
       clearInterval(presenceTimer);
       // **نبضة الحضور كل ٥ دقايق بدل ٦٠ ثانية** (المراجع ١/١ ٥:٢٨ ص). كل نبضة =
       // كتابة عند الكاتب + قراءة عند كل جهاز مفتوح عنده اشتراك على `presence`.
