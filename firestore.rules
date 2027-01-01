@@ -119,8 +119,17 @@ service cloud.firestore {
           );
 
         // التفعيل والصلاحيات بيد الأدمن بس
+        // + صاحب المستند يقدر يكتب علامة تغيير كلمة السر (pwdv2) على مستنده هو بس،
+        //   عشان العلامة تبقى مع الحساب على السحابة مش على الجهاز: المساعد يغيّر
+        //   باسوره من التطبيق فيبقى الويب مش بيطالبه بالقديمة. مسموح حقلين بس:
+        //   pwdv2 (بوليان) و updatedAt. أي حقل تاني (role/perms/active/name/email)
+        //   = مرفوض، لسه بيد الأدمن.
         // + صاحب العيادة يقدر يصلّح مستنده هو بس (role admin و active true) لو المستند قديم أو ناقص
         allow update: if isAdmin(cid) || (
+          request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pwdv2', 'updatedAt'])
+          && request.resource.data.get('pwdv2', false) is bool
+        ) || (
           request.auth.uid == uid
           && request.resource.data.role == 'admin'
           && request.resource.data.active == true
