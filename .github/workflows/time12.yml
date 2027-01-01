@@ -8,6 +8,9 @@ name: time12
 concurrency:
   group: time12-${{ github.ref }}
   cancel-in-progress: true
+# أقل صلاحية ممكنة: الفحص بيقرا الكود وبس (CodeQL: missing-workflow-permissions)
+permissions:
+  contents: read
 on:
   push:
     branches: [ main, 'feat/**', 'fix/**', 'time12/**' ]
