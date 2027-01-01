@@ -6635,7 +6635,13 @@ const FORMS = {
   payment: (form) => {
     const d = formData(form);
     if (!d.patientId) return toast('اختار المريض');
-    addRec('payments', { id: uid('pay'), patientId: d.patientId, amount: num(d.amount), date: d.date, method: d.method || 'كاش', note: d.note || '', by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() });
+    // **معرّف ثابت للفتحة الواحدة** (المراجع ١/١ ٥:٠٥ ص): الضغطة المكررة كانت
+    // بتعمل `uid('pay')` جديد كل مرة ⇒ دفعتين. دلوقتي الـnonce بيتولد مرة عند فتح
+    // الفورم، والمعرّف منه — فالتاني بيكتب فوق الأول بدل ما يزوّد دفعة.
+    if (!form.dataset.nonce) form.dataset.nonce = uid('n');
+    const payId = 'pay_' + form.dataset.nonce;
+    if (db.payments.some(x => x.id === payId)) return toast('الدفعة دي اتسجلت خلاص');
+    addRec('payments', { id: payId, patientId: d.patientId, amount: num(d.amount), date: d.date, method: d.method || 'كاش', note: d.note || '', by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() });
    
     closeModal(); render(); toast('الدفعة اتسجلت');
   },
