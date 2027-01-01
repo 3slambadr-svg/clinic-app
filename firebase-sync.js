@@ -508,6 +508,14 @@
   // ولما التاب يتقفل أو يخفى بيتكتب offline على طول.
   let presenceTimer = null, presenceUnsub = null, presenceStarted = false, readStatsTimer = null;
   function presenceDoc(uid) { return clinicDoc().collection('presence').doc(uid); }
+  /** النسخة الشغالة من العلامة اللي app.js بيحطها — نص فاضي لو مش موجودة. */
+  function appVersionTag() {
+    try {
+      const m = document.querySelector('meta[name="app-version"]');
+      return m ? String(m.getAttribute('content') || '') : '';
+    } catch (e) { return ''; }
+  }
+
   function presenceBeat(profile, visible) {
     if (!ENABLED || !authUser) return;
     try {
@@ -516,6 +524,10 @@
         name: (profile && profile.name) || '',
         email: authUser.email || '',
         online: !!visible,
+        // **النسخة الشغالة على الجهاز ده** (١/١): العلامة اللي app.js بيحطها في
+        // `<meta name="app-version">`. بيها نعرف بالرقم مين لسه على نسخة قديمة،
+        // بدل ما نخمّن من وقت النشر. مابتأثرش على أي حاجة تانية.
+        ver: appVersionTag(),
         at: firebase.firestore.FieldValue.serverTimestamp()
       }, { merge: true }).catch(function (e) { lastError = e.message; });
     } catch (e) { lastError = e.message; }
