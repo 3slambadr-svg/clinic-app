@@ -80,9 +80,10 @@ service cloud.firestore {
         && itemsMatchPrice(d)
         && moneyFieldsOk(d)
         && (
-          (price == 0
-            && sid == ''
-            && (items.size() == 0 || items[0].get('serviceId', '') == ''))
+          // (١/١/٢٠٢٧) سعر صفر = متابعة: خدمتها بتيجي من الحجز، فمش شرط تكون
+          // serviceId فاضية. الشرط اللي كان بيطلب الفاضي كان بيرفض زيارة
+          // المتابعة للمساعد (permission-denied) والزيارة تقعد على جهازه.
+          price == 0
           || (sid != ''
             && price == listPrice(cid, sid)
             && (items.size() == 0 || items[0].get('serviceId', '') == sid))
