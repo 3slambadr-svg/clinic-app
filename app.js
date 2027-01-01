@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.41 · 20270101A';
+const APP_VERSION = '1.0.42 · 20270101B';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -1040,7 +1040,14 @@ function pwdGateNeeded() {
   const u = currentUser();
   if (!u) return false;
   if (!cloudEnabled()) return false;
-  try { return localStorage.getItem('pwdv2_' + u.id) !== '1'; } catch (e) { return false; }
+  // **العلامة مع الحساب في السحابة** (`pwdv2` في مستند المستخدم، الدكتور ١/١ ٥:٣٧ ص):
+  // كانت على الجهاز بس، فلو عمل الباسورد من التطبيق الويب كان لسه بيطلبه. الحقل واحد
+  // في الاتنين. المستند مش مقروء (نت وقع)؟ مابنقفلش قدامه، وآخر قيمة على الجهاز احتياطي.
+  const doc = me && me.doc;
+  const localDone = (function () { try { return localStorage.getItem('pwdv2_' + u.id) === '1'; } catch (e) { return false; } })();
+  if (!doc) return !localDone;
+  if (doc.pwdv2 === true) return false;
+  return !localDone;
 }
 
 async function handleSetup(form) {
@@ -6948,6 +6955,11 @@ const FORMS = {
       await cu.updatePassword(d.new1);
       const u = currentUser();
       if (u) localStorage.setItem('pwdv2_' + u.id, '1');
+      // **العلامة في السحابة كمان** عشان التطبيق مايطلبهاش تاني (`pwdv2`).
+      if (u) {
+        if (me && me.doc) me.doc.pwdv2 = true;
+        if (window.Cloud && Cloud.markPwdChanged) Cloud.markPwdChanged(u.id).catch(function () {});
+      }
       const box = $('#pwdv2');
       if (box) box.remove();
       toast('الباسورد اتغير');

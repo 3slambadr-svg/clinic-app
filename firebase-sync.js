@@ -144,6 +144,20 @@
     });
   }
 
+  /**
+   * **علامة «عمل باسورد جديد» مع الحساب** (`pwdv2: true` في مستند المستخدم، الدكتور
+   * ١/١ ٥:٣٧ ص). نفس الحقل اللي التطبيق بيقراه وبيكتبه، فالحالتين مايطلبوش الباسورد
+   * تاني بعد ما يتغيّر من أي مكان. القواعد بتسمح للأدمن أو صاحب العيادة بس — المساعد
+   * لو رُفضت كتابته، العلامة بتفضل على جهازه والويب بيقرا اللي في المستند.
+   */
+  async function markPwdChanged(uid) {
+    await boot();
+    const id = uid || (authUser && authUser.uid);
+    if (!id) return false;
+    await userDoc(id).update({ pwdv2: true });
+    return true;
+  }
+
   async function createPendingAssistant(name, email) {
     await userDoc(authUser.uid).set({
       name: name || '', email: (email || '').toLowerCase(), role: 'assistant',
@@ -672,7 +686,7 @@ function boundsProblems(docs) {
     signOutUser: signOutUser, resetPassword: resetPassword,
     clinicExists: clinicExists, createClinic: createClinic,
     clinicClaimed: clinicClaimed, markClinicClaimed: markClinicClaimed,
-    createAdminDoc: createAdminDoc, createPendingAssistant: createPendingAssistant,
+    createAdminDoc: createAdminDoc, createPendingAssistant: createPendingAssistant, markPwdChanged: markPwdChanged,
     // إعدادات Firebase للتطبيق الثانوي اللي بيعمل حساب المساعد من غير ما يخرّج الدكتور
     config: CFG,
     clearLocalPersistence: clearLocalPersistence,
