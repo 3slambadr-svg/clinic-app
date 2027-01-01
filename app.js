@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.49 · 20270101I';
+const APP_VERSION = '1.0.50 · 20270101L';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -398,7 +398,10 @@ function defaultDB() {
       subtitle: 'عيادة أسنان',
       address: 'ابودره شارع مدرسه الاعدادي بجوار صيدلية د/امل عصام',
       phone: '01500771404',
-      hours: 'كل يوم من 3 العصر لـ 12 بالليل'
+      hours: 'كل يوم من 3 العصر لـ 12 بالليل',
+      // الترحيل من السيرفر (١/١): آخر قيمة شافها الجهاز من مستند العيادة. الافتراضي
+      // مقفول، فأول تشغيل قبل ما تيجي السحابة بيسلك زي الأول بالحرف.
+      rolloverOnServer: (function () { try { return localStorage.getItem('clinic_roll_srv') === '1'; } catch (e) { return false; } })()
     },
     settings: { theme: 'light', driveClientId: '', driveSync: false, lastBackupAt: null, lastSyncAt: null, overdueDays: 7, supplyTemplate: '' },
     users: [],
@@ -2794,6 +2797,10 @@ function rollNotifText(n, rb, rf) {
 
 function rolloverDue() {
   if (!db) return 0;
+  // **الترحيل من السيرفر مفتوح** (١/١): السكريبت هو اللي بينقل المواعيد مرة في اليوم
+  // بساعة السيرفر. المتصفح مايلمسش التاريخ خالص — ده اللي بيمنع جهاز ساعته غلط إنه
+  // يعيد عيب ٢٩/١٢ (حجوزات بتقفز يومين). لو المفتاح مقفول، السلوك زي ما هو بالحرف.
+  if (db.clinic && db.clinic.rolloverOnServer === true) return 0;
   // من غير صلاحية حجوزات منلمسش حاجة — عشان مفيش حفظ يترفض من السحابة على أجهزة المساعدين
   if (!currentUser() || !can('book')) return 0;
   const t = todayISO();

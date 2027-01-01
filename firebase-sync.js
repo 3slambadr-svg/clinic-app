@@ -15,6 +15,9 @@
   // المجموعات اللي فيها فلوس. عضو من غير صلاحية «الحسابات» ما بيطلبهاش من السحابة خالص —
   // مش بس مش بيعرضها: مابتنزلش على جهازه أصلاً. القواعد بترفضها له، فطلبها بيولّد خطأ من غير فايدة.
   const MONEY_COLLS = ['payments', 'expenses', 'discounts', 'visits'];
+  // آخر قيمة شافها الجهاز لمفتاح الترحيل من السيرفر (١/١) — عشان الفتحة اللي قبل
+  // ما تيجي السحابة ماترحّلش بساعة الجهاز.
+  const ROLL_SRV_KEY = 'clinic_roll_srv';
   let activeColls = COLLS.slice();
 
   let app = null, auth = null, store = null, booted = false;
@@ -125,6 +128,20 @@
   }
 
   /* ---------------- clinic + membership ---------------- */
+  /* ---------------- الترحيل من السيرفر (١/١) ---------------- */
+  /**
+   * `settings.rolloverOnServer` من مستند العيادة — نفس قراية التطبيق بالحرف:
+   * جوه `settings` الأول، ولو مش موجودة على المستوى الأول. أي حاجة غير `true`
+   * بوليان = مقفول (النص `'true'` مايتعدّاش).
+   *
+   * ليه دالة لوحدها: عشان تتقاس بتست من غير فايربيز، وعشان القراية تبقى في مكان واحد.
+   */
+  function clinicFlagFrom(d) {
+    if (!d || typeof d !== 'object') return false;
+    const s = (d.settings && typeof d.settings === 'object') ? d.settings : {};
+    return s.rolloverOnServer === true || d.rolloverOnServer === true;
+  }
+
   async function clinicExists() {
     const snap = await clinicDoc().get();
     return snap.exists;
@@ -243,6 +260,12 @@
           // عدد أيام التأخير بقى في مستند العيادة عشان التطبيق يشوفه — لو مش موجود بنسيب قيمة المتصفح زي ما هي
           const od = Number(d.overdueDays);
           if (od > 0) db.settings.overdueDays = od;
+          // **الترحيل من السيرفر** (١/١): لو المفتاح مفتوح، المتصفح مابيرحّلش خالص —
+          // السكريبت هو اللي بينقل مرة في اليوم بساعة السيرفر. وبنحفظه على الجهاز
+          // عشان أول فتحة قبل ما تيجي الـsnapshot مايرحّلش بساعة الجهاز الغلط.
+          const onServer = clinicFlagFrom(d);
+          db.clinic.rolloverOnServer = onServer;
+          try { localStorage.setItem(ROLL_SRV_KEY, onServer ? '1' : '0'); } catch (e) {}
         }
         done(); render();
       }, function (err) { lastError = err.message; done(); }));
