@@ -15,6 +15,7 @@ const identities = {
   asstFull: { uid: 'asstFull', claims: { email: 'asst.full@clinic.test' } },
   asstBook: { uid: 'asstBook', claims: { email: 'asst.book@clinic.test' } },
   asstOff: { uid: 'asstOff', claims: { email: 'asst.off@clinic.test' } },
+  asstDental: { uid: 'asstDental', claims: { email: 'asst.dental@clinic.test' } },
   stranger: { uid: 'stranger1', claims: { email: 'someone@else.test' } },
   adminNoEmail: { uid: 'doc1', claims: {} },
 };
@@ -29,12 +30,21 @@ const seed = [
   { path: 'clinics/main2/users/doc1', fields: { name: str('دكتور'), email: str('3slambadr@gmail.com'), role: str('admin'), active: bool(true), perms: map({}) } },
   { path: 'clinics/main2/users/asstFull', fields: { name: str('مساعد كامل'), email: str('asst.full@clinic.test'), role: str('assistant'), active: bool(true), perms: perms(FULL_PERMS) } },
   { path: 'clinics/main2/users/asstBook', fields: { name: str('مساعد حجز'), email: str('asst.book@clinic.test'), role: str('assistant'), active: bool(true), perms: perms(BOOK_PERMS) } },
+  // مساعد عنده مفتاح الأسنان بس (بدون فلوس)
+  { path: 'clinics/main2/users/asstDental', fields: { name: str('مساعد أسنان'), email: str('asst.dental@clinic.test'), role: str('assistant'), active: bool(true), perms: perms(BOOK_PERMS.concat(['dentalEdit'])) } },
   { path: 'clinics/main2/users/asstOff', fields: { name: str('مساعد موقوف'), email: str('asst.off@clinic.test'), role: str('assistant'), active: bool(false), perms: perms(BOOK_PERMS) } },
 
   { path: 'clinics/main2/services/s1', fields: { name: str('كشف'), price: num(100) } },
   { path: 'clinics/main2/services/s2', fields: { name: str('حشو'), price: num(300) } },
 
   { path: 'clinics/main2/patients/p1', fields: { name: str('مريض واحد'), phone: str('01000000000') } },
+  // مستندات للمريض مخصصة لاختبارات الأسنان (كل اختبار على مستنده، زي باقي الملف)
+  { path: 'clinics/main2/patients/pd-name', fields: { name: str('اسم قديم'), phone: str('01000000000') } },
+  { path: 'clinics/main2/patients/pd-dental-no', fields: { name: str('مريض'), phone: str('01000000000') } },
+  { path: 'clinics/main2/patients/pd-dental-yes', fields: { name: str('مريض'), phone: str('01000000000') } },
+  { path: 'clinics/main2/patients/pd-mixed', fields: { name: str('مريض'), phone: str('01000000000') } },
+  { path: 'clinics/main2/patients/pd-admin', fields: { name: str('مريض'), phone: str('01000000000') } },
+  { path: 'clinics/main2/patients/pd-book', fields: { name: str('مريض'), phone: str('01000000000') } },
   { path: 'clinics/main2/bookings/bk1', fields: { patientId: str('p1'), serviceId: str('s1'), price: num(100), discount: num(0), items: list([]), date: str('2027-01-01'), status: str('queued') } },
   { path: 'clinics/main2/visits/vs1', fields: { patientId: str('p1'), price: num(100), discount: num(0), items: list([]), date: str('2027-01-01') } },
   { path: 'clinics/main2/payments/pay1', fields: { patientId: str('p1'), amount: num(100), date: str('2027-01-01'), method: str('cash') } },
@@ -180,6 +190,17 @@ const groups = [
       { name: 'ثغرة التسعير: مساعد حجز يعمل حجز 3000 على خدمة سعرها 100 — يترفض', as: 'asstBook', expect: 'deny', create: true, write: 'clinics/main2/bookings/bk-cheat', fields: booking({ serviceId: str('s1'), price: num(3000) }) },
       { name: 'مساعد حجز يرفع سعر حجز موجود — يترفض', as: 'asstBook', expect: 'deny', write: 'clinics/main2/bookings/bk-u3', fields: booking({ serviceId: str('s1'), price: num(500), status: str('queued') }) },
       { name: 'واحد من برا يقرا المرضى — يترفض', as: 'stranger', expect: 'deny', read: 'clinics/main2/patients/p1' },
+    ]
+  },
+  {
+    name: '٨. خريطة الأسنان وخطة العلاج (مفتاح dentalEdit)',
+    tests: [
+      { name: 'مساعد يعدّل اسم المريض — يتسمح', as: 'asstBook', expect: 'allow', write: 'clinics/main2/patients/pd-name', fields: { name: str('اسم جديد'), phone: str('01000000000') } },
+      { name: 'مساعد من غير المفتاح يكتب dental — يترفض', as: 'asstBook', expect: 'deny', write: 'clinics/main2/patients/pd-dental-no', fields: { name: str('مريض'), phone: str('01000000000'), dental: map({ teeth: map({ '18': str('caries') }) }) } },
+      { name: 'مساعد عنده dentalEdit يكتب dental — يتسمح', as: 'asstDental', expect: 'allow', write: 'clinics/main2/patients/pd-dental-yes', fields: { name: str('مريض'), phone: str('01000000000'), dental: map({ teeth: map({ '18': str('caries') }) }) } },
+      { name: 'طلب فيه dental + الاسم مع بعض من غير المفتاح — يترفض كله', as: 'asstBook', expect: 'deny', write: 'clinics/main2/patients/pd-mixed', fields: { name: str('اسم متغيّر'), phone: str('01000000000'), dental: map({ teeth: map({ '18': str('filling') }) }) } },
+      { name: 'أدمن يكتب dental من غير المفتاح — يتسمح (الأدمن دايمًا)', as: 'admin', expect: 'allow', write: 'clinics/main2/patients/pd-admin', fields: { name: str('مريض'), phone: str('01000000000'), dental: map({ teeth: map({ '18': str('crown') }) }) } },
+      { name: 'مساعد عنده book بس يعدّل اسم المريض — يتسمح', as: 'asstBook', expect: 'allow', write: 'clinics/main2/patients/pd-book', fields: { name: str('اسم تاني'), phone: str('01000000000') } },
     ]
   },
   {

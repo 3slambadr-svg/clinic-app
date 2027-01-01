@@ -179,7 +179,17 @@ service cloud.firestore {
 
       match /patients/{doc} {
         allow read: if can(cid, 'patients') || can(cid, 'accounts') || can(cid, 'book');
-        allow create, update: if can(cid, 'patients') || can(cid, 'book');
+        allow create: if can(cid, 'patients') || can(cid, 'book');
+        // **خريطة الأسنان وخطة العلاج بمفتاحها هي** (قرار الدكتور ١/١): بيانات
+        // المريض العادية (اسم/تليفون/عنوان) زي ما هي لكل من عنده `patients`، لكن
+        // لو الطلب فيه الحقل `dental` لازم مفتاح `dentalEdit` كمان — والأدمن دايمًا
+        // معاه. الطلب اللي فيه `dental` وأي حقل تاني بيتطلب له المفتاح برضه، ومن
+        // غيره بيترفض كله (مش بيتجاهل الحقل ويمشي).
+        //
+        // `create` مالمتوسش بالقصد: المستند مش موجود، فمفيش `diff` يتقري عليه.
+        allow update: if (can(cid, 'patients') || can(cid, 'book'))
+          && ( !request.resource.data.diff(resource.data).affectedKeys().hasAny(['dental'])
+               || can(cid, 'dentalEdit') );
         allow delete: if can(cid, 'patients') && can(cid, 'delete');
       }
 
