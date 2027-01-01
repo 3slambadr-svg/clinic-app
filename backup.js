@@ -168,17 +168,15 @@
     for (const c of BACKUP_COLLS) current[c] = await fs.listDocs(c);
     const plan = planRestore(data, current, meta.takenAt || meta.createdAt);
 
-    // **نسخة أمان قبل أول حذف** (المراجع): الاسترجاع بيمسح سجلات، والنسخة اللي
-    // بترجع ليها ممكن تكون هي نفسها غلط. النسخة دي بتتعمل من الحالة الحالية **قبل**
-    // أي كتابة، فمفيش طريق يضيع بيه الشغل الحالي.
+    // **نسخة أمان قبل كل استرجاع** (المراجع ١/١ ٥:٢٧ ص): قبل كده كانت بتتعمل بس لو
+    // الخطة فيها حذف. الاسترجاع اللي كله كتابة (merge) بيكتب فوق الحالة الحالية برضه،
+    // ولو النسخة نفسها غلط مفيش طريق رجوع. دلوقتي: أي استرجاع = نسخة أمان الأول.
     let safety = null;
-    if (plan.toDelete.length) {
-      try {
-        const before = await runBackup(fs, { by: (opts.by || '') + ' · قبل استرجاع', app: opts.app || 'clinic-app', clinic: data.clinic || null });
-        safety = (before && before.meta && before.meta.id) || null;
-      } catch (e) {
-        throw new Error('مش قادر أعمل نسخة أمان قبل الحذف — مفيش استرجاع من غيرها: ' + (e.message || e));
-      }
+    try {
+      const before = await runBackup(fs, { by: (opts.by || '') + ' · قبل استرجاع', app: opts.app || 'clinic-app', clinic: data.clinic || null });
+      safety = (before && before.meta && before.meta.id) || null;
+    } catch (e) {
+      throw new Error('مش قادر أعمل نسخة أمان قبل الاسترجاع — مفيش استرجاع من غيرها: ' + (e.message || e));
     }
 
     await fs.applyRestore(plan, data.clinic || null);

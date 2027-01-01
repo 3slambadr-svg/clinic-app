@@ -23,6 +23,23 @@ const uid = (p = 'id') => p + '_' + Date.now().toString(36) + Math.random().toSt
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 const num = (v) => { const n = Number(String(v == null ? '' : v).replace(/[^\d.-]/g, '')); return isFinite(n) ? n : 0; };
+
+/**
+ * **حدود الفلوس على القيمة اللي بتتكتب، مش على الـinput** (المراجع ١/١ ٥:٢٧ ص):
+ * `min="0"` في HTML حماية متصفح بس — أي مسار تاني (استرجاع، استيراد، طابور قديم)
+ * بيكتب اللي في الملف. الدفعات والمصروفات والخصومات لازم تكون رقم، مش سالبة، وأقل من
+ * أو تساوي ١٠٠٬٠٠٠.
+ */
+const MONEY_MAX = 100000;
+function moneyProblem(v, label) {
+  const name = label || 'المبلغ';
+  if (v === '' || v === null || v === undefined) return 'اكتب ' + name;
+  const n = Number(v);
+  if (!isFinite(n)) return name + ' لازم يكون رقم';
+  if (n < 0) return name + ' ميكونش بالسالب';
+  if (n > MONEY_MAX) return name + ' أكبر من ' + MONEY_MAX;
+  return null;
+}
 const sum = (arr, f) => arr.reduce((t, x) => t + num(f(x)), 0);
 
 function todayISO(d = new Date()) {
@@ -1046,8 +1063,9 @@ async function handleSetup(form) {
       try { await Cloud.signIn(email, pass); } catch (e2) { return toast(authErrorMsg(e2)); }
     }
   } else {
-    rec.salt = uid('s');
-    rec.hash = await hashPass(pass, rec.salt);
+    // **مفيش هاش على الجهاز** (١/١ ٥:٢٧ ص): الهاش القديم كان بيتخزن في مستند
+    // المستخدمين في السحابة، واللي يقرا المستند يجرّب يكسره. الدخول بحساب Firebase بس.
+    return toast('أول إعداد للعيادة محتاج نت — افتح الصفحة والنت شغال');
   }
   db.users.push(rec);
   saveDB(true);
@@ -1085,10 +1103,9 @@ async function handleLogin(form) {
     // بعد التحديث، وإلا الهاش يرجع للسحابة من جهاز قديم.
     dropLegacyUserWrites();
   } else {
-    // نسخة محلية بالكامل (مفيش سحابة أصلاً): الباسورد بيقعد على الجهاز، ومفيش
-    // مستند سحابي يتخزن فيه.
-    const h = await hashPass(pass, user.salt);
-    if (h !== user.hash) return toast('كلمة السر غلط');
+    // **الدخول المحلي بالهاش اتقفل** (الدكتور، ١/١ ٥:٠٨ ص: «اقفلها طالما التطبيق شغال
+    // افلاين وبيسجل تمام اقفلها»). مفيش مسار بيدخل بكلمة سر مخزّنة على الجهاز.
+    return toast('الدخول محتاج نت — التطبيق بيسجل أوفلاين بعد الدخول بس');
   }
   sessionSet(user.id);
   await startApp();
@@ -1262,27 +1279,33 @@ function driveWarnOnce(msg) {
   } catch (e) {}
 }
 
-function logout() {
+async function logout() {
   closeModal();
-  if (cloudEnabled()) {
-    clearInterval(pendingTimer);
-    Cloud.signOutUser().then(() => {
-      // **الخروج بيمسح اللي على الجهاز كمان** (المراجع، ١/١ ٥:٠٤ ص): قبل كده كان
-      // بيعمل signOut بس، وكاش السحابة والطابور والجلسة بيفضلوا — يعني بيانات
-      // العيادة تفضل على الجهاز بعد ما الدكتور يخرج، والطابور القديم يبعت كتابات
-      // بحساب تاني.
-      try { localStorage.removeItem(DB_KEY_CLOUD_CACHE); } catch (e) {}
-      try { localStorage.removeItem('clinic_outbox_v1'); } catch (e) {}
-      sessionClear();
-      me = null;
-      showCloudAuth();
-    })
-      .catch((e) => { logErr('رفض السحابة', 'خروج: ' + ((e && e.message) || e)); toast('الخروج مافيش فايدة منه دلوقتي — جرّب تاني'); });
+  clearInterval(pendingTimer);
+  if (!cloudEnabled()) { sessionClear(); me = null; $('#app').hidden = true; showLock(); return; }
+  // **الطابور الأول، وبعدين الخروج** (المراجع ١/١ ٥:٢٧ ص): الخروج كان بيمسح
+  // `clinic_outbox_v1` **قبل** `flushOutbox` ومن غير تحذير — دفعة أو زيارة في الطابور
+  // كانت بتضيع في السكوت. دلوقتي بنحاول نرفعها، ولو فضل حاجة بنوقف ونسأله.
+  let pending = 0;
+  try { pending = readOutbox().length; } catch (e) { pending = 0; }
+  if (pending) {
+    try { await flushOutbox(); } catch (e) {}
+    try { pending = readOutbox().length; } catch (e) { pending = 0; }
+    if (pending && !window.confirm('فيه ' + pending + ' عملية لسه مااترفعتش للسحابة. لو خرجت دلوقتي هتضيع. أخرج؟')) return;
+  }
+  try { await Cloud.signOutUser(); } catch (e) {
+    logErr('رفض السحابة', 'خروج: ' + ((e && e.message) || e));
+    toast('الخروج مافيش فايدة منه دلوقتي — جرّب تاني');
     return;
   }
-  sessionClear(); me = null;
-  $('#app').hidden = true;
-  showLock();
+  // **مسح اللي على الجهاز بعد الخروج** (المراجع ١/١ ٥:٠٤ ص) + كاش Firestore نفسه
+  // (`clearPersistence`) — من غيره بيانات العيادة تفضل مقروءة على الجهاز بعد الخروج.
+  try { localStorage.removeItem(DB_KEY_CLOUD_CACHE); } catch (e) {}
+  try { localStorage.removeItem('clinic_outbox_v1'); } catch (e) {}
+  try { if (Cloud.clearLocalPersistence) await Cloud.clearLocalPersistence(); } catch (e) {}
+  sessionClear();
+  me = null;
+  showCloudAuth();
 }
 
 
@@ -1368,10 +1391,30 @@ function cloudPendingHTML(name) {
   </div>`;
 }
 
+/**
+ * **إنشاء حساب مساعد من غير ما نغيّر جلسة الدكتور.** `createUserWithEmailAndPassword`
+ * على التطبيق الأساسي كان هيخرّج الدكتور ويدخّل المساعد. بنعمل تطبيق Firebase تاني
+ * بنفس الإعدادات، ننشئ الحساب فيه، وبعدين نحذفه — الحساب بيفضل في Firebase.
+ */
+async function createAssistantAccount(email, pass) {
+  if (!window.firebase || !Cloud.config) throw new Error('السحابة مش جاهزة — جرّب تاني');
+  const name = 'aux' + Date.now() + Math.floor(Math.random() * 1000);
+  let aux = null;
+  try {
+    aux = firebase.initializeApp(Cloud.config, name);
+    const cred = await aux.auth().createUserWithEmailAndPassword(email, pass);
+    return (cred && cred.user && cred.user.uid) || '';
+  } finally {
+    try { if (aux) await aux.delete(); } catch (e) {}
+  }
+}
+
 function authErrorMsg(e) {
   const c = (e && e.code) || '';
-  if (c === 'auth/wrong-password' || c === 'auth/invalid-credential') return 'كلمة السر غلط';
-  if (c === 'auth/user-not-found') return 'الإيميل ده مش مسجل';
+  // `invalid-credential` بقى بيطلع في الحالتين (باسورد غلط أو حساب مش موجود)، فالرسالة
+  // لازم تقول للمساعد يعمل إيه — قبل كده كان بياخد «كلمة السر غلط» ومش عارف إنه مالوش حساب.
+  if (c === 'auth/wrong-password' || c === 'auth/invalid-credential') return 'الباسورد غلط، أو الحساب لسه مش متعمل — لو أول مرة، اعمل «حساب جديد» بنفس الإيميل';
+  if (c === 'auth/user-not-found') return 'الإيميل ده مش متعمل له حساب — اعمل «حساب جديد» بنفس الإيميل';
   if (c === 'auth/email-already-in-use') return 'الإيميل ده معمول له حساب بالفعل';
   if (c === 'auth/invalid-email') return 'الإيميل مش صحيح';
   if (c === 'auth/weak-password') return 'كلمة السر ضعيفة (6 حروف على الأقل)';
@@ -1587,6 +1630,12 @@ async function showApp() {
   $('#brandName').textContent = db.clinic.name;
   $('#avatar').textContent = initials(u.name);
   render();
+  // **شاشة «اعمل باسورد جديد» في المسار السحابي** (المراجع ١/١ ٥:٢٧ ص): النداء الوحيد
+  // كان جوه `startApp`، والمسار السحابي (`cloudBoot → enterCloudApp → showApp`) مابيعديش
+  // عليه — فالشاشة الإجبارية كانت كود ميت.
+  if (pwdGateNeeded()) showForcedPassword();
+  // الـoutbox القديم ممكن يكون فيه كتابة `users` كاملة بالهاش؛ تتشال قبل أي flush.
+  dropLegacyUserWrites();
   checkNotifications();
   checkSupplyReminder();
   // النسخة التلقائية على درايف كانت بتتنادى من startApp بس، والمسار السحابي
@@ -1634,9 +1683,27 @@ async function enterCloudApp() {
   }
   clearInterval(pendingTimer);
   me.doc = mine;
+  // **الطابور بيتنضّف على المسار الحقيقي** (المراجع ١/١ ٥:٢٧ ص): النداء كان جوه
+  // `handleLogin` اللي مابيشتغلش أصلاً والسحابة شغالة، فالكتابة القديمة بالهاش كانت
+  // ممكن ترجع للسحابة من `flushOutbox`.
+  dropLegacyUserWrites();
   // admin: قايمة `users` بقت بتتنزّل للأدمن بس (قواعد ١/١). المساعد بيقرا مستنده هو.
   await Cloud.startSync(db, () => { if (!$('#app').hidden) { rolloverTick({ render: false }); render(); } }, { money: can('accounts'), admin: (currentUser() || {}).role === 'admin' });
   try { if (Cloud.startPresence) Cloud.startPresence({ name: (me.doc && me.doc.name) || (currentUser() && currentUser().name) || '' }); } catch (e) {}
+  // **مسح الهاش القديم من مستندات المستخدمين** (المراجع ١/١ ٥:٢٧ ص): `salt`/`hash`
+  // كانوا في السحابة، واللي يقرا المستند يجرّب يكسره. الحساب بقى في Firebase Auth.
+  // مرة واحدة في اليوم للأدمن، والقواعد بتسمح للأدمن يعدّل مستندات المستخدمين.
+  if ((me.doc && me.doc.role === 'admin') && Cloud.scrubLegacyHashes) {
+    const k = 'clinic_scrub_' + todayISO();
+    let done = false;
+    try { done = localStorage.getItem(k) === '1'; } catch (e) { done = false; }
+    if (!done) {
+      Cloud.scrubLegacyHashes().then(function (n) {
+        try { localStorage.setItem(k, '1'); } catch (e) {}
+        if (n) logErr('مستخدمين', 'اتشال الهاش القديم من ' + n + ' مستند');
+      }).catch(function (e) { logErr('مستخدمين', 'مسح الهاش: ' + ((e && e.message) || e)); });
+    }
+  }
   await showApp();
 }
 
@@ -4645,7 +4712,7 @@ function userModal() {
   <form data-form="user">
     <label class="field"><span>الاسم</span><input name="name" required></label>
     <label class="field"><span>بريد جوجل</span><input name="email" type="email" dir="ltr" required></label>
-    <label class="field"><span>كلمة سر مبدئية</span><input name="pass" type="password" minlength="4" required></label>
+    <label class="field"><span>كلمة السر</span><input name="pass" type="password" minlength="6" required autocomplete="new-password"></label>
     <b class="small">الصلاحيات</b>
     ${ALL_PERMS.map(p => `<label class="check"><input type="checkbox" name="perm_${p.key}" ${ASSISTANT_PERMS[p.key] ? 'checked' : ''}><span>${p.label}</span></label>`).join('')}
     <div class="modal-foot"><button class="btn" type="submit">إضافة المساعد</button>
@@ -6378,6 +6445,8 @@ const FORMS = {
   },
   storeBuy: (form) => {
     const d = formData(form);
+    const badBuy = moneyProblem(d.amount, 'المبلغ');
+    if (badBuy) return toast(badBuy);
     const val = Math.round((Number(d.amount) || 0) * 100) / 100;
     if (val <= 0) return toast('اكتب المبلغ');
     addStoreBuy(d.storeId, val, d.date || todayISO());
@@ -6385,6 +6454,8 @@ const FORMS = {
   },
   storePay: (form) => {
     const d = formData(form);
+    const badPay2 = moneyProblem(d.amount, 'المبلغ');
+    if (badPay2) return toast(badPay2);
     const val = Math.round((Number(d.amount) || 0) * 100) / 100;
     if (val <= 0) return toast('اكتب المبلغ');
     addStorePay(d.storeId, val, d.date || todayISO(), d.note || '');
@@ -6621,6 +6692,8 @@ const FORMS = {
   discount: (form) => {
     const pid = form.dataset.id, editId = form.dataset.edit;
     const d = formData(form);
+    const badDisc = moneyProblem(d.amount, 'مبلغ الخصم');
+    if (badDisc) return toast(badDisc);
     const amount = Math.round(num(d.amount) * 100) / 100;
     if (!(amount > 0)) return toast('اكتب مبلغ الخصم');
     const txt = form.querySelector('input[data-act=dateText]');
@@ -6636,6 +6709,8 @@ const FORMS = {
   payment: (form) => {
     const d = formData(form);
     if (!d.patientId) return toast('اختار المريض');
+    const badPay = moneyProblem(d.amount, 'الدفعة');
+    if (badPay) return toast(badPay);
     // **معرّف ثابت للفتحة الواحدة** (المراجع ١/١ ٥:٠٥ ص): الضغطة المكررة كانت
     // بتعمل `uid('pay')` جديد كل مرة ⇒ دفعتين. دلوقتي الـnonce بيتولد مرة عند فتح
     // الفورم، والمعرّف منه — فالتاني بيكتب فوق الأول بدل ما يزوّد دفعة.
@@ -6744,6 +6819,8 @@ const FORMS = {
 
   expense: (form) => {
     const d = formData(form);
+    const badExp = moneyProblem(d.amount, 'المصروف');
+    if (badExp) return toast(badExp);
     const id = form.dataset.id;
     const rec = { date: d.date, category: d.category, amount: num(d.amount), note: d.note || '' };
     if (id) {
@@ -6795,20 +6872,25 @@ const FORMS = {
 
   user: async (form) => {
     const d = formData(form);
-    if (db.users.some(u => (u.email || '').toLowerCase() === d.email.toLowerCase())) return toast('الإيميل ده موجود بالفعل');
+    const email = String(d.email || '').trim().toLowerCase();
+    if (db.users.some(u => (u.email || '').toLowerCase() === email)) return toast('الإيميل ده موجود بالفعل');
     const perms = {};
     ALL_PERMS.forEach(p => perms[p.key] = !!d['perm_' + p.key]);
-    const rec = { id: uid('u'), name: d.name, email: d.email.toLowerCase(), role: 'assistant', perms, active: true, createdAt: new Date().toISOString() };
-    if (!cloudEnabled()) {
-      // محلي بس: الباسورد بيقعد على الجهاز.
-      rec.salt = uid('s');
-      rec.hash = await hashPass(d.pass, rec.salt);
-    }
-    // **السحابة:** مفيش باسورد بيتكتب هنا. المساعد بيعمل حسابه في Firebase بنفسه
-    // (sign up) والأدمن بيفعّله — قبل كده كان الأدمن بيكتب هاش، والهاش ده كان
-    // بيبقى باب دخول تاني على نفس البيانات.
-    db.users.push(rec);
-    saveDB(); closeModal(); render(); toast('المساعد اتضاف');
+    if (!cloudEnabled()) return toast('إضافة المساعدين محتاجة نت');
+    // **الحساب نفسه بيتعمل في Firebase** (المراجع ١/١ ٥:٢٧ ص): الفورم كان بياخد
+    // «كلمة سر مبدئية» ويرميها، فالمساعد ماكانش ليه حساب أصلاً والدخول كان بيفشل من
+    // غير رسالة. دلوقتي بنعمل الحساب بالإيميل والباسورد اللي الدكتور كتبهم، من غير ما
+    // نغيّر جلسته (تطبيق Firebase تاني مؤقت).
+    const pass = String(d.pass || '');
+    if (pass.length < 6) return toast('كلمة السر 6 حروف على الأقل');
+    let newUid = '';
+    try { newUid = await createAssistantAccount(email, pass); }
+    catch (e) { return toast(authErrorMsg(e)); }
+    // **مستند المساعد مايتكتبش من هنا:** القواعد بتسمح لصاحب الحساب بس ينشئ مستنده.
+    // أول دخول له بيعمل مستند «غير مفعّل» ويظهر في «طلبات الانضمام» عند الدكتور.
+    db.users.push({ id: newUid, name: d.name, email: email, role: 'assistant', perms: perms, active: false, pending: true, createdAt: new Date().toISOString() });
+    saveDB(); closeModal(); render();
+    toast('الحساب اتعمل — يدخل بنفس الإيميل والباسورد، وأول دخول هيظهرلك في «طلبات الانضمام»');
   },
 
   perms: (form) => {

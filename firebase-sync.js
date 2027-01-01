@@ -73,6 +73,35 @@
     return auth.createUserWithEmailAndPassword(email, pass);
   }
 
+  // **مسح كاش Firestore نفسه** (المراجع ١/١ ٥:٢٧ ص): `signOut` لوحده بيسيب
+  // `enablePersistence` شغال، فبيانات العيادة تفضل على الجهاز بعد الخروج.
+  async function clearLocalPersistence() {
+    // مفيش `terminate`: الـstore بيفضل شغال للدخول اللي بعده في نفس الصفحة.
+    // `clearPersistence` لازم يتنادى بعد ما الاشتراكات تتشال (بيحصل في signOutUser).
+    try { if (store) await store.clearPersistence(); } catch (e) { lastError = e.message; }
+  }
+
+  /**
+   * **شيل الهاش القديم من مستندات المستخدمين** (المراجع ١/١ ٥:٢٧ ص): `salt`/`hash`
+   * كانوا بيتخزنوا في السحابة، واللي يقرا المستند يقدر يجرّب يكسره. الحساب بقى في
+   * Firebase Auth، والحقلين مالهم لزوم. `deleteField` بيمسحهم نهائيًا.
+   */
+  async function scrubLegacyHashes() {
+    await boot();
+    if (!authUser) return 0;
+    const snap = await clinicDoc().collection('users').get();
+    let n = 0;
+    for (const d of snap.docs) {
+      const v = d.data() || {};
+      if (!('salt' in v) && !('hash' in v)) continue;
+      try {
+        await d.ref.update({ salt: firebase.firestore.FieldValue.delete(), hash: firebase.firestore.FieldValue.delete() });
+        n++;
+      } catch (e) { lastError = e.message; }
+    }
+    return n;
+  }
+
   async function signOutUser() {
     if (!auth) return;
     unsubs.forEach((f) => { try { f(); } catch (e) {} });
@@ -384,9 +413,13 @@
       presenceStarted = true;
       presenceBeat(profile, document.visibilityState === 'visible');
       clearInterval(presenceTimer);
+      // **نبضة الحضور كل ٥ دقايق بدل ٦٠ ثانية** (المراجع ١/١ ٥:٢٨ ص). كل نبضة =
+      // كتابة عند الكاتب + قراءة عند كل جهاز مفتوح عنده اشتراك على `presence`.
+      // النقطة الخضرا/الحمرا لسه لحظية: `visibilitychange` و`pagehide` بيبعتوا على طول،
+      // فاللي بيتأخر هو «الجهاز لسه فاتح» وقت السكون — لحد ٥ دقايق.
       presenceTimer = setInterval(function () {
         if (document.visibilityState === 'visible') presenceBeat(profile, true);
-      }, 60000);
+      }, 300000);
       document.addEventListener('visibilitychange', function () {
         presenceBeat(profile, document.visibilityState === 'visible');
       });
@@ -411,6 +444,42 @@
   }
 
   /* ---------------- النسخ الاحتياطي ---------------- */
+/**
+ * **حدود القواعد على أرقام الفلوس.** نفس الأرقام اللي في `firestore.rules` (المراجع
+ * ١/١ ٥:٢٧ ص): مفيش سعر سالب، ومفيش خصم سالب، ومفيش مبلغ أكبر من ١٠٠٬٠٠٠.
+ * لو القواعد اتغيّرت، الجدول ده يتغيّر معاها — الفحص هنا بيمنع الاسترجاع من إنه
+ * يقف في النص: بنرفض قبل ما نكتب أي حرف.
+ */
+const MONEY_BOUNDS = {
+  payments: [['amount', 0, 100000]],
+  expenses: [['amount', 0, 100000]],
+  discounts: [['amount', 0, 100000]],
+  storePays: [['amount', 0, 100000]],
+  visits: [['price', 0, null], ['discount', 0, null]]
+};
+
+function boundsProblems(docs) {
+  const out = [];
+  (docs || []).forEach(function (o) {
+    const rules = MONEY_BOUNDS[o.coll];
+    if (!rules) return;
+    const v = o.data || {};
+    for (let i = 0; i < rules.length; i++) {
+      const f = rules[i][0], lo = rules[i][1], hi = rules[i][2];
+      if (!(f in v)) continue;
+      const raw = v[f];
+      const n = Number(raw);
+      let why = '';
+      if (raw === null || raw === undefined || raw === '' || !isFinite(n)) why = f + ' مش رقم';
+      else if (n < lo) why = f + ' بالسالب (' + n + ')';
+      else if (hi !== null && n > hi) why = f + ' أكبر من ' + hi + ' (' + n + ')';
+      if (why) { out.push({ coll: o.coll, id: o.id, why: why }); break; }
+    }
+  });
+  return out;
+}
+
+
   const backupFs = {
     async listDocs(coll) {
       // **قراية من السيرفر مش من الكاش** قبل أي استرجاع (المراجع ١/١ ٥:٠٥ ص): كاش
@@ -446,25 +515,68 @@
       await ref.delete();
     },
     async applyRestore(plan, clinicData) {
+      // **(١) فحص قبل أي كتابة** (المراجع ١/١ ٥:٢٧ ص): مستند واحد مرفوض في batch
+      // بيرفض الـ٤٠٠ عملية كلها، والاسترجاع كان بيوقف في النص من غير رسالة مفهومة.
+      const bad = boundsProblems(plan.toSet);
+      if (bad.length) {
+        const counts = {};
+        bad.forEach(function (b) { counts[b.coll] = (counts[b.coll] || 0) + 1; });
+        const parts = Object.keys(counts).map(function (c) { return c + ': ' + counts[c]; });
+        const e = new Error('النسخة دي فيها ' + bad.length + ' مستند بره حدود القواعد (' + parts.join('، ') +
+          ') — أولها ' + bad[0].coll + '/' + bad[0].id + ': ' + bad[0].why + '. مفيش استرجاع، ومفيش أي حرف اتكتب.');
+        e.code = 'restore/bounds';
+        fail(e, bad[0].coll, bad[0].id);
+        throw e;
+      }
+
       const ops = [];
       plan.toDelete.forEach(function (o) {
-        ops.push({ type: 'del', ref: clinicDoc().collection(o.coll).doc(o.id) });
+        ops.push({ type: 'del', coll: o.coll, id: o.id, ref: clinicDoc().collection(o.coll).doc(o.id) });
       });
       plan.toSet.forEach(function (o) {
-        ops.push({ type: 'set', ref: clinicDoc().collection(o.coll).doc(o.id), data: clean(o.data) });
+        ops.push({ type: 'set', coll: o.coll, id: o.id, ref: clinicDoc().collection(o.coll).doc(o.id), data: clean(o.data) });
       });
-      if (clinicData) ops.push({ type: 'set', ref: clinicDoc(), data: clinicData });
+      if (clinicData) ops.push({ type: 'set', coll: 'clinic', id: CLINIC_ID, ref: clinicDoc(), data: clinicData });
+
+      // **(٢) التقطيع لكل مجموعة** (المراجع ١/١ ٥:٢٧ ص): batch فيه أكتر من مجموعة
+      // مايقولكش أنهي مجموعة رُفضت. كل مجموعة لوحدها = رسالة تقول المجموعة بالاسم.
+      const groups = [];
+      const idx = {};
+      ops.forEach(function (o) {
+        if (idx[o.coll] === undefined) { idx[o.coll] = groups.length; groups.push({ coll: o.coll, list: [] }); }
+        groups[idx[o.coll]].list.push(o);
+      });
       const CH = 400;
-      for (let i = 0; i < ops.length; i += CH) {
-        const batch = store.batch();
-        ops.slice(i, i + CH).forEach(function (o) {
-          // **merge مش set** (المراجع): `set` بيمسح أي حقل مش موجود في النسخة
-          // (زي `perms` جديد أو `pwdV2`)، فالاسترجاع كان بيرجّع المستندات لشكل قديم.
-          if (o.type === 'del') batch.delete(o.ref);
-          else batch.set(o.ref, o.data, { merge: true });
-        });
-        await batch.commit();
+      let written = 0;
+      const total = ops.length;
+      for (let g = 0; g < groups.length; g++) {
+        const grp = groups[g];
+        for (let i = 0; i < grp.list.length; i += CH) {
+          const batch = store.batch();
+          grp.list.slice(i, i + CH).forEach(function (o) {
+            // **merge مش set** (المراجع): `set` بيمسح أي حقل مش موجود في النسخة
+            // (زي `perms` جديد أو `pwdV2`)، فالاسترجاع كان بيرجّع المستندات لشكل قديم.
+            if (o.type === 'del') batch.delete(o.ref);
+            else batch.set(o.ref, o.data, { merge: true });
+          });
+          try {
+            await batch.commit();
+            written += Math.min(CH, grp.list.length - i);
+          } catch (e) {
+            // **(٣) فشل الـbatch بيتقال بالأرقام** بدل ما الاسترجاع يوقف في السكوت.
+            const left = total - written;
+            const msg = 'اتوقف عند المجموعة ' + grp.coll + ' — ' + written + ' مستند اتكتب و' + left +
+              ' لأ. السبب: ' + ((e && (e.code || e.message)) || e);
+            fail(e, grp.coll, (grp.list[i] && grp.list[i].id) || '');
+            const err = new Error(msg);
+            err.code = 'restore/partial';
+            err.written = written;
+            err.left = left;
+            throw err;
+          }
+        }
       }
+      return { written: written };
     }
   };
 
@@ -556,6 +668,10 @@
     clinicExists: clinicExists, createClinic: createClinic,
     clinicClaimed: clinicClaimed, markClinicClaimed: markClinicClaimed,
     createAdminDoc: createAdminDoc, createPendingAssistant: createPendingAssistant,
+    // إعدادات Firebase للتطبيق الثانوي اللي بيعمل حساب المساعد من غير ما يخرّج الدكتور
+    config: CFG,
+    clearLocalPersistence: clearLocalPersistence,
+    scrubLegacyHashes: scrubLegacyHashes,
     myDoc: myDoc, startSync: startSync, probe: probe,
     write: write, patch: patch, remove: remove, removeAsync: removeAsync, writeClinic: writeClinic, readDoc: readDoc,
     setPublicDoc: setPublicDoc,
@@ -564,7 +680,7 @@
     startPresence: startPresence, watchPresence: watchPresence,
     pushAll: pushAll, cloudIsEmpty: cloudIsEmpty,
     refresh: refresh, backupNow: backupNow, listBackups: listBackups, restoreBackup: restoreBackup,
-    maybeAutoBackup: maybeAutoBackup, applySnapshot: applySnapshot,
+    maybeAutoBackup: maybeAutoBackup, applySnapshot: applySnapshot, boundsProblems: boundsProblems,
     status: function () {
       if (!ENABLED) return { mode: 'local', label: 'محلي' };
       if (!authUser) return { mode: 'cloud', label: 'غير مسجل' };
