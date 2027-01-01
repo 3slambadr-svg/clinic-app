@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.48 · 20270101H';
+const APP_VERSION = '1.0.49 · 20270101I';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -445,6 +445,13 @@ const SEC_ENC_SUFFIX = '.enc';
 const SEC_OUTBOX_KEY = 'clinic_outbox_v1';
 const SEC_ERR_KEY = 'clinic_err_log';
 let secCryptoKey = null;
+// **حالة التشفير على الجهاز**: 'enc' = فيه مفتاح متخزّن في IndexedDB ومتحقق منه،
+// 'plain' = التشفير مش مضمون على الجهاز ده (مفيش WebCrypto، أو IDB مش راضي يخزّن).
+// القاعدة: ممنوع نكتب مشفّر بمفتاح في الذاكرة بس — أول إعادة تحميل المفتاح يضيع،
+// والقاعدة تتقري فاضية والنسخة القديمة تتحفظ على جنب. (المراجع ١/١ ٩:٤٠ ص)
+let secMode = 'enc';
+let secModeWhy = '';
+let secBannerShown = false;
 let secWhy = 'لسه';            // سبب قصير للتشخيص، من غير أي بيانات
 const secChain = {};           // ترتيب كتابات كل مفتاح
 let secNoticeAt = 0;
@@ -454,6 +461,25 @@ function secNotice() {
   if (now - secNoticeAt < 60000) return;
   secNoticeAt = now;
   try { if (typeof toast === 'function') toast('مش قادر أحفظ على الجهاز — المساحة مليانة؟'); } catch (e) {}
+}
+// **التشفير مش شغال على الجهاز ده**: لازم تبان للمستخدم، مش تفضل ساكتة.
+// شريط ثابت جوّا التطبيق (مش توست بيختفي) + سطر واحد في سجل الأخطاء للتشخيص.
+function secPlainBanner() {
+  if (secMode === 'enc') return;
+  if (!secBannerShown) {
+    secBannerShown = true;
+    try { logErr('تخزين', 'التشفير مش شغال على الجهاز ده (' + (secModeWhy || '؟') + ') — البيانات محفوظة نص عادي'); } catch (e) {}
+  }
+  // النداء ممكن يحصل قبل ما التطبيق يفتح (#app لسه مش موجود): بنحاول تاني كل مرة،
+  // والشريط نفسه بيتحط مرة واحدة بس.
+  const app = document.getElementById('app');
+  if (!app || document.getElementById('secplain')) return;
+  const bar = document.createElement('div');
+  bar.id = 'secplain';
+  bar.className = 'secplain';
+  bar.title = 'سبب: ' + (secModeWhy || '؟');
+  bar.innerHTML = '<span>التشفير مش شغال على الجهاز ده — بيانات العيادة محفوظة نص عادي على الموبايل</span>';
+  app.appendChild(bar);
 }
 
 function secB64(buf) {
@@ -469,37 +495,81 @@ function secUnb64(str) {
 function secIdbOpen() {
   return new Promise(function (res, rej) {
     if (!window.indexedDB) return rej(new Error('no-idb'));
-    let rq;
-    try { rq = indexedDB.open(SEC_IDB, 1); } catch (e) { return rej(e); }
+    let rq, settled = false, timer = null;
+    // **IDB ممكن يعلّق**: تاب تاني فاتح نسخة قديمة (blocked)، أو بروفايل مقفول، أو المتصفح
+    // مستني إذن. قبل كده كان الوعد يفضل معلّق للأبد، و`init` مستنية `secBoot` — يعني
+    // الصفحة تفضل فاضية. بعد 4 ثواني بنقول إنه مش متاح ونكمل بنص عادي معلوم.
+    const finish = function (fn, v) { if (settled) return; settled = true; if (timer) clearTimeout(timer); fn(v); };
+    timer = setTimeout(function () { finish(rej, new Error('idb-timeout')); }, 4000);
+    try { rq = indexedDB.open(SEC_IDB, 1); } catch (e) { return finish(rej, e); }
     rq.onupgradeneeded = function () { try { rq.result.createObjectStore(SEC_IDB_STORE); } catch (e) {} };
-    rq.onsuccess = function () { res(rq.result); };
-    rq.onerror = function () { rej(rq.error || new Error('idb')); };
+    rq.onblocked = function () { finish(rej, new Error('idb-blocked')); };
+    rq.onsuccess = function () { finish(res, rq.result); };
+    rq.onerror = function () { finish(rej, rq.error || new Error('idb')); };
   });
 }
 function secIdbOp(mode, fn) {
   return secIdbOpen().then(function (d) {
     return new Promise(function (res, rej) {
-      let rq;
+      let rq, settled = false, timer = null;
+      const finish = function (fn2, v) { if (settled) return; settled = true; if (timer) clearTimeout(timer); fn2(v); };
+      // نفس الحكاية: طلب مخزن ممكن مايردش (معاملة اتقفلت، قرص مقفول) — مانعلّقش التطبيق
+      timer = setTimeout(function () { finish(rej, new Error('idb-op-timeout')); }, 4000);
       try { rq = fn(d.transaction(SEC_IDB_STORE, mode).objectStore(SEC_IDB_STORE)); }
-      catch (e) { return rej(e); }
-      rq.onsuccess = function () { res(rq.result); };
-      rq.onerror = function () { rej(rq.error || new Error('idb-op')); };
+      catch (e) { return finish(rej, e); }
+      rq.onsuccess = function () { finish(res, rq.result); };
+      rq.onerror = function () { finish(rej, rq.error || new Error('idb-op')); };
     });
   });
 }
-// المفتاح: بيتولّد مرة واحدة لكل جهاز، ومابيتقراش كبايتات لا إحنا ولا أي حد
-async function secGetKey() {
-  if (secCryptoKey) return secCryptoKey;
-  if (!(window.crypto && crypto.subtle && crypto.subtle.generateKey)) throw new Error('no-webcrypto');
-  let k = null;
-  try { k = await secIdbOp('readonly', function (s) { return s.get(SEC_IDB_KEY); }); } catch (e) { k = null; }
-  if (k && k.type === 'secret' && k.algorithm && k.algorithm.name === 'AES-GCM' && k.extractable === false) {
-    secCryptoKey = k; return k;
+// بيتأكد إن اللي اتخزن في المخزن هو نفس المفتاح اللي في الإيد: بيشفّر بالمفتاح اللي
+// في الإيد ويفك بالمفتاح اللي رجع من المخزن. لو النص رجع زي ما هو، المفتاح عاش فعلًا.
+async function secKeyRoundTrip(encKey, decKey) {
+  if (!decKey || typeof decKey !== 'object') return false;
+  try {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, encKey, new TextEncoder().encode('probe'));
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, decKey, ct);
+    return new TextDecoder().decode(pt) === 'probe';
+  } catch (e) { return false; }
+}
+// المفتاح: بيتولّد مرة واحدة لكل جهاز، ومابيتقراش كبايتات لا إحنا ولا أي حد.
+// **مابيرجعش مفتاح غير لو اتخزن فعلًا واتقرا تاني بنجاح.**
+async function secInitKey() {
+  secCryptoKey = null;
+  secMode = 'plain';
+  secModeWhy = '';
+  if (!(window.crypto && crypto.subtle && crypto.subtle.generateKey && crypto.subtle.decrypt)) {
+    secModeWhy = 'no-webcrypto';
+    return;
   }
-  const fresh = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-  try { await secIdbOp('readwrite', function (s) { return s.put(fresh, SEC_IDB_KEY); }); } catch (e) {}
-  secCryptoKey = fresh;
-  return fresh;
+  let stored = null;
+  try { stored = await secIdbOp('readonly', function (s) { return s.get(SEC_IDB_KEY); }); }
+  catch (e) { stored = null; secModeWhy = (e && e.message) || 'idb-read'; }
+  if (stored && stored.type === 'secret' && stored.algorithm && stored.algorithm.name === 'AES-GCM') {
+    secCryptoKey = stored; secMode = 'enc'; secModeWhy = '';
+    return;
+  }
+  // مفيش مفتاح متخزّن: بنولّد واحد، بنخزنه، **وبنقراه تاني ونتأكد إنه هو** قبل ما نستخدمه
+  let fresh = null;
+  try { fresh = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); }
+  catch (e) { secModeWhy = 'keygen'; return; }
+  let back = null;
+  try {
+    await secIdbOp('readwrite', function (s) { return s.put(fresh, SEC_IDB_KEY); });
+    back = await secIdbOp('readonly', function (s) { return s.get(SEC_IDB_KEY); });
+  } catch (e) { back = null; secModeWhy = (e && e.message) || 'idb-put'; }
+  if (!(await secKeyRoundTrip(fresh, back))) {
+    secCryptoKey = null;
+    secMode = 'plain';
+    secModeWhy = secModeWhy || 'key-not-stored';
+    return;
+  }
+  secCryptoKey = back; secMode = 'enc'; secModeWhy = '';
+}
+async function secGetKey() {
+  if (secCryptoKey && secMode === 'enc') return secCryptoKey;
+  throw new Error('no-persisted-key');
 }
 async function secSeal(text) {
   const k = await secGetKey();
@@ -514,15 +584,27 @@ async function secUnseal(blob) {
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: secUnb64(parts[1]) }, k, secUnb64(parts[2]));
   return new TextDecoder().decode(pt);
 }
+// كتابة نص عادي معلومة: بتستخدم بس لما التشفير مش مضمون على الجهاز
+function secWritePlain(name, text) {
+  try {
+    // **المشفّر القديم مايفضلش شاهد**: لو سايبناه، القراءة هتاخده هو الأول (لأنه بيفشل يفك)
+    // والجديد يضيع. بنحفظه على جنب مرة واحدة وبعدين بنشيله.
+    const old = localStorage.getItem(name + SEC_ENC_SUFFIX);
+    if (old) {
+      try { if (!localStorage.getItem(name + SEC_ENC_SUFFIX + '.unreadable')) localStorage.setItem(name + SEC_ENC_SUFFIX + '.unreadable', old); } catch (e) {}
+      localStorage.removeItem(name + SEC_ENC_SUFFIX);
+    }
+    localStorage.setItem(name, text);
+    secWhy = 'نص عادي';
+  } catch (e) { secWhy = 'مساحة الجهاز'; secNotice(); }
+}
 // الكتابة بالترتيب لكل مفتاح: آخر كتابة هي اللي بتستقر، ومفيش كتابة ساذجة
 function secWrite(name, text) {
   const prev = secChain[name] || Promise.resolve();
   secChain[name] = prev.then(function () {
-    if (!secCryptoKey) {
-      // مفيش WebCrypto/IndexedDB (متصفح قديم جدًا): بنرجع للتخزين القديم بدل ما نضيّع الشغل
-      try { localStorage.setItem(name, text); } catch (e) {}
-      return;
-    }
+    // **ممنوع تشفير من غير مفتاح متخزّن ومتحقق منه**: لو المفتاح في الذاكرة بس، أول إعادة
+    // تحميل بيفقدها والقاعدة تفتح فاضية. بنكتب نص عادي معلوم (والشريط فوق بيقولها للمستخدم).
+    if (secMode !== 'enc' || !secCryptoKey) { secWritePlain(name, text); return; }
     return secSeal(text).then(function (sealed) {
       try { localStorage.setItem(name + SEC_ENC_SUFFIX, sealed); } catch (e) { secWhy = 'مساحة الجهاز'; secNotice(); return; }
       try { localStorage.removeItem(name); } catch (e) {}
@@ -535,16 +617,24 @@ function secRemove(name) {
   try { localStorage.removeItem(name + SEC_ENC_SUFFIX); } catch (e) {}
   try { localStorage.removeItem(name); } catch (e) {}
 }
-// القراءة: المشفّر الأول، وإلا النسخة القديمة الساذجة (بتتشال بعد أول تشفير)
+// القراءة: المشفّر الأول، وإلا النص القديم (وبيتشال بعد أول تشفير)
 async function secRead(name) {
   let blob = null, old = null;
   try { blob = localStorage.getItem(name + SEC_ENC_SUFFIX); } catch (e) { blob = null; }
   if (blob) {
-    try { return { text: await secUnseal(blob), legacy: false }; }
-    catch (e) { return { text: null, legacy: false, broken: true }; }
+    if (secMode === 'enc' && secCryptoKey) {
+      try { return { text: await secUnseal(blob), legacy: false }; }
+      catch (e) { /* المفتاح مش بيفكها: بنكمل على النص العادي تحت */ }
+    }
+    // **مفيش مفتاح** أو المشفّر مش بيفك: بنحفظه على جنب وبنقرا النص العادي لو موجود،
+    // بدل ما نرجّع فاضي ونكتب فوق اللي على الجهاز.
+    try {
+      if (!localStorage.getItem(name + SEC_ENC_SUFFIX + '.unreadable')) localStorage.setItem(name + SEC_ENC_SUFFIX + '.unreadable', blob);
+      localStorage.removeItem(name + SEC_ENC_SUFFIX);
+    } catch (e) {}
   }
   try { old = localStorage.getItem(name); } catch (e) { old = null; }
-  return { text: old, legacy: !!old };
+  return { text: old, legacy: !!old, broken: !!blob && !old };
 }
 
 /* --- تنقية سجل الأخطاء: مفيش أسماء مرضى ولا مبالغ ولا أرقام تليفونات --- */
@@ -612,7 +702,8 @@ function secSetText(name, text) {
   if (!st) { st = secReg(name); st.ready = true; }   // مفتاح جديد مالوش قديم نحميه
   if (!st.ready) return false;
   st.text = text;
-  if (st.mode === 'plain') { try { localStorage.setItem(name, text); } catch (e) { secWhy = 'مساحة الجهاز'; secNotice(); } return true; }
+  // نص عادي لو المخزن نفسه اتفك من التشفير، أو لو التشفير مش مضمون على الجهاز
+  if (st.mode === 'plain' || secMode !== 'enc' || !secCryptoKey) { secWritePlain(name, text); return true; }
   secWrite(name, text);
   return true;
 }
@@ -629,19 +720,21 @@ async function secLoadKey(name) {
   let blob = null, plain = null;
   try { blob = localStorage.getItem(name + SEC_ENC_SUFFIX); } catch (e) { blob = null; }
   if (blob) {
-    try { st.text = await secUnseal(blob); st.ready = true; st.mode = 'enc'; return st; }
-    catch (e) {
-      // المفتاح مش بيفكها (اتغير أو اتمسح): بنحتفظ بالنسخة جانبًا بدل ما نكتب فوقها
-      try {
-        localStorage.setItem(name + SEC_ENC_SUFFIX + '.unreadable', blob);
-        localStorage.removeItem(name + SEC_ENC_SUFFIX);
-      } catch (e2) {}
+    if (secMode === 'enc' && secCryptoKey) {
+      try { st.text = await secUnseal(blob); st.ready = true; st.mode = 'enc'; return st; }
+      catch (e) { /* المفتاح مش بيفكها: بنحتفظ بها ونكمل على النص العادي */ }
     }
+    // **المفتاح مش موجود أو مش بيفكها** (اتغير أو المخزن مامسحش): بنحتفظ بالنسخة
+    // جانبًا بدل ما نكتب فوقها، وبنشتغل على النص العادي لو موجود.
+    try {
+      if (!localStorage.getItem(name + SEC_ENC_SUFFIX + '.unreadable')) localStorage.setItem(name + SEC_ENC_SUFFIX + '.unreadable', blob);
+      localStorage.removeItem(name + SEC_ENC_SUFFIX);
+    } catch (e2) {}
   }
   try { plain = localStorage.getItem(name); } catch (e) { plain = null; }
-  if (plain == null) { st.text = null; st.ready = true; st.mode = 'enc'; return st; }
+  if (plain == null) { st.text = null; st.ready = true; st.mode = secMode === 'enc' ? 'enc' : 'plain'; return st; }
   try {
-    if (!secCryptoKey) throw new Error('no-key');
+    if (secMode !== 'enc' || !secCryptoKey) throw new Error('no-key');
     const sealed = await secSeal(plain);
     const back = await secUnseal(sealed);
     if (back !== plain) throw new Error('mismatch');
@@ -656,6 +749,7 @@ async function secLoadKey(name) {
       secPlainLogged = true;
       try { logErr('تخزين', 'ترحيل: ' + ((e && e.message) || '')); } catch (e2) {}
     }
+    try { secPlainBanner(); } catch (e3) {}
   }
   return st;
 }
@@ -668,11 +762,11 @@ const secErrQueue = [];
 
 // بيتنادى مرة عند فتح الصفحة، قبل أي حاجة محتاجة البيانات دي
 async function secBoot() {
-  try { await secGetKey(); secWhy = 'ok'; }
-  catch (e) {
-    const m = (e && e.message) || '';
-    secWhy = m === 'no-idb' ? 'مفيش IndexedDB' : (m === 'no-webcrypto' ? 'مفيش WebCrypto' : 'المفتاح');
-  }
+  // **المفتاح الأول، وقبل أي قراءة أو كتابة**: لو مش متخزّن ومتحقق منه، بنشتغل نص عادي
+  // معلوم (والمستخدم يشوف شريط)، ومابنكتبش مشفّر بمفتاح في الذاكرة بس.
+  try { await secInitKey(); secWhy = secMode === 'enc' ? 'ok' : ('نص عادي: ' + secModeWhy); }
+  catch (e) { secMode = 'plain'; secModeWhy = (e && e.message) || 'key'; secCryptoKey = null; secWhy = 'نص عادي: ' + secModeWhy; }
+  if (secMode !== 'enc') { try { secPlainBanner(); } catch (e) {} }
   // طابور الأوفلاين
   try {
     const o = await secRead(SEC_OUTBOX_KEY);
@@ -2083,6 +2177,8 @@ async function showApp() {
   // عليه — فالشاشة الإجبارية كانت كود ميت.
   if (pwdGateNeeded()) showForcedPassword();
   showPwdPendingBar();
+  // **التشفير مش شغال على الجهاز ده؟** الشريط يبان جوّا التطبيق (مش ساكت)
+  try { secPlainBanner(); } catch (e) {}
   // الـoutbox القديم ممكن يكون فيه كتابة `users` كاملة بالهاش؛ تتشال قبل أي flush.
   dropLegacyUserWrites();
   checkNotifications();
