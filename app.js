@@ -952,6 +952,67 @@ function loginHTML() {
   <p class="hint" style="margin-top:12px">المساعدين بيدخلوا بنفس الطريقة بعد ما الأدمن يضيفهم من الإعدادات.</p>`;
 }
 
+/** شروط الباسورد الجديد — نفس الأربعة اللي في التطبيق (طلب الدكتور ١/١ ٥:٠٢ ص). */
+function pwdProblem(old, fresh, confirm) {
+  if (!fresh) return 'اكتب الباسورد الجديد';
+  if (String(fresh).length < 8) return 'الباسورد الجديد لازم 8 حروف على الأقل';
+  if (!/[A-Za-z\u0600-\u06FF]/.test(fresh) || !/[0-9]/.test(fresh)) return 'لازم حروف وأرقام مع بعض';
+  if (old && fresh === old) return 'الجديد لازم يختلف عن القديم';
+  if (confirm !== fresh) return 'التأكيد مش زي الباسورد';
+  return null;
+}
+
+/**
+ * شاشة «اعمل باسورد جديد» الإجبارية على الصفحة — مفيش زرار تخطّي ولا سكريم بيتقفل.
+ * بتظهر لأي مستخدم لسه ماعملش باسورد جديد على المتصفح ده (العلامة محلية)، والباسورد
+ * بيتغيّر على حساب Firebase نفسه.
+ */
+function showForcedPassword() {
+  if ($('#pwdv2')) return;
+  const u = currentUser();
+  if (!u) return;
+  const el = document.createElement('div');
+  el.id = 'pwdv2';
+  el.className = 'pwdv2';
+  el.innerHTML = `
+    <div class="pwdv2-card glass" role="dialog" aria-modal="true">
+      <h2>اعمل باسورد جديد</h2>
+      <p class="hint">لازم تغيّر باسوردك قبل ما تدخل. مفيش تخطّي.</p>
+      <form data-form="pwdv2">
+        <label class="field"><span>الباسورد القديم</span><input name="old" type="password" required autocomplete="current-password"></label>
+        <label class="field"><span>الباسورد الجديد</span><input name="new1" type="password" required autocomplete="new-password"></label>
+        <label class="field"><span>تأكيد الباسورد</span><input name="new2" type="password" required autocomplete="new-password"></label>
+        <p class="hint">8 حروف على الأقل · حروف وأرقام · مختلف عن القديم</p>
+        <p class="hint pwdv2-err" hidden></p>
+        <button class="btn block" type="submit">احفظ الباسورد</button>
+      </form>
+    </div>`;
+  document.body.appendChild(el);
+  const first = el.querySelector('input');
+  if (first) first.focus();
+}
+
+/** يشيل من طابور الإرسال أي كتابة على `users` (فيها `salt`/`hash` من النسخة القديمة). */
+function dropLegacyUserWrites() {
+  try {
+    const raw = localStorage.getItem('clinic_outbox_v1');
+    if (!raw) return;
+    const q = JSON.parse(raw);
+    if (!Array.isArray(q)) return;
+    const kept = q.filter(it => (it.coll || it.collection) !== 'users');
+    if (kept.length === q.length) return;
+    localStorage.setItem('clinic_outbox_v1', JSON.stringify(kept));
+    if (typeof refreshOutboxBar === 'function') refreshOutboxBar();
+  } catch (e) { /* طابور تالف: مفيش حاجة تتشال */ }
+}
+
+function pwdGateNeeded() {
+  const u = currentUser();
+  if (!u) return false;
+  if (!cloudEnabled()) return false;
+  try { return localStorage.getItem('pwdv2_' + u.id) !== '1'; } catch (e) { return false; }
+}
+
 async function handleSetup(form) {
   const f = new FormData(form);
   const name = String(f.get('name') || '').trim();
@@ -959,10 +1020,23 @@ async function handleSetup(form) {
   const pass = String(f.get('pass') || '');
   if (String(f.get('pass2') || '') !== pass) return toast('كلمتين السر مش زي بعض');
   if (pass.length < 4) return toast('كلمة السر قصيرة');
-  const salt = uid('s');
-  const hash = await hashPass(pass, salt);
   db.clinic.name = String(f.get('clinicName') || db.clinic.name).trim() || db.clinic.name;
-  db.users.push({ id: uid('u'), name, email, role: 'admin', perms: Object.assign({}, ADMIN_PERMS), salt, hash, active: true, createdAt: new Date().toISOString() });
+  // **مفيش `salt`/`hash`** لما تكون السحابة شغالة: الحساب نفسه بيتعمل في Firebase،
+  // ومستند المستخدم بياخد الاسم والدور بس.
+  const rec = { id: uid('u'), name, email, role: 'admin', perms: Object.assign({}, ADMIN_PERMS), active: true, createdAt: new Date().toISOString() };
+  if (cloudEnabled() && window.Cloud && Cloud.signUp) {
+    try {
+      await Cloud.signUp(email, pass);
+      if (Cloud.createAdminDoc) await Cloud.createAdminDoc(name, email);
+    } catch (e) {
+      // الحساب موجود في Firebase خلاص: بندخل بيه بدل ما نعمل واحد تاني.
+      try { await Cloud.signIn(email, pass); } catch (e2) { return toast(authErrorMsg(e2)); }
+    }
+  } else {
+    rec.salt = uid('s');
+    rec.hash = await hashPass(pass, rec.salt);
+  }
+  db.users.push(rec);
   saveDB(true);
   sessionSet(db.users[0].id);
   await startApp();
@@ -974,8 +1048,35 @@ async function handleLogin(form) {
   const pass = String(f.get('pass') || '');
   const user = db.users.find(u => (u.email || '').toLowerCase() === email && u.active === true);
   if (!user) return toast('الإيميل مش موجود');
-  const h = await hashPass(pass, user.salt);
-  if (h !== user.hash) return toast('كلمة السر غلط');
+  // **الدخول بحساب Firebase نفسه** (طلب الدكتور ١/١ ٥:٠٢ ص): مفيش هاش ولا `salt`
+  // بيتقارنوا هنا. الهاش القديم كان بيتخزن في مستند المستخدمين في السحابة — اللي
+  // يقدر يقرا المستند يقدر يجرّب يكسره من غير أي حد. دلوقتي فايربيز هي اللي بتتحقق.
+  if (cloudEnabled() && window.Cloud && Cloud.signIn) {
+    try { await Cloud.signIn(email, pass); }
+    catch (e) {
+      // **مستخدم قديم مالوش حساب Firebase.** اللي اتعمل من فورم «إضافة مساعد» القديم
+      // عنده هاش بس (المراجع، ١/١ ٥:٠٤ ص). لو الهاش طابق، بنعمل له حساب Firebase
+      // بالباسورد اللي هو عارفه — وبعدها شاشة الباسورد الجديد الإجبارية بتخليه يعمل
+      // واحد جديد. من غير الخطوة دي كان هيتقفل برّه بعد ما نشيل الهاش.
+      const hashOk = user.hash && user.salt
+        ? (await hashPass(pass, user.salt)) === user.hash
+        : false;
+      if (!hashOk) return toast(authErrorMsg(e));
+      try { await Cloud.signUp(email, pass); }
+      catch (e2) {
+        // الحساب موجود بالفعل ⇒ الباسورد هو اللي غلط، مش الحساب ناقص.
+        return toast(authErrorMsg(e2));
+      }
+    }
+    // الـoutbox القديم ممكن يكون فيه كتابة `users` كاملة بالهاش — تتشال عند أول دخول
+    // بعد التحديث، وإلا الهاش يرجع للسحابة من جهاز قديم.
+    dropLegacyUserWrites();
+  } else {
+    // نسخة محلية بالكامل (مفيش سحابة أصلاً): الباسورد بيقعد على الجهاز، ومفيش
+    // مستند سحابي يتخزن فيه.
+    const h = await hashPass(pass, user.salt);
+    if (h !== user.hash) return toast('كلمة السر غلط');
+  }
   sessionSet(user.id);
   await startApp();
 }
@@ -994,6 +1095,7 @@ async function startApp() {
   refreshOutboxBar();
   flushOutbox();
   ensureSeedStores();
+  if (pwdGateNeeded()) showForcedPassword();
   checkNotifications();
   checkSupplyReminder();
   if (cloudEnabled() && user.role === 'admin') {
@@ -1151,7 +1253,17 @@ function logout() {
   closeModal();
   if (cloudEnabled()) {
     clearInterval(pendingTimer);
-    Cloud.signOutUser().then(() => { me = null; showCloudAuth(); })
+    Cloud.signOutUser().then(() => {
+      // **الخروج بيمسح اللي على الجهاز كمان** (المراجع، ١/١ ٥:٠٤ ص): قبل كده كان
+      // بيعمل signOut بس، وكاش السحابة والطابور والجلسة بيفضلوا — يعني بيانات
+      // العيادة تفضل على الجهاز بعد ما الدكتور يخرج، والطابور القديم يبعت كتابات
+      // بحساب تاني.
+      try { localStorage.removeItem(DB_KEY_CLOUD_CACHE); } catch (e) {}
+      try { localStorage.removeItem('clinic_outbox_v1'); } catch (e) {}
+      sessionClear();
+      me = null;
+      showCloudAuth();
+    })
       .catch((e) => { logErr('رفض السحابة', 'خروج: ' + ((e && e.message) || e)); toast('الخروج مافيش فايدة منه دلوقتي — جرّب تاني'); });
     return;
   }
@@ -6661,10 +6773,18 @@ const FORMS = {
   user: async (form) => {
     const d = formData(form);
     if (db.users.some(u => (u.email || '').toLowerCase() === d.email.toLowerCase())) return toast('الإيميل ده موجود بالفعل');
-    const salt = uid('s');
     const perms = {};
     ALL_PERMS.forEach(p => perms[p.key] = !!d['perm_' + p.key]);
-    db.users.push({ id: uid('u'), name: d.name, email: d.email.toLowerCase(), role: 'assistant', perms, salt, hash: await hashPass(d.pass, salt), active: true, createdAt: new Date().toISOString() });
+    const rec = { id: uid('u'), name: d.name, email: d.email.toLowerCase(), role: 'assistant', perms, active: true, createdAt: new Date().toISOString() };
+    if (!cloudEnabled()) {
+      // محلي بس: الباسورد بيقعد على الجهاز.
+      rec.salt = uid('s');
+      rec.hash = await hashPass(d.pass, rec.salt);
+    }
+    // **السحابة:** مفيش باسورد بيتكتب هنا. المساعد بيعمل حسابه في Firebase بنفسه
+    // (sign up) والأدمن بيفعّله — قبل كده كان الأدمن بيكتب هاش، والهاش ده كان
+    // بيبقى باب دخول تاني على نفس البيانات.
+    db.users.push(rec);
     saveDB(); closeModal(); render(); toast('المساعد اتضاف');
   },
 
@@ -6706,14 +6826,47 @@ const FORMS = {
     render(); toast('بيانات العيادة اتحفظت');
   },
 
+  pwdv2: async (form) => {
+    const d = formData(form);
+    const errEl = form.querySelector('.pwdv2-err');
+    const fail = (msg) => { if (errEl) { errEl.textContent = msg; errEl.hidden = false; } };
+    const bad = pwdProblem(d.old, d.new1, d.new2);
+    if (bad) return fail(bad);
+    try {
+      const cu = Cloud.user;
+      if (!cu) return fail('مش مسجل دخول على السحابة');
+      const cred = firebase.auth.EmailAuthProvider.credential(cu.email, d.old);
+      await cu.reauthenticateWithCredential(cred);
+      await cu.updatePassword(d.new1);
+      const u = currentUser();
+      if (u) localStorage.setItem('pwdv2_' + u.id, '1');
+      const box = $('#pwdv2');
+      if (box) box.remove();
+      toast('الباسورد اتغير');
+    } catch (e) {
+      fail(authErrorMsg(e));
+    }
+  },
+
   password: async (form) => {
     const d = formData(form), u = currentUser();
-    const old = await hashPass(d.old, u.salt);
-    if (old !== u.hash) return toast('كلمة السر الحالية غلط');
-    if (d.new1 !== d.new2) return toast('الجديدة مش زي التأكيد');
-    if (d.new1.length < 4) return toast('كلمة السر قصيرة');
-    u.salt = uid('s'); u.hash = await hashPass(d.new1, u.salt);
-    saveDB(true); form.reset(); toast('كلمة السر اتغيرت');
+    const bad = pwdProblem(d.old, d.new1, d.new2);
+    if (bad) return toast(bad);
+    if (cloudEnabled() && window.Cloud) {
+      try {
+        const cu = Cloud.user;
+        if (!cu) return toast('مش مسجل دخول على السحابة');
+        const cred = firebase.auth.EmailAuthProvider.credential(u.email, d.old);
+        await cu.reauthenticateWithCredential(cred);
+        await cu.updatePassword(d.new1);
+      } catch (e) { return toast(authErrorMsg(e)); }
+    } else {
+      const old = await hashPass(d.old, u.salt);
+      if (old !== u.hash) return toast('كلمة السر الحالية غلط');
+      u.salt = uid('s'); u.hash = await hashPass(d.new1, u.salt);
+      saveDB(true);
+    }
+    form.reset(); toast('كلمة السر اتغيرت');
   },
 
   cloudReset: async (form) => {
