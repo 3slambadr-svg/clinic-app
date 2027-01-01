@@ -86,12 +86,17 @@
    * كانوا بيتخزنوا في السحابة، واللي يقرا المستند يقدر يجرّب يكسره. الحساب بقى في
    * Firebase Auth، والحقلين مالهم لزوم. `deleteField` بيمسحهم نهائيًا.
    */
-  async function scrubLegacyHashes() {
+  async function scrubLegacyHashes(uid) {
     await boot();
     if (!authUser) return 0;
-    const snap = await clinicDoc().collection('users').get();
+    // **مستند واحد بس** (المراجع ١/١ ٥:٢٩ ص): المسح بقى لحظة دخول صاحب المستند نفسه
+    // (أو لحظة تفعيل الأدمن له)، مش سكان عام — عشان محدش يتقفل برّه العيادة وهي شغالة.
+    const snap = uid
+      ? { docs: [await clinicDoc().collection('users').doc(uid).get()] }
+      : await clinicDoc().collection('users').get();
     let n = 0;
     for (const d of snap.docs) {
+      if (!d || !d.exists) continue;
       const v = d.data() || {};
       if (!('salt' in v) && !('hash' in v)) continue;
       try {

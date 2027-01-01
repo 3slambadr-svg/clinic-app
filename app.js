@@ -1690,17 +1690,17 @@ async function enterCloudApp() {
   // admin: قايمة `users` بقت بتتنزّل للأدمن بس (قواعد ١/١). المساعد بيقرا مستنده هو.
   await Cloud.startSync(db, () => { if (!$('#app').hidden) { rolloverTick({ render: false }); render(); } }, { money: can('accounts'), admin: (currentUser() || {}).role === 'admin' });
   try { if (Cloud.startPresence) Cloud.startPresence({ name: (me.doc && me.doc.name) || (currentUser() && currentUser().name) || '' }); } catch (e) {}
-  // **مسح الهاش القديم من مستندات المستخدمين** (المراجع ١/١ ٥:٢٧ ص): `salt`/`hash`
-  // كانوا في السحابة، واللي يقرا المستند يجرّب يكسره. الحساب بقى في Firebase Auth.
-  // مرة واحدة في اليوم للأدمن، والقواعد بتسمح للأدمن يعدّل مستندات المستخدمين.
-  if ((me.doc && me.doc.role === 'admin') && Cloud.scrubLegacyHashes) {
-    const k = 'clinic_scrub_' + todayISO();
+  // **مسح الهاش القديم لمستند صاحب الدخول بس** (المراجع ١/١ ٥:٢٩ ص): كل واحد يتمسح
+  // مستنده لحظة ما يدخل بنجاح — مش سكان عام للأدمن، عشان مساعد لسه مادخلش مايتقفلش
+  // برّه العيادة. الأدمن بيتمسح مستنده في أول دخول له. اللي القواعد مابتسمحش له
+  // (مساعد بيعدّل مستنده) بيفضل زي ما هو، وبيتسجل في سجل الأخطاء — مش بيوقف الدخول.
+  if (me.doc && me.doc.id && Cloud.scrubLegacyHashes) {
+    const k = 'clinic_scrub_' + me.doc.id;
     let done = false;
     try { done = localStorage.getItem(k) === '1'; } catch (e) { done = false; }
     if (!done) {
-      Cloud.scrubLegacyHashes().then(function (n) {
-        try { localStorage.setItem(k, '1'); } catch (e) {}
-        if (n) logErr('مستخدمين', 'اتشال الهاش القديم من ' + n + ' مستند');
+      Cloud.scrubLegacyHashes(me.doc.id).then(function (n) {
+        if (n) { try { localStorage.setItem(k, '1'); } catch (e) {} logErr('مستخدمين', 'اتشال الهاش القديم من مستند ' + me.doc.id); }
       }).catch(function (e) { logErr('مستخدمين', 'مسح الهاش: ' + ((e && e.message) || e)); });
     }
   }
@@ -5550,6 +5550,9 @@ const ACTIONS = {
     const perms = Object.assign({}, u.perms || {});
     ALL_PERMS.forEach(p => perms[p.key] = ASSISTANT_PERMS[p.key] || false);
     patchRec('users', u.id, { active: true, perms });
+    // المساعد مابيقدرش يعدّل مستنده (القواعد)، فالهاش القديم بيتمسح لحظة التفعيل من
+    // حساب الأدمن — أول لحظة بتبقى فيها الكتابة على المستند مسموحة.
+    if (window.Cloud && Cloud.scrubLegacyHashes) Cloud.scrubLegacyHashes(u.id).catch(function () {});
     closeModal(); render(); toast('اتوافق على ' + u.name);
   },
   // مسح مستخدم: بنمسح مستنده من العيادة (ومعاه أي أثر ليه في القوائم)، والحساب نفسه في Firebase
