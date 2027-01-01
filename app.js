@@ -1330,7 +1330,7 @@ function addRec(coll, obj) {
     scheduleVerify();
     Promise.resolve(Cloud.write(coll, obj.id, obj)).then(ok => {
       if (ok === false) { logErr('رفض السحابة', coll + ' / ' + obj.id); toast('اتحفظ على الجهاز — لسه ما وصلش للسحابة، هيتبعت لوحده'); queueFlushSoon(); }
-      else outboxDrop(coll, obj.id, tk);
+      else { outboxDrop(coll, obj.id, tk); instantPing(coll, obj.id); }
     }).catch(function () { logErr('رفض السحابة', coll + ' / ' + obj.id); });
   } else if (cloudEnabled()) {
     outboxPut('write', coll, obj.id, obj);
@@ -1356,7 +1356,7 @@ function patchRec(coll, id, patchObj) {
     scheduleVerify();
     Promise.resolve(Cloud.patch(coll, id, patchObj)).then(ok => {
       if (ok === false) { logErr('رفض السحابة', coll + ' / ' + id); toast('اتحفظ على الجهاز — لسه ما وصلش للسحابة، هيتبعت لوحده'); queueFlushSoon(); }
-      else outboxDrop(coll, id, tk);
+      else { outboxDrop(coll, id, tk); instantPing(coll, id); }
     }).catch(function () { logErr('رفض السحابة', coll + ' / ' + id); });
   } else if (cloudEnabled()) {
     outboxPut('patch', coll, id, Object.assign({}, patchObj));
@@ -7776,6 +7776,20 @@ async function notifCatchUp() {
   }
   if (n) saveDB(true);
   return n;
+}
+
+/**
+ * إشعار لحظي بعد ما الكتابة توصل السحابة.
+ *
+ * بيستخدم `notifPost` اللي موجودة (سطر فوق) — نفس السكريبت ونفس السر، من غير أي
+ * endpoint جديد. بيتنادى بعد نجاح الكتابة بس (مش لحظة الحفظ المحلي)، ومابيعطّلش
+ * الحفظ ولا بيرمي أي حاجة: أي فشل بيتاكل، والصفحة بتكمل.
+ */
+function instantPing(coll, id) {
+  if (coll !== 'bookings' && coll !== 'payments') return;
+  try {
+    Promise.resolve(notifPost({ action: 'ping', what: coll, id: id })).catch(function () {});
+  } catch (e) { /* الإشعار اللحظي مش جزء من الحفظ */ }
 }
 
 async function notifPost(payload) {
