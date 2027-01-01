@@ -15,6 +15,11 @@
   // المجموعات اللي فيها فلوس. عضو من غير صلاحية «الحسابات» ما بيطلبهاش من السحابة خالص —
   // مش بس مش بيعرضها: مابتنزلش على جهازه أصلاً. القواعد بترفضها له، فطلبها بيولّد خطأ من غير فايدة.
   const MONEY_COLLS = ['payments', 'expenses', 'discounts', 'visits'];
+  // المجموعات اللي ليها نسخة بلا فلوس. اللي مالوش «الحسابات» بيقرا النسخة دي بدل
+  // الأصل — نفس أسماء التطبيق بالحرف (BOOKING_BRIEF / SERVICE_BRIEF / DRUG_BRIEF).
+  // الحاجة دي مش تجميل: مستند الحجز فيه `price` و`items[].price`، ومستند الخدمة
+  // والدوا فيهم `price`، وفايرستور مابيقدرش يخفي حقل من مستند — فالحل مستند تاني.
+  const BRIEF_OF = { bookings: 'bookingBrief', services: 'serviceBrief', drugs: 'drugBrief' };
   // آخر قيمة شافها الجهاز لمفتاح الترحيل من السيرفر (١/١) — عشان الفتحة اللي قبل
   // ما تيجي السحابة ماترحّلش بساعة الجهاز.
   const ROLL_SRV_KEY = 'clinic_roll_srv';
@@ -221,6 +226,17 @@
     }
   }
 
+  /**
+   * مصدر القراية لمجموعة: النسخة بلا فلوس لو الحساب مالوش «الحسابات».
+   *
+   * الكتابة مابتتأثرش — بتروح للمجموعة الأصلية زي ما هي (‏`write`/`patch`
+   * بياخدوا الاسم من التطبيق، والنسخ بتتكتب لوحدها مع كل كتابة من `briefPut`).
+   * الدالة خالصة عشان تتقاس بتست من غير فايربيز.
+   */
+  function readSourceFor(coll, money) {
+    return (!money && BRIEF_OF[coll]) ? BRIEF_OF[coll] : coll;
+  }
+
   function startSync(db, render, opts) {
     // opts.money = هل الحساب عنده صلاحية «الحسابات»؟ لو لأ، مجموعات الفلوس ما تتطلبش.
     const money = !(opts && opts.money === false);
@@ -271,7 +287,12 @@
       }, function (err) { lastError = err.message; done(); }));
 
       activeColls.forEach(function (c) {
-        unsubs.push(clinicDoc().collection(c).onSnapshot(function (snap) {
+        // **القراية من النسخة بلا فلوس** لو الحساب مالوش «الحسابات» (١/١).
+        // كان بيقرا `bookings` كامل — وفيه `price` و`items[].price` — فينزل الأسعار
+        // على جهاز المساعد وهو مش شايفها. دلوقتي بينزل نفس أسماء الحقول اللي
+        // الشاشات بتقراها، من غير الأسعار. والكتابة لسه على المجموعة الأصلية.
+        const src = readSourceFor(c, money);
+        unsubs.push(clinicDoc().collection(src).onSnapshot(function (snap) {
           loadedColls[c] = true;
           const cloud = snap.docs.map(function (d) {
             const v = d.data();
