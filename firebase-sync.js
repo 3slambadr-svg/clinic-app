@@ -24,6 +24,9 @@
   // ما تيجي السحابة ماترحّلش بساعة الجهاز.
   const ROLL_SRV_KEY = 'clinic_roll_srv';
   let activeColls = COLLS.slice();
+  // هل الحساب ده بيشوف فلوس؟ بيتحدد في `startSync` وبيتقرا في `refresh` كمان —
+  // عشان التحديث اليدوي مايسحبش المجموعة الأصلية بدل النسخة بلا فلوس.
+  let moneyAllowed = true;
 
   let app = null, auth = null, store = null, booted = false;
   let online = false, unsubs = [], authUser = null, lastError = '';
@@ -241,6 +244,7 @@
     // opts.money = هل الحساب عنده صلاحية «الحسابات»؟ لو لأ، مجموعات الفلوس ما تتطلبش.
     const money = !(opts && opts.money === false);
     activeColls = money ? COLLS.slice() : COLLS.filter(function (c) { return MONEY_COLLS.indexOf(c) < 0; });
+    moneyAllowed = money;
     // **`users` للأدمن بس** (وكيل القواعد ١/١ ٥:١٨ ص): قواعد `users` بقت للأدمن وصاحب
     // المستند، والمساعد كان بيعمل onSnapshot على المجموعة كلها فياخد permission-denied
     // و`db.users` تفضل فاضية عنده. الدخول نفسه مش بيتأثر — المستند بيتقرا لوحده.
@@ -777,8 +781,11 @@ function boundsProblems(docs) {
     // قراءة مجموعة فشلت كانت بتتبلع، والشاشة تفضل فاضية كأن مفيش داتا.
     // دلوقتي كل مجموعة بتفشل بتتسمى في آخر خطأ.
     for (let i = 0; i < activeColls.length; i++) {
-      try { await clinicDoc().collection(activeColls[i]).get({ source: 'server' }); }
-      catch (e) { fail(e, activeColls[i]); }
+      // **نفس مصدر القراية بتاع الاشتراك** — من غير كده «تحديث» بيسحب
+      // bookings/services/drugs كاملة لجهاز مالوش فلوس.
+      const src = readSourceFor(activeColls[i], moneyAllowed);
+      try { await clinicDoc().collection(src).get({ source: 'server' }); }
+      catch (e) { fail(e, src); }
     }
     try { await clinicDoc().get({ source: 'server' }); } catch (e) { fail(e, 'clinics/' + CLINIC_ID); }
     return true;

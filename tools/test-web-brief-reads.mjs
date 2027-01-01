@@ -66,6 +66,12 @@ check('الكتابة لسه على المجموعة الأصلية (write/patch
       && !/BRIEF_OF/.test(wBody) && !/BRIEF_OF/.test(pBody);
   })());
 
+check('التحديث اليدوي (refresh) بيقرا من نفس المصدر',
+  /const src = readSourceFor\(activeColls\[i\], moneyAllowed\);/.test(SYNC) &&
+  /clinicDoc\(\)\.collection\(src\)\.get\(\{ source: 'server' \}\)/.test(SYNC));
+check('moneyAllowed بيتحدد من صلاحية الحساب في startSync',
+  /moneyAllowed = money;/.test(SYNC));
+
 // ------------------------------------- ٣) أسماء النسخ في الاتنين زي بعض
 const briefOf = (SYNC.match(/BRIEF_OF = \{([^}]*)\}/) || [])[1] || '';
 const pairs = [...briefOf.matchAll(/(\w+):\s*'(\w+)'/g)].map((m) => m[1] + '>' + m[2]);
