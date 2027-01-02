@@ -37,6 +37,20 @@ function auditBackups() {
 }
 
 /**
+ * فحص تجريبي: بيطبع النتيجة في سجل التنفيذ **من غير ما يبعت أي رسالة**.
+ * ده اللي بيتشغّل من المحرّر أول مرة للتأكد إنه شايف الفولدر الحقيقي.
+ */
+function auditDryRun() {
+  const r = auditAll_();
+  Logger.log(JSON.stringify({
+    newest: r.newest, total: r.total, ageHours: r.ageHours, files: r.files,
+    compared: r.compared, folders: r.folders, folderInfo: r.folderInfo,
+    problems: r.problems, notes: r.notes
+  }, null, 2));
+  return r.problems.length ? 'فيه مشاكل: ' + r.problems.length : 'تمام';
+}
+
+/**
  * الفحص كله، من غير أي إرسال — عشان يبقى قابل للاختبار على ملفات حقيقية
  * (شوف `tools/backup-audit-test.mjs`).
  */
