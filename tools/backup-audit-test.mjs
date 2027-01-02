@@ -111,7 +111,7 @@ console.log('ملفات حقيقية: ' + A.length + ' — ' + A.map((f) => f.na
 // مش «مفيش مشاكل» — التوقع إن أي مشكلة تكون انخفاض عدّ في التاريخ، مش عيب في الفحص.
 const r1 = run('آخر ٨ نسخ حقيقية (٧ مقارنات)', [A], true);
 expect('حقيقي', r1.compared >= 5, 'عدد المقارنات قليل: ' + r1.compared);
-expect('حقيقي', r1.problems.every((p) => p.includes('قلّ')), 'مشاكل مش متعلقة بالانخفاض: ' + r1.problems.join(' / '));
+expect('حقيقي', r1.problems.every((p) => p.includes('قلّ') || p.includes('فاضية')), 'مشاكل غير متوقعة: ' + r1.problems.join(' / '));
 expect('حقيقي', !r1.problems.some((p) => p.includes('أحدث نسخة')), 'أحدث نسخة حقيقية اتقرت غلط');
 
 // ٢) فولدرين شغالين: التاني فيه نسخة حديثة → مشكلة
@@ -170,6 +170,23 @@ const r8 = run('مانيفست سليم', [[{
   })
 }]]);
 expect('سليم', r8.problems.length === 0, 'سليم وطلع مشاكل: ' + r8.problems.join(' / '));
+
+// ٨ب) ملف فاضي قديم (مش أحدث ملف) → إنذار
+const emptyOld = { name: 'clinic-backup-2026-12-01-0000.json', ms: Date.now() - 30 * 24 * H,
+  content: JSON.stringify({ takenAt: '2026-12-01T00:00:00Z', patients: [], bookings: [], payments: [] }) };
+const r8b = run('ملف فاضي قديم', [A.concat([emptyOld])]);
+expect('فاضي قديم', r8b.problems.some((p) => p.includes('فاضية')), 'مامسكش الملف الفاضي القديم');
+
+// ٨ج) الملف الفاضي الحقيقي (٣٢٤ بايت من فولدر ب) → إنذار، ومفيش فشل في القراية
+const emptyPath = process.env.BA_EMPTY_FILE;
+if (emptyPath && fs.existsSync(emptyPath)) {
+  const r8c = run('الملف الفاضي الحقيقي', [[{
+    name: 'clinic-backup-20261216T0110.json', ms: Date.now() - 17 * 24 * H,
+    content: fs.readFileSync(emptyPath, 'utf8'), desc: 'نسخة احتياطية تلقائية — 0 سجل · enc=gzip+b64'
+  }]]);
+  expect('فاضي حقيقي', r8c.problems.some((p) => p.includes('فاضية')), 'مامسكش الملف الفاضي الحقيقي');
+  expect('فاضي حقيقي', !r8c.problems.some((p) => p.includes('مابتتقراش')), 'مقدرش يقرا الملف الفاضي الحقيقي');
+}
 
 // ٩) فولدر فاضي
 const r9 = run('فولدر فاضي', [[]]);

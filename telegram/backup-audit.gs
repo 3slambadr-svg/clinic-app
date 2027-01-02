@@ -24,6 +24,8 @@ const BA_WEEKLY_DOW = '6';
 const BA_HISTORY = 8;
 /** فولدر فيه نسخة أحدث من كده = بيتكتب فيه دلوقتي. */
 const BA_ACTIVE_DAYS = 7;
+/** سقف الملفات اللي بتتقرا في الفحص الواحد (الحماية من فولدر اتخم بشوية ملفات). */
+const BA_SCAN_MAX = 40;
 /** الخمسة اللي الحذف فيها soft delete — عددها مايقلّش أبداً. */
 const BA_SOFT = ['bookings', 'payments', 'patients', 'discounts', 'followups'];
 
@@ -97,12 +99,20 @@ function auditAll_() {
     problems.push('أحدث نسخة اسمها ' + newest.name + ' وعمرها ' + Math.floor(ageH) + ' ساعة (الحد ' + BA_STALE_HOURS + ')');
   }
 
-  // **آخر ٨ نسخ**: المقارنة بين كل واحدة واللي قبلها، فانخفاض بيرجع بعد ساعات بيتلقط.
+  // كل النسخ النهائية بتتقرا (بسقف) — عشان **الملف الفاضي** يتلقط في أي مكان،
+  // مش بس لو كان أحدث ملف. المقارنة نفسها بتتعمل على الأحدث بس (`BA_HISTORY`).
   const parsed = [];
-  finals.slice(0, BA_HISTORY).forEach(function (f) {
+  finals.slice(0, BA_SCAN_MAX).forEach(function (f) {
     const p = baParse_(f);
     p.entry = f;
     parsed.push(p);
+  });
+
+  // **نسخة بصفر سجلات = فخ استرجاع**، مش ملاحظة: اللي بيرجّعها بيمسح العيادة.
+  parsed.forEach(function (p) {
+    if (p.ok && p.total === 0) {
+      problems.push('نسخة فاضية (صفر سجلات): ' + p.entry.name + ' من ' + baAge_(p.entry.modifiedMs) + ' — فخ للاسترجاع');
+    }
   });
 
   const cur = parsed[0];
@@ -119,15 +129,20 @@ function auditAll_() {
   }
   baDescProblems_(cur, problems);
 
+  // المانيفست والوصف لكل نسخة مقروءة، مش الأحدث بس.
+  parsed.forEach(function (p) {
+    if (!p.ok || p === cur) return;
+    if (p.manifest) baManifestProblems_(p, problems);
+    baDescProblems_(p, problems);
+  });
+
   let compared = 0;
-  for (let i = 1; i < parsed.length; i++) {
+  for (let i = 1; i < parsed.length && i < BA_HISTORY; i++) {
     const prev = parsed[i];
     if (!prev.ok) {
       notes.push('نسخة في التاريخ مابتتقراش: ' + prev.entry.name + ' (' + prev.error + ')');
       continue;
     }
-    if (prev.manifest) baManifestProblems_(prev, problems);
-    baDescProblems_(prev, problems);
     const newer = parsed[i - 1];
     // **مقارنة التفاح بالتفاح.** نسخة الصفحة ونسخة التطبيق مفاتيحهم مختلفة
     // (واحد فيهم بيحفظ مجموعات التاني لأ)، فمقارنة الاتنين بتطلع فروق وهمية.
