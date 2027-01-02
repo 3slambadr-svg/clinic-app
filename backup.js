@@ -77,23 +77,41 @@
    * جدد، دفعات الشهر كله). دلوقتي بيتحذف بس اللي تاريخه **قبل** وقت النسخة؛ واللي
    * مالوش تاريخ مابيتحذفش خالص (الحذف مش مكان الشك).
    */
+  /**
+   * خطة الاسترجاع: **دمج، مش استبدال** (قرار الدكتور ١/١).
+   *
+   * - `toSet` = السجلات الناقصة بس (الـid مش موجود عندنا). الموجود **مابيتكتبش
+   *   فوقه** — النسخة القديمة مابتمسحش تعديل أحدث على الجهاز.
+   * - `toDelete` **فاضية دايمًا**. الاسترجاع مابيمسحش ولا بيخفي سجل موجود.
+   * - `review` = السجلات اللي على الجهاز ومش في النسخة. دي بتتعرض للدكتور
+   *   للمراجعة، مش بتتنفذ.
+   *
+   * قبل كده كانت بتحسب `toDelete` (كل سجل مش في النسخة وأقدم من وقتها) وتنفّذها —
+   * يعني استرجاع نسخة ناقصة كان بيمسح نص العيادة، ونسخة غلط واحدة كانت كفاية.
+   */
   function planRestore(backup, current, backupAt) {
-    const toSet = [], toDelete = [], keptNewer = [];
-    const cut = backupAt ? Date.parse(String(backupAt)) : NaN;
+    const toSet = [], review = [];
     BACKUP_COLLS.forEach(function (c) {
       const b = backup[c] || [];
       const cur = current[c] || [];
+      const curIds = {};
+      cur.forEach(function (item) { curIds[item.id] = true; });
       const bIds = {};
-      b.forEach(function (item) { bIds[item.id] = true; toSet.push({ coll: c, id: item.id, data: item }); });
+      b.forEach(function (item) {
+        if (!item || !item.id) return;
+        bIds[item.id] = true;
+        // السجل الممسوح ناعمًا في النسخة مابيترجعش: الحذف قرار اتخد بعد كده.
+        if (item.deleted === true) return;
+        if (curIds[item.id]) return;                 // موجود عندنا: مابنكتبش فوقه
+        toSet.push({ coll: c, id: item.id, data: item });
+      });
       cur.forEach(function (item) {
-        if (bIds[item.id]) return;
-        const t = stampOf(item);
-        if (!isNaN(cut) && t !== null && t > cut) { keptNewer.push({ coll: c, id: item.id }); return; }
-        if (t === null) { keptNewer.push({ coll: c, id: item.id }); return; }
-        toDelete.push({ coll: c, id: item.id });
+        if (!item || !item.id || bIds[item.id]) return;
+        if (item.deleted === true) return;           // ممسوح عندنا: مش موضوع مراجعة
+        review.push({ coll: c, id: item.id });       // على الجهاز ومش في النسخة
       });
     });
-    return { toSet: toSet, toDelete: toDelete, keptNewer: keptNewer };
+    return { toSet: toSet, toDelete: [], review: review, keptNewer: [] };
   }
 
   function toRotate(list) {
@@ -182,8 +200,8 @@
     await fs.applyRestore(plan, data.clinic || null);
     return {
       set: plan.toSet.length,
-      deleted: plan.toDelete.length,
-      keptNewer: plan.keptNewer.length,
+      deleted: 0,
+      review: plan.review.length,
       safety: safety,
       clinic: data.clinic || null
     };
@@ -227,9 +245,8 @@
     const db = app.getDB();
     // نفس الحارس على المسار المحلي: مفيش حذف لسجل أحدث من النسخة.
     const plan = planRestore(data, db, data.takenAt);
-    plan.toDelete.forEach(function (o) {
-      db[o.coll] = (db[o.coll] || []).filter(function (x) { return x.id !== o.id; });
-    });
+    // مفيش حذف: `toDelete` فاضية دايمًا، واللي على الجهاز ومش في النسخة بيروح
+    // للمراجعة (شوف `planRestore`).
     plan.toSet.forEach(function (o) {
       if (!db[o.coll]) db[o.coll] = [];
       const arr = db[o.coll];
@@ -239,7 +256,7 @@
     if (data.clinic) db.clinic = Object.assign({}, data.clinic);
     app.save();
     if (app.render) app.render();
-    return { set: plan.toSet.length, deleted: plan.toDelete.length, keptNewer: plan.keptNewer.length };
+    return { set: plan.toSet.length, deleted: 0, review: plan.review.length };
   }
 
   root.BackupCore = {
