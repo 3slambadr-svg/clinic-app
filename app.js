@@ -2133,7 +2133,9 @@ async function driveBackupsHTML(max) {
       b.kb + ' كيلوبايت · ' + esc(recs) + '</small></div>' +
       (empty
         ? '<span class="pill danger">فاضية</span>'
-        : '<button class="btn ghost sm" data-act="driveRestore" data-id="' + esc(b.id) + '" data-records="' + esc(String(b.records)) + '">استعادة</button>') +
+        : (window.BackupCore && window.BackupCore.RESTORE_DISABLED
+          ? '<span class="pill">الاسترجاع متوقف مؤقتًا</span>'
+          : '<button class="btn ghost sm" data-act="driveRestore" data-id="' + esc(b.id) + '" data-records="' + esc(String(b.records)) + '">استعادة</button>')) +
       '</div>';
   }).join('');
 }
@@ -2153,7 +2155,9 @@ async function loadBackupList() {
         (b.complete === false
           ? '<span class="pill danger">ناقصة — مش بتنفع للاسترجاع</span>'
           : ((b.records || 0) > 0
-            ? '<button class="btn ghost sm" data-act="restoreBackup" data-id="' + esc(b.id) + '">استعادة</button>'
+            ? (window.BackupCore && window.BackupCore.RESTORE_DISABLED
+              ? '<span class="pill">الاسترجاع متوقف مؤقتًا</span>'
+              : '<button class="btn ghost sm" data-act="restoreBackup" data-id="' + esc(b.id) + '">استعادة</button>')
             : '<span class="pill danger">فاضية</span>')) +
         '</div>';
     }).join('');
@@ -6768,6 +6772,7 @@ const ACTIONS = {
     } catch (e) { toast('النسخة فشلت: ' + (e.message || e)); }
   },
   restoreBackup: (el) => {
+    if (window.BackupCore && window.BackupCore.RESTORE_DISABLED) return toast(window.BackupCore.RESTORE_DISABLED_MSG);
     const id = el.dataset.id;
     openModal('استعادة نسخة احتياطية', `
       <p class="small">الاستعادة هترجّع بيانات العيادة زي ما كانت في النسخة دي بالظبط: أي سجل اتضاف بعدها هيتحذف، وأي تعديل أو حذف بعدها هيرجع.</p>
@@ -6898,7 +6903,9 @@ const ACTIONS = {
         return '<div class="list-item" style="margin-top:6px"><div class="who" style="flex:1"><b>' + esc(fmtStamp(b.createdAt)) + '</b><small>' +
           b.kb + ' كيلوبايت · ' + esc(recs) + '</small></div>' +
           (empty ? '<span class="pill danger">فاضية</span>'
-            : '<button class="btn soft sm" data-act="driveRestore" data-id="' + esc(b.id) + '" data-records="' + esc(String(b.records)) + '">استعادة</button>') +
+            : (window.BackupCore && window.BackupCore.RESTORE_DISABLED
+              ? '<span class="pill">الاسترجاع متوقف مؤقتًا</span>'
+              : '<button class="btn soft sm" data-act="driveRestore" data-id="' + esc(b.id) + '" data-records="' + esc(String(b.records)) + '">استعادة</button>')) +
           '</div>';
       }).join('');
     }
@@ -6941,6 +6948,7 @@ const ACTIONS = {
     catch (e) { toast('الاستيراد فشل: ' + (e.message || e)); }
   },
   driveRestore: async (el) => {
+    if (window.BackupCore && window.BackupCore.RESTORE_DISABLED) return toast(window.BackupCore.RESTORE_DISABLED_MSG);
     const id = el.dataset.id;
     if (el.dataset.records === '0') return toast('النسخة دي فاضية — مفيش سجلات جواها، مش هينفع تسترجع منها');
     toast('بقرا محتوى النسخة…');

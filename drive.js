@@ -451,6 +451,7 @@
     async readText(fileId) { return await readFileText(fileId); },
 
     async restore(fileId) {
+      if (window.BackupCore && window.BackupCore.RESTORE_DISABLED) throw new Error(window.BackupCore.RESTORE_DISABLED_MSG);
       const data = await download(fileId);
       if (!window.Cloud || !Cloud.online) {
         // استرجاع على الجهاز بس والسحابة مش متصلة: السحابة هتكتب فوقه مع أول مزامنة،

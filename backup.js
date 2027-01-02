@@ -14,6 +14,13 @@
   const CHUNK_CHARS = 600000;     // أقل من حد 1MB للمستند بهامش
   const AUTO_EVERY_MS = 12 * 60 * 60 * 1000;
 
+  /* **الاسترجاع متوقف** (قرار ٢/١ ١٣:٢٠): الاسترجاع بيمسح سجلات حقيقية، والقواعد مش بتفرّق
+     بين حذفه وبين حذف عادي — يعني حذف بيبان كأنه شغل عادي ومحدش يعرف يرجّعه. بنرفضه في
+     الكور نفسه، مش في الزرار بس: أي مسار بيوصل لـrestore() بيرجع برسالة، والنسخ شغال عادي.
+     الرفع للرجوع: غيّر RESTORE_DISABLED لـfalse بعد ما يبقى الاسترجاع آمن. */
+  const RESTORE_DISABLED = true;
+  const RESTORE_DISABLED_MSG = 'الاسترجاع متوقف مؤقتًا لحد ما يبقى آمن — النسخ الاحتياطي شغال عادي.';
+
   /* ---------- ضغط ---------- */
   function bytesToBase64(bytes) {
     let s = '';
@@ -154,6 +161,7 @@
   /* ---------- استعادة ---------- */
   async function restore(fs, backupId, opts) {
     opts = opts || {};
+    if (RESTORE_DISABLED) throw new Error(RESTORE_DISABLED_MSG);
     const meta = await fs.getBackup(backupId);
     if (!meta) throw new Error('النسخة مش موجودة');
     if (meta.complete === false) throw new Error('النسخة دي ما كملتش — ناقصة ومش بتنفع للاسترجاع');
@@ -253,6 +261,8 @@
     toRotate: toRotate,
     runBackup: runBackup,
     restore: restore,
+    RESTORE_DISABLED: RESTORE_DISABLED,
+    RESTORE_DISABLED_MSG: RESTORE_DISABLED_MSG,
     maybeAuto: maybeAuto,
     snapshotFromDB: snapshotFromDB,
     applyToLocalDB: applyToLocalDB

@@ -737,6 +737,7 @@ function boundsProblems(docs) {
 
   let restoring = null;
   async function restoreBackup(id) {
+    if (window.BackupCore && window.BackupCore.RESTORE_DISABLED) throw new Error(window.BackupCore.RESTORE_DISABLED_MSG);
     if (!online) throw new Error('مفيش اتصال بالسحابة');
     // **قفل**: استرجاعين مع بعض بيبنوا خطتين على نفس الحالة، والتاني بيمسح اللي
     // الأول كتبه (المراجع ١/١ ٥:٠٥ ص).
