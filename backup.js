@@ -114,9 +114,43 @@
     return { toSet: toSet, toDelete: [], review: review, keptNewer: [] };
   }
 
+  /** أسبوع ISO كسلسلة (`2027-W01`) — مفتاح التجميع الأسبوعي. */
+  function isoWeek(iso) {
+    try {
+      const d = new Date(String(iso));
+      if (isNaN(d.getTime())) return String(iso).slice(0, 7);
+      const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+      const day = t.getUTCDay() || 7;
+      t.setUTCDate(t.getUTCDate() + 4 - day);
+      const y = t.getUTCFullYear();
+      const w = Math.ceil(((t - Date.UTC(y, 0, 1)) / 86400000 + 1) / 7);
+      return y + '-W' + String(w).padStart(2, '0');
+    } catch (e) { return String(iso).slice(0, 7); }
+  }
+
+  /**
+   * **سياسة متدرّجة، مش «آخر ١٥»** (قرار الدكتور ١/١): ١٤ يومي + ٨ أسبوعي +
+   * ١٢ شهري، وأقدم نسخة (خط أساس) وأي نسخة اسمها فيه `-keep` مابيتحذفوش.
+   *
+   * **لازم تفضل مطابقة لسياسة التطبيق** (`Drive.prune`): الاتنين بينضفوا نفس
+   * الفولدر، وسياسة مختلفة في واحد منهم بتمسح نسخ التاني.
+   */
   function toRotate(list) {
     const sorted = (list || []).slice().sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
-    return sorted.slice(MAX_BACKUPS).map(function (b) { return b.id; });
+    if (sorted.length <= MAX_BACKUPS) return [];
+    const keep = {};
+    function tier(keyFn, n) {
+      const keys = [];
+      sorted.forEach(function (b) { const k = keyFn(b); if (keys.indexOf(k) < 0) keys.push(k); });
+      const allowed = keys.slice(0, n);
+      sorted.forEach(function (b) { if (allowed.indexOf(keyFn(b)) >= 0) keep[b.id] = true; });
+    }
+    tier(function (b) { return String(b.createdAt).slice(0, 10); }, 14);
+    tier(function (b) { return isoWeek(b.createdAt); }, 8);
+    tier(function (b) { return String(b.createdAt).slice(0, 7); }, 12);
+    keep[sorted[sorted.length - 1].id] = true;                       // خط الأساس
+    sorted.forEach(function (b) { if (String(b.name || '').indexOf('-keep') >= 0) keep[b.id] = true; });
+    return sorted.filter(function (b) { return !keep[b.id]; }).map(function (b) { return b.id; });
   }
 
   /* ---------- نسخة جديدة ---------- */
