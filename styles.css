@@ -547,6 +547,11 @@ td.actions{white-space:nowrap; text-align:end}
 .dtab td, .dtab th{padding:8px 6px; font-size:.86rem}
 .dtab td.neg{color:var(--danger); font-weight:700}
 .dtab tr.tot td{border-top:1px solid var(--line); font-weight:800}
+/* جدول المدفوعات في ملف المريض: الحالة والأزرار لازم يقعدوا في عرض الشاشة (قرار ٢/١) */
+.pay-table td, .pay-table th{padding:8px 5px}
+.pay-table td.actions{padding-inline:0; text-align:end; white-space:nowrap}
+.pay-table .pill{font-size:.68rem; padding:3px 6px}
+.pay-table td.actions .btn{padding:6px 8px}
 
 /* منع الزوم بالغلط: الصفحة تفضل على مقاس شاشة الموبايل */
 html{touch-action:pan-x pan-y; -ms-content-zooming:none; -webkit-text-size-adjust:100%; text-size-adjust:100%; overscroll-behavior-y:none}

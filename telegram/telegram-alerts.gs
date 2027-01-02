@@ -186,6 +186,17 @@ function fsList_(coll, cap) {
   return out;
 }
 
+/**
+ * **«بانتظار تأكيد الدكتور» (قرار الدكتور ٢/١/٢٠٢٧):** مدخل المساعد بيتحفظ وبيبان،
+ * ومابيتحسبش في أي رصيد ولا تقرير لحد ما الدكتور يأكده. نفس القاعدة اللي في الصفحة
+ * والتطبيق: الحقل الغايب (`status` مش موجود) = مؤكد، عشان كل القديم يفضل زي ما هو.
+ */
+function payCounts_(f) {
+  const s = String(fv_(f, 'status') || '');
+  return s !== 'pending' && s !== 'rejected';
+}
+function payPending_(f) { return String(fv_(f, 'status') || '') === 'pending'; }
+
 /** قيمة حقل من مستند REST، مهما كان نوعه. */
 function fv_(f, key) {
   const v = f ? f[key] : null;
@@ -331,7 +342,8 @@ function buildPayment_(d) {
   if (fv_(f, 'method')) parts.push(esc_(fv_(f, 'method')));
   const day = fv_(f, 'date') || isoToDay_(fv_(f, 'createdAt'));
   if (day) parts.push(dayNum_(day));
-  return line_('دفعة جديدة', parts, by ? 'سجّلها ' + esc_(by) : '');
+  // دفعة المساعد المستنية: التنبيه يقولها بالاسم، عشان مايتفهمش إنها دخلت الحساب
+  return line_(payPending_(f) ? 'دفعة بانتظار تأكيدك' : 'دفعة جديدة', parts, by ? 'سجّلها ' + esc_(by) : '');
 }
 
 function buildPatient_(d) {
@@ -539,7 +551,8 @@ function dailyReport_() {
     // مش الفلوس اللي تاريخ زيارتها النهاردة: الدفعة اللي بتتسجل بعد نص الليل عن شغل اليوم اللي فات
     // تاريخها بيبقى اليوم اللي فات، وكانت بتضيع من التقرير.
     const startIso = shiftIso_(today + 'T00:00:00.000Z', -6 * 3600);
-    const pays = fsQuery_('payments', 'createdAt', 'GREATER_THAN_OR_EQUAL', { stringValue: startIso }, 500);
+    const pays = fsQuery_('payments', 'createdAt', 'GREATER_THAN_OR_EQUAL', { stringValue: startIso }, 500)
+      .filter(function (d) { return payCounts_(d.f); });   // المستني تأكيد مش محصّل
     let collected = 0;
     pays.forEach(function (d) {
       const iso = String(fv_(d.f, 'createdAt') || '');
@@ -565,7 +578,8 @@ function dailyReport_() {
 function periodReport_(label, from, to) {
   if (!onceToday_('per-' + label)) return;
   try {
-    const pays = fsQuery_('payments', 'date', 'GREATER_THAN_OR_EQUAL', { stringValue: from }, 1000);
+    const pays = fsQuery_('payments', 'date', 'GREATER_THAN_OR_EQUAL', { stringValue: from }, 1000)
+      .filter(function (d) { return payCounts_(d.f); });   // المستني تأكيد مش محصّل
     const exp = fsQuery_('expenses', 'date', 'GREATER_THAN_OR_EQUAL', { stringValue: from }, 1000);
     const collected = sumByDate_(pays, from, to);
     const spent = sumByDate_(exp, from, to);
@@ -596,7 +610,10 @@ function debts_() {
       if (day && (!last[id] || day > last[id])) last[id] = day;
     }
     visits.forEach(function (d) { bump(fv_(d.f, 'patientId'), Number(fv_(d.f, 'price') || 0), String(fv_(d.f, 'date') || '')); });
-    pays.forEach(function (d) { bump(fv_(d.f, 'patientId'), -Number(fv_(d.f, 'amount') || 0), String(fv_(d.f, 'date') || '')); });
+    pays.forEach(function (d) {
+      if (!payCounts_(d.f)) return;   // دفعة مستنية تأكيد مابتقللش مديونية
+      bump(fv_(d.f, 'patientId'), -Number(fv_(d.f, 'amount') || 0), String(fv_(d.f, 'date') || ''));
+    });
     discs.forEach(function (d) { bump(fv_(d.f, 'patientId'), -Number(fv_(d.f, 'amount') || 0), String(fv_(d.f, 'date') || '')); });
 
     const today = new Date(todayKey_() + 'T00:00:00Z');

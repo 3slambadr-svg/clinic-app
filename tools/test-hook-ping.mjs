@@ -27,7 +27,8 @@ function fnSource(name) {
   throw new Error('قوسين مفتوحين في ' + name);
 }
 
-const code = [fnSource('instantPing'), fnSource('hookPingUrl'), fnSource('sendHookPing')].join('\n');
+// `payStatus` كمان: الـping بيقول حالة الدفعة للـworker (قرار الدكتور ٢/١)
+const code = ["const PAY_PENDING='pending', PAY_CONFIRMED='confirmed', PAY_REJECTED='rejected';", fnSource('payStatus'), fnSource('instantPing'), fnSource('hookPingUrl'), fnSource('sendHookPing')].join('\n');
 
 const SCRIPT_URL = 'https://script.google.com/macros/s/AAAA/exec';
 const SEC = 's3cr3t';

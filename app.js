@@ -6,7 +6,7 @@
 
 const DB_KEY = 'clinic_app_db_v1';
 const SESSION_KEY = 'clinic_app_session_v1';
-const APP_VERSION = '1.0.54 · 20270101O';
+const APP_VERSION = '1.0.57 · 20270102D';
 // علامة النسخة الشغالة جوه الصفحة نفسها: أي حد (أو أي فحص) يقدر يشوف النسخة اللي ماسكة فعلًا
 // من غير ما يفتح شاشة الإعدادات — دي الإجابة الواحدة على «هو اتحدّث ولا لأ».
 try {
@@ -2573,8 +2573,48 @@ function isIncompletePayment(x) {
   var a = Number(x.amount);
   return d === '' || !isFinite(a);
 }
-// الدفعات اللي بتتحسب فلوس: مش تعارض، ومش ملغاة، ومش ناقصة
-function realPayments() { return storedPayments().filter(function (p) { return !isVoidedPayment(p) && !isIncompletePayment(p); }); }
+// الدفعات اللي بتتحسب فلوس: مش تعارض، ومش ملغاة، ومش ناقصة، ومش مستنية تأكيد
+function realPayments() { return storedPayments().filter(function (p) { return !isVoidedPayment(p) && !isIncompletePayment(p) && !isPendingPayment(p) && !isRejectedPayment(p); }); }
+
+/* -------------------- «بانتظار تأكيد الدكتور» (قرار الدكتور ٢/١/٢٠٢٧) --------------------
+   المساعد بيسجّل المبلغ: بيتحفظ فورًا، وبيبان «مدفوع — بانتظار التأكيد»، ومابيتحسبش في
+   أي رصيد ولا في حساب أي مريض ولا في تقرير لحد ما الدكتور يأكّد. الدكتور بيسجّل زي
+   الأول (مدخلاته بتتحسب على طول)، ويأكّد أو يرفض أو يعدّل. المساعد يعدّل مدخله هو بس،
+   وطول ما هو بانتظار التأكيد. أول ما يتأكد يتقفل عليه.
+
+   الحقل الغايب (`status` مش موجود) = مؤكَّد، عشان كل الدفعات القديمة تفضل محسوبة زي
+   ما هي من غير أي ترحيل. `realPayments()` هي البوابة الوحيدة للفلوس في الصفحة كلها،
+   فحجب المستند منها بيكفي إنه يختفي من الأرصدة والمديونيات والتقارير والمحصّل. */
+const PAY_PENDING = 'pending', PAY_CONFIRMED = 'confirmed', PAY_REJECTED = 'rejected';
+function payStatus(x) {
+  if (!x) return PAY_CONFIRMED;
+  const s = String(x.status || '').trim();
+  return (s === PAY_PENDING || s === PAY_REJECTED) ? s : PAY_CONFIRMED;
+}
+function isPendingPayment(x) { return payStatus(x) === PAY_PENDING; }
+function isRejectedPayment(x) { return payStatus(x) === PAY_REJECTED; }
+// مين سجّل الدفعة: `byUid` على الجديد، والاسم على القديم
+function payByMe(x) {
+  const u = currentUser();
+  if (!u || !x) return false;
+  if (x.byUid) return x.byUid === u.id;
+  return !!(u.name && String(x.by || '') === String(u.name));
+}
+// المساعد بيعدّل/يمسح مدخله هو بس وطول ما هو بانتظار التأكيد. المدير في أي وقت.
+function payEditable(x) {
+  const u = currentUser();
+  if (!u || !x) return false;
+  if (u.role === 'admin') return true;
+  return isPendingPayment(x) && payByMe(x);
+}
+// الدفعات المستنية تأكيد الدكتور (مش ملغاة ومش ناقصة ومش تعارض)
+function pendingPayments() {
+  return storedPayments().filter(function (p) { return !isVoidedPayment(p) && !isIncompletePayment(p) && isPendingPayment(p); });
+}
+function pendingPaymentsOf(pid) { return pendingPayments().filter(p => p.patientId === pid); }
+function patientPendingPaid(pid) { return Math.round(sum(pendingPaymentsOf(pid), p => Number(p.amount) || 0) * 100) / 100; }
+// دفعة الزيارة المستنية تأكيد (لعرض «بانتظار التأكيد» في جدول الزيارات بدل «مدفعش»)
+function pendingForVisit(vid) { return pendingPayments().filter(p => p.visitId === vid); }
 function patientPaid(pid) { return sum(realPayments().filter(p => p.patientId === pid), p => p.amount); }
 // الخصومات اللي على مستوى الملف كله (مش خصم الزيارة) — كل خصم سطر لوحده
 function patientDiscounts(pid) {
@@ -2685,6 +2725,12 @@ function todayBookings() { return db.bookings.filter(b => b.date === todayISO() 
 function patientBookings(pid) { return db.bookings.filter(b => b.patientId === pid).sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || ''))); }
 function patientVisits(pid) { return db.visits.filter(v => v.patientId === pid).sort((a, b) => b.date.localeCompare(a.date)); }
 function patientPayments(pid) { return realPayments().filter(p => p.patientId === pid).sort((a, b) => b.date.localeCompare(a.date)); }
+// كل مدفوعات الملف زي ما هي في القاعدة (مؤكدة ومستنية ومرفوضة) — للعرض والتعديل،
+// مش للفلوس. الأرقام والرصيد بيتحسبوا من `realPayments()` بس.
+function patientPaymentsAll(pid) {
+  return storedPayments().filter(p => p.patientId === pid && !isVoidedPayment(p) && !isIncompletePayment(p))
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
 
 const STATUS = {
   booked: { label: 'محجوز', cls: 'info' },
@@ -3168,7 +3214,7 @@ function viewPatient() {
   const bal = patientBalance(p.id);
   const charges = patientCharges(p.id), paid = patientPaid(p.id);
   const discs = patientDiscounts(p.id), discTotal = patientDiscountTotal(p.id);
-  const visits = patientVisits(p.id), pays = patientPayments(p.id);
+  const visits = patientVisits(p.id), pays = patientPayments(p.id), paysAll = patientPaymentsAll(p.id);
   const visitDiscs = visits.filter(v => recDiscount(v) > 0);
   const visitDiscTotal = Math.round(sum(visitDiscs, v => recDiscount(v)) * 100) / 100;
   const rxs = db.prescriptions.filter(r => r.patientId === p.id).sort((a, b) => b.date.localeCompare(a.date));
@@ -3194,7 +3240,7 @@ function viewPatient() {
     <h1 style="margin:0">${esc(p.name)}</h1>
     <div class="spacer"></div>
     ${waBtn(p.phone, 'أهلاً ' + p.name + '، معاك عيادة ' + db.clinic.name, 'واتساب')}
-    ${canMoney ? `<button class="btn ghost sm" data-act="editMoney" data-id="${esc(p.id)}">تعديل الفلوس</button>` : ''}
+    ${canMoney ? `<button class="btn ghost sm" data-act="editMoney" data-id="${esc(p.id)}">${(currentUser() || {}).role === 'admin' ? 'تعديل الفلوس' : 'أرقام الحساب'}</button>` : ''}
     <button class="btn ghost sm" data-act="editPatient" data-id="${esc(p.id)}">تعديل البيانات</button>
     ${can('delete') ? `<button class="btn danger sm" data-act="delPatient" data-id="${esc(p.id)}">مسح الملف بالكامل</button>` : ''}
   </div>
@@ -3211,8 +3257,8 @@ function viewPatient() {
     <div class="row wrap" style="gap:8px">
       ${visits.length === 0 ? '' : `<button class="btn" data-act="addVisit" data-id="${esc(p.id)}">+ زيارة / خدمة</button>`}
       ${canMoney ? `<button class="btn soft" data-act="addPayment" data-id="${esc(p.id)}">+ دفعة</button>
-      <button class="btn soft" data-act="addDiscount" data-id="${esc(p.id)}">+ خصم</button>
-      <button class="btn ghost" data-act="editMoney" data-id="${esc(p.id)}">تعديل الفلوس</button>` : ''}
+      ${(currentUser() || {}).role === 'admin' ? `<button class="btn soft" data-act="addDiscount" data-id="${esc(p.id)}">+ خصم</button>` : ''}
+      <button class="btn ghost" data-act="editMoney" data-id="${esc(p.id)}">${(currentUser() || {}).role === 'admin' ? 'تعديل الفلوس' : 'أرقام الحساب'}</button>` : ''}
       <button class="btn ghost" data-act="addFollowup" data-id="${esc(p.id)}">+ متابعة</button>
       <button class="btn ghost" data-act="newPrescriptionFor" data-id="${esc(p.id)}">+ روشتة</button>
     </div>
@@ -3250,28 +3296,33 @@ function viewPatient() {
 
   <div class="card">
     <div class="seg" style="margin-bottom:12px">
-      ${[['visits', 'الزيارات (' + visits.length + ')'], ['payments', 'المدفوعات (' + pays.length + ')'], ['discounts', 'الخصومات (' + (discs.length + visitDiscs.length) + ')'], ['followups', 'المتابعات (' + fus.length + ')'], ['rx', 'الروشتات (' + rxs.length + ')']]
+      ${[['visits', 'الزيارات (' + visits.length + ')'], ['payments', 'المدفوعات (' + paysAll.length + ')'], ['discounts', 'الخصومات (' + (discs.length + visitDiscs.length) + ')'], ['followups', 'المتابعات (' + fus.length + ')'], ['rx', 'الروشتات (' + rxs.length + ')']]
         .filter(([k]) => canMoney || (k !== 'payments' && k !== 'discounts'))
         .map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="patientTab" data-tab="${esc(k)}">${l}</button>`).join('')}
     </div>
 
     ${tab === 'visits' ? (visits.length ? `<div class="table-wrap"><table class="visits-table">
       <thead><tr><th>التاريخ</th><th>الخدمة</th>${canMoney ? '<th>السعر</th><th>اتدفع</th><th>الباقي</th>' : ''}<th>ملاحظات</th><th></th></tr></thead>
-      <tbody>${visits.map(v => { const vp = visitPaid(v.id); const rest = Math.round(((Number(v.price) || 0) - vp) * 100) / 100; return `<tr>
+      <tbody>${visits.map(v => { const vp = visitPaid(v.id); const rest = Math.round(((Number(v.price) || 0) - vp) * 100) / 100; const vpPending = pendingForVisit(v.id); return `<tr>
         <td class="led-date">${dmy(v.date)}</td><td>${recItems(v).length ? recItemsHTML(v, { noPrice: !canMoney }) : '—'}</td>${canMoney ? `<td class="money">${money(v.price)}${recDiscount(v) > 0 ? `<br><small class="muted">الخدمات ${money(recGross(v))}</small>` : ''}</td>
-        <td class="money ok-text">${vp ? money(vp) : '—'}</td>
+        <td class="money ok-text">${vp ? money(vp) : (vpPending.length ? '<span class="pill warn">بانتظار التأكيد</span>' : '—')}</td>
         <td class="money ${rest > 0.001 ? 'due-text' : (rest < -0.001 ? 'ok-text' : (Number(v.price) > 0 || recDiscount(v) > 0 ? 'ok-text' : 'muted'))}">${rest > 0.001 ? money(rest) : (rest < -0.001 ? 'زايد ' + money(Math.round(-rest * 100) / 100) : (Number(v.price) > 0 ? 'مسدد' : (recDiscount(v) > 0 ? 'بالخصم' : 'مدفعش')))}</td>` : ''}
         <td class="small muted">${esc(v.notes || '')}</td>
         <td class="actions">${can('delete') ? `<button class="icon-btn" data-act="delVisit" data-id="${esc(v.id)}">${icon('trash', 15)}</button>` : ''}</td></tr>`; }).join('')}
       </tbody></table></div>` : (!collReady('visits') ? `<p class="muted small">${notSyncedMsg('زيارات')} تاريخ المريض موجود عند الدكتور، والجهاز ده مش بينزّله.</p>` : `<p class="muted small">مفيش زيارات مسجلة.</p>`)) : ''}
 
-    ${tab === 'payments' ? (pays.length ? `<div class="table-wrap"><table>
-      <thead><tr><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>ملاحظات</th><th></th></tr></thead>
-      <tbody>${pays.map(x => `<tr>
-        <td>${dmy(x.date)}</td><td>${money(x.amount)}</td><td>${esc(x.method || 'كاش')}</td>
-        <td class="small muted">${esc(x.note || '')}</td>
-        <td class="actions">${can('delete') ? `<button class="icon-btn" data-act="delPayment" data-id="${esc(x.id)}">${icon('trash', 15)}</button>` : ''}</td></tr>`).join('')}
-      </tbody></table></div>` : (!collReady('payments') ? `<p class="muted small">${notSyncedMsg('مدفوعات')}</p>` : `<p class="muted small">مفيش مدفوعات مسجلة.</p>`)) : ''}
+    ${tab === 'payments' ? (paysAll.length ? `<div class="table-wrap"><table class="dtab pay-table">
+      <thead><tr><th>التاريخ</th><th>المبلغ</th><th>الحالة</th><th></th></tr></thead>
+      <tbody>${paysAll.map(x => `<tr>
+        <td>${dmy(x.date)}</td><td>${money(x.amount)}<br><small class="muted">${esc(x.method || 'كاش')}</small></td>
+        <td>${isPendingPayment(x) ? '<span class="pill warn">مدفوع — بانتظار التأكيد</span>' : isRejectedPayment(x) ? '<span class="pill danger">مرفوض</span>' : '<span class="pill ok">مؤكد</span>'}
+          ${x.by ? `<br><small class="muted">سجّلها ${esc(x.by)}</small>` : ''}${x.note ? `<br><small class="muted">${esc(x.note)}</small>` : ''}</td>
+        <td class="actions">
+          ${payEditable(x) ? `<button class="btn ghost sm" data-act="payEdit" data-id="${esc(x.id)}">تعديل</button>` : ''}
+          ${can('delete') ? `<button class="icon-btn" data-act="delPayment" data-id="${esc(x.id)}">${icon('trash', 15)}</button>` : ''}
+        </td></tr>`).join('')}
+      </tbody></table></div>
+      ${pendingPaymentsOf(p.id).length ? `<p class="hint" style="margin-top:8px"><span class="pill warn">بانتظار التأكيد</span> ${pendingPaymentsOf(p.id).length} دفعة بإجمالي ${money(patientPendingPaid(p.id))} — متسجلة ومحفوظة، ومش محسوبة في الرصيد ولا في حساب المريض لحد ما الدكتور يأكدها.</p>` : ''}` : (!collReady('payments') ? `<p class="muted small">${notSyncedMsg('مدفوعات')}</p>` : `<p class="muted small">مفيش مدفوعات مسجلة.</p>`)) : ''}
 
     ${tab === 'discounts' ? ((visitDiscs.length || discs.length) ? `
       ${visitDiscs.length ? `<div class="table-wrap" style="margin-bottom:14px"><table>
@@ -3317,6 +3368,34 @@ function viewPatient() {
 }
 
 /* ---------------------------- ACCOUNTS ---------------------------- */
+// كارت «مدفوعات بانتظار تأكيدك» — قرار الدكتور ٢/١/٢٠٢٧: مدخلات المساعدين بتتحفظ وبتبان،
+// ومابتدخلش أي رصيد لحد ما الدكتور يأكدها. الدكتور بيأكد أو يعدّل أو يرفض من هنا.
+// المساعد بيشوف فيه مدخلاته هو اللي مستنية، ويعدّلها، ومش بيشوف مدخلات غيره.
+function pendingReviewCard() {
+  const u = currentUser() || {};
+  const boss = u.role === 'admin';
+  const all = pendingPayments().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  const list = boss ? all : all.filter(payByMe);
+  if (!list.length) return '';
+  const total = Math.round(sum(list, p => Number(p.amount) || 0) * 100) / 100;
+  return `<div class="card" style="margin-top:14px;border-color:var(--warn)" id="pendingReview">
+    <div class="row"><h3 style="margin:0">${boss ? 'مدفوعات بانتظار تأكيدك' : 'مدفوعاتك بانتظار تأكيد الدكتور'} (${list.length})</h3>
+      <span class="pill warn right">${money(total)}</span></div>
+    <p class="hint" style="margin-top:6px">${boss
+      ? 'مسجّلة من المساعدين ومحفوظة زي ما هي، ومش محسوبة في أي رصيد ولا في حساب أي مريض لحد ما تأكدها. تقدر تعدّل المبلغ قبل ما تأكد، أو ترفض.'
+      : 'متسجلة ومحفوظة، ومش محسوبة في الرصيد لحد ما الدكتور يأكدها. تقدر تعدّل مدخلك طول ما هو مستني.'}</p>
+    ${list.map(p => `<div class="list-item list-row" data-pay="${esc(p.id)}">
+      <div class="who"><b>${esc(patientName(p.patientId))}</b>
+        <small>${moneyTxt(Number(p.amount) || 0)} · ${esc(p.method || 'كاش')} · ${dmy(p.date)}${p.by ? ' · سجّلها ' + esc(p.by) : ''}</small></div>
+      <div class="row-acts">
+        ${boss ? `<button class="btn sm" data-act="payConfirm" data-id="${esc(p.id)}">تأكيد</button>` : ''}
+        <button class="btn ghost sm" data-act="payEdit" data-id="${esc(p.id)}">تعديل</button>
+        ${boss ? `<button class="btn ghost sm" data-act="payReject" data-id="${esc(p.id)}">رفض</button>` : ''}
+      </div>
+    </div>`).join('')}
+  </div>`;
+}
+
 function viewAccounts() {
   const af = state.accFilter;
   const rows = db.patients.map(p => ({ p, bal: patientBalance(p.id), last: lastActivity(p.id) }))
@@ -3330,6 +3409,8 @@ function viewAccounts() {
   return `
   <div class="page-head"><h1>الحسابات والمديونيات</h1><div class="spacer"></div>
     <button class="btn" data-act="newPaymentQuick">+ تسجيل دفعة</button></div>
+
+  ${pendingReviewCard()}
 
   ${af === 'payments' ? `<div class="filter-bar">
     <span class="chip">مدفوعات النهاردة</span>
@@ -4691,10 +4772,13 @@ function svcLineHTML(it, opts) {
   const cat = it.serviceId ? serviceById(it.serviceId) : null;
   const v = (it.price === '' || it.price == null) ? '' : it.price;
   const noPrice = !!(opts && opts.noPrice);   // السعر مخفي عن غير المدير (القيمة بتفضل موجودة للحساب)
+  // **سعر الزيارة للدكتور بس** (قرار الدكتور ٢/١ ٦:٠٥ م): المساعد بيسجّل الخدمة بسعر
+  // القايمة زي ما هو — السعر بيتشاف ومش بيتعدّل.
+  const lockPrice = !!(opts && opts.lockPrice);
   return `<div class="svc-line" data-svc-line data-sid="${esc(it.serviceId || '')}" data-cat="${cat ? (Number(cat.price) || 0) : ''}">
     <input class="svc-name" name="svcName" value="${esc(it.name || '')}" placeholder="اسم الخدمة" autocomplete="off">
     ${noPrice ? `<input class="svc-price" name="svcPrice" type="hidden" value="${esc(v)}">`
-      : `<input class="svc-price" name="svcPrice" type="number" step="1" min="0" inputmode="numeric" value="${esc(v)}" placeholder="0" aria-label="السعر">`}
+      : `<input class="svc-price" name="svcPrice" type="number" step="1" min="0" inputmode="numeric" value="${esc(v)}" placeholder="0" aria-label="السعر"${lockPrice ? ' readonly title="سعر الخدمة من القايمة — تعديله للدكتور"' : ''}>`}
     <button class="icon-btn svc-del" type="button" data-act="svcDel" title="شيل الخدمة" aria-label="شيل الخدمة">×</button>
     <small class="svc-note" data-svc-note></small>
   </div>`;
@@ -4702,7 +4786,8 @@ function svcLineHTML(it, opts) {
 function svcEditorHTML(items, discount, opts) {
   const list = (items && items.length) ? items : [];
   const noPrice = !!(opts && opts.noPrice);   // من غير أسعار ولا إجمالي — لغير المدير
-  return `<div class="svc-editor" data-svc-editor>
+  const lockPrice = !!(opts && opts.lockPrice);   // السعر بيتشاف ومش بيتعدّل (المساعد)
+  return `<div class="svc-editor" data-svc-editor${lockPrice ? ' data-lock-price="1"' : ''}>
     <label class="field" style="margin-bottom:8px"><span>الخدمات</span>
       <select data-act="svcAdd" aria-label="ضيف خدمة">
         <option value="">— ضيف خدمة —</option>
@@ -4712,9 +4797,9 @@ function svcEditorHTML(items, discount, opts) {
     <div class="svc-lines" data-svc-lines>${list.map(x => svcLineHTML(x, opts)).join('')}</div>
     <div class="svc-tot"${noPrice ? ' hidden' : ''}>
       <div class="svc-row"><span>الخدمات</span><b data-svc-gross></b></div>
-      <label class="field svc-disc-field"><span>خصم (اختياري)</span>
-        <input name="discount" type="number" step="1" min="0" inputmode="numeric" placeholder="0" value="${discount ? discount : ''}"></label>
-      <div class="svc-row svc-net"><span>السعر الإجمالي بعد الخصم</span><b data-svc-net></b></div>
+      ${lockPrice ? '' : `<label class="field svc-disc-field"><span>خصم (اختياري)</span>
+        <input name="discount" type="number" step="1" min="0" inputmode="numeric" placeholder="0" value="${discount ? discount : ''}"></label>`}
+      <div class="svc-row svc-net"><span>${lockPrice ? 'السعر الإجمالي' : 'السعر الإجمالي بعد الخصم'}</span><b data-svc-net></b></div>
       <p class="hint svc-break" data-svc-break></p>
       <input type="hidden" name="price" data-svc-net-input value="">
     </div>
@@ -4725,8 +4810,10 @@ function svcAddLine(box, it) {
   const lines = box.querySelector('[data-svc-lines]');
   if (!lines) return;
   // السعر مخفي لغير المدير كمان في السطور اللي بتتضاف بعد فتح الشاشة
-  const hidePrice = !!(box.closest('.svc-editor') && box.closest('.svc-editor').querySelector('.svc-tot[hidden]'));
-  lines.insertAdjacentHTML('beforeend', svcLineHTML(it, { noPrice: hidePrice }));
+  const ed = box.closest('.svc-editor');
+  const hidePrice = !!(ed && ed.querySelector('.svc-tot[hidden]'));
+  const lockPrice = !!(ed && ed.dataset.lockPrice === '1');
+  lines.insertAdjacentHTML('beforeend', svcLineHTML(it, { noPrice: hidePrice, lockPrice: lockPrice }));
   const all = lines.querySelectorAll('[data-svc-line]');
   const row = all[all.length - 1];
   if (row) {
@@ -4960,9 +5047,10 @@ function patientModal(id) {
 function visitModal(pid) {
   const bal = patientBalance(pid);
   const canMoney = can('accounts');
+  const bossMoney = (currentUser() || {}).role === 'admin';
   openModal('زيارة / خدمة جديدة', `
   <form data-form="visit" data-id="${esc(pid)}">
-    ${svcEditorHTML([], 0, { noPrice: !canMoney })}
+    ${svcEditorHTML([], 0, { noPrice: !canMoney, lockPrice: canMoney && !bossMoney })}
     <div class="field-row">
       ${dateFieldHTML('date', todayISO(), 'التاريخ')}
       ${canMoney ? `<label class="field"><span>دفع الآن (اختياري)</span><input name="paid" type="number" step="1" min="0" placeholder="0"></label>
@@ -4970,6 +5058,7 @@ function visitModal(pid) {
     </div>
     <label class="field"><span>ملاحظات</span><input name="notes" placeholder="تفاصيل العلاج"></label>
     <p class="hint">${canMoney ? 'الرصيد الحالي على المريض: ' + (bal > 0 ? money(bal) : 'مسدد') : 'الحساب بيتسجل عند المدير.'}</p>
+    ${canMoney && (currentUser() || {}).role !== 'admin' ? `<p class="hint">الدفعة اللي هتتسجل من هنا بتستنى تأكيد الدكتور قبل ما تدخل حساب المريض.</p>` : ''}
     <div class="modal-foot"><button class="btn" type="submit">حفظ الزيارة</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);
@@ -4979,6 +5068,8 @@ function visitModal(pid) {
 /* ---------- payment ---------- */
 function paymentModal(pid) {
   const bal = pid ? Math.max(0, patientBalance(pid)) : 0;
+  const u = currentUser() || {};
+  const assistant = u.role !== 'admin';
   openModal('تسجيل دفعة', `
   <form data-form="payment" data-id="${pid || ''}">
     <label class="field"><span>المريض</span>
@@ -4992,20 +5083,64 @@ function paymentModal(pid) {
         <select name="method"><option>كاش</option><option>إنستاباي</option><option>محفظة</option><option>فودافون كاش</option><option>اتصالات كاش</option><option>أورنج كاش</option><option>WE Pay</option><option>تحويل بنكي</option></select></label>
       <label class="field"><span>ملاحظات</span><input name="note" placeholder="اختياري"></label>
     </div>
-    <div class="modal-foot"><button class="btn" type="submit">حفظ الدفعة</button>
+    ${assistant ? `<p class="hint" style="margin-top:0">المبلغ بيتحفظ على طول، وبيبان «مدفوع — بانتظار التأكيد». مابيتحسبش في أي رصيد ولا في حساب المريض لحد ما الدكتور يأكّده.</p>` : ''}
+    <div class="modal-foot"><button class="btn" type="submit">${assistant ? 'حفظ — بانتظار التأكيد' : 'حفظ الدفعة'}</button>
+      <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
+  </form>`);
+}
+
+/* تعديل مبلغ دفعة — الدكتور في أي وقت (قبل التأكيد وبعده)، والمساعد على مدخله هو
+   وطول ما هو بانتظار التأكيد. التعديل مابيغيّرش حالة الدفعة: المستنية تفضل مستنية. */
+function payEditModal(id) {
+  const x = db.payments.find(y => y.id === id);
+  if (!x) return toast('مش لاقي الدفعة دي — حدّث الصفحة وجرّب تاني');
+  if (!payEditable(x)) return toast('الدفعة دي مش بتاعتك أو اتأكدت خلاص — التعديل للدكتور');
+  const methods = ['كاش', 'إنستاباي', 'محفظة', 'فودافون كاش', 'اتصالات كاش', 'أورنج كاش', 'WE Pay', 'تحويل بنكي'];
+  const cur = String(x.method || 'كاش');
+  openModal('تعديل دفعة — ' + patientName(x.patientId), `
+  <form data-form="payEdit" data-id="${esc(x.id)}">
+    <p class="hint" style="margin-top:0">${isPendingPayment(x)
+      ? 'الدفعة لسه بانتظار تأكيد الدكتور — تعديلك بيتحفظ على طول، وحالتها تفضل «بانتظار التأكيد».'
+      : 'الدفعة مؤكدة — تعديلك بيغيّر حساب المريض على طول.'}</p>
+    <div class="field-row">
+      <label class="field"><span>المبلغ</span><input name="amount" type="number" step="1" min="0" value="${esc(Number(x.amount) || 0)}" required></label>
+      <label class="field"><span>طريقة الدفع</span><select name="method">${methods.map(m => `<option ${cur === m ? 'selected' : ''}>${m}</option>`).join('')}${methods.indexOf(cur) < 0 ? `<option selected>${esc(cur)}</option>` : ''}</select></label>
+    </div>
+    <div class="modal-foot"><button class="btn" type="submit">حفظ التعديل</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);
 }
 
 /* ---------- تعديل الفلوس: أسعار الزيارات وقيم المدفوعات ---------- */
+// مبلغ السطر: input قابل للتعديل، أو نص ثابت (سعر الزيارة عند المساعد)
+function moneyRowAmt(r) {
+  const cell = r.querySelector('.mr-amt');
+  if (!cell) return 0;
+  if (cell.value !== undefined && cell.value !== null) return num(cell.value);
+  return num(cell.dataset ? cell.dataset.val : 0);
+}
+// «فيه كذا مستني تأكيد — مش داخل في الحساب» تحت معاينة الأرقام
+function pendingSumNote(form) {
+  let n = 0, t = 0;
+  Array.from(form.querySelectorAll('.money-row')).forEach(r => {
+    if (r.dataset.kind !== 'pay') return;
+    if (r.dataset.payStatus && r.dataset.payStatus !== 'pending') return;
+    if (!r.dataset.payStatus) return;
+    n++; t += moneyRowAmt(r);
+  });
+  if (!n) return '';
+  return '<br><small class="muted">وفيه ' + n + ' دفعة بانتظار تأكيد بإجمالي ' + money(t) + ' — مش محسوبة فوق لحد ما تتأكد.</small>';
+}
 function moneyPreview(form) {
   if (!form) return;
   let chg = 0, paid = 0, disc = 0;
   Array.from(form.querySelectorAll('.money-row')).forEach(r => {
-    const amt = num((r.querySelector('.mr-amt') || {}).value);
+    const amt = moneyRowAmt(r);
     if (r.dataset.kind === 'visit') chg += amt;
     else if (r.dataset.kind === 'disc') disc += amt;
-    else paid += amt;
+    // الدفعة اللي لسه بانتظار التأكيد (أو مرفوضة) مش فلوس لسه — ماتدخلش في المعاينة،
+    // وإلا الشاشة تقول رقم غير الرصيد اللي فوقها.
+    else if (!r.dataset.payStatus || r.dataset.payStatus === 'confirmed') paid += amt;
   });
   const bal = Math.round((chg - paid - disc) * 100) / 100;
   const el = form.querySelector('#moneySum');
@@ -5014,7 +5149,7 @@ function moneyPreview(form) {
     (disc > 0.001 ? ' − الخصم ' + money(disc) : '') + ' = ' +
     (bal > 0.001 ? '<b class="due-text">عليه ' + money(bal) + '</b>'
       : bal < -0.001 ? '<b class="ok-text">له ' + money(Math.abs(bal)) + '</b>'
-        : '<b class="ok-text">مسدد</b>');
+        : '<b class="ok-text">مسدد</b>') + pendingSumNote(form);
 }
 function moneyModal(pid) {
   const p = patientById(pid);
@@ -5022,19 +5157,24 @@ function moneyModal(pid) {
   const visits = patientVisits(pid);
   // الزيارة مالهاش زرار حذف في الشاشة دي — ليها واحد بس: جدول الزيارات في الملف،
   // والتأكيد بتاعه بيقول الدفعات هتعمل إيه. الشاشة دي للأرقام بس، والحفظ مابيمسحش أي زيارة.
-  const pays = patientPayments(pid);
+  // **المدفوعات** (قرار الدكتور ٢/١): المدير بيشوف كل الدفعات ويعدّل أي واحدة في أي وقت.
+  // المساعد بيشوف مدخلاته هو اللي لسه بانتظار التأكيد بس — مدخل غيره مش بيظهر أصلًا،
+  // فمستحيل يتعدّل أو يتمسح من هنا بالغلط.
+  const moneyBoss = (currentUser() || {}).role === 'admin';
+  const pays = patientPaymentsAll(pid).filter(x => payEditable(x));
   const discs = patientDiscounts(pid);
   const bal = patientBalance(pid);
   const methods = ['كاش', 'إنستاباي', 'محفظة', 'فودافون كاش', 'اتصالات كاش', 'أورنج كاش', 'WE Pay', 'تحويل بنكي'];
-  openModal('تعديل الفلوس — ' + p.name, `
+  openModal((moneyBoss ? 'تعديل الفلوس — ' : 'أرقام الحساب — ') + p.name, `
   <form data-form="money" data-id="${esc(pid)}">
-    <p class="hint" style="margin-top:0">غيّر أي مبلغ من هنا — سعر الزيارة أو قيمة الدفعة — والرصيد بيتحسب من جديد لوحده.
+    <p class="hint" style="margin-top:0">${moneyBoss ? 'غيّر أي مبلغ من هنا — سعر الزيارة أو قيمة الدفعة — والرصيد بيتحسب من جديد لوحده.' : 'أرقام الحساب للعرض. سعر الزيارة والخصومات للدكتور، وانت بتعدّل دفعاتك اللي لسه بانتظار التأكيد.'}
       الرصيد دلوقتي: ${bal > 0.001 ? 'عليه ' + money(bal) : bal < -0.001 ? 'له ' + money(Math.abs(bal)) : 'مسدد'}.</p>
     <div class="money-sec">الزيارات (${visits.length})</div>
     ${visits.length ? visits.map(v => `<div class="money-row" data-kind="visit" data-id="${esc(v.id)}">
       <span class="mr-name">${esc(recNames(v) || v.serviceName || 'خدمة')}${recDiscount(v) > 0 ? `<span class="mr-sub">خصم ${money(recDiscount(v))}</span>` : ''}</span>
       <span class="mr-date">${dmy(v.date)}</span>
-      <input class="mr-amt" type="number" step="1" min="0" inputmode="numeric" value="${esc(Number(v.price) || 0)}" aria-label="سعر الزيارة">
+      ${moneyBoss ? `<input class="mr-amt" type="number" step="1" min="0" inputmode="numeric" value="${esc(Number(v.price) || 0)}" aria-label="سعر الزيارة">`
+        : `<span class="mr-amt mr-amt-static" data-val="${esc(Number(v.price) || 0)}" aria-label="سعر الزيارة">${money(v.price)}</span>`}
       <span class="mr-spacer" aria-hidden="true"></span>
     </div>`).join('') : `<div class="empty-act">
       <p class="muted small">مفيش زيارات لسه على المريض ده.</p>
@@ -5044,24 +5184,25 @@ function moneyModal(pid) {
     ${discs.length ? discs.map(x => `<div class="money-row" data-kind="disc" data-id="${esc(x.id)}">
       <span class="mr-name">${esc(x.note || 'خصم')}</span>
       <span class="mr-date">${dmy(x.date)}</span>
-      <input class="mr-amt" type="number" step="1" min="0" inputmode="numeric" value="${esc(Number(x.amount) || 0)}" aria-label="قيمة الخصم">
-      <button class="icon-btn mr-del" type="button" data-act="moneyDel" aria-label="امسح الخصم">${icon('trash', 15)}</button>
+      ${moneyBoss ? `<input class="mr-amt" type="number" step="1" min="0" inputmode="numeric" value="${esc(Number(x.amount) || 0)}" aria-label="قيمة الخصم">
+      <button class="icon-btn mr-del" type="button" data-act="moneyDel" aria-label="امسح الخصم">${icon('trash', 15)}</button>`
+        : `<span class="mr-amt mr-amt-static" data-val="${esc(Number(x.amount) || 0)}" aria-label="قيمة الخصم">${money(x.amount)}</span><span class="mr-spacer" aria-hidden="true"></span>`}
     </div>`).join('') : `<div class="empty-act">
       <p class="muted small">مفيش خصومات.</p>
-      <button class="btn soft" type="button" data-act="addDiscount" data-id="${esc(pid)}">+ خصم</button>
+      ${moneyBoss ? `<button class="btn soft" type="button" data-act="addDiscount" data-id="${esc(pid)}">+ خصم</button>` : ''}
     </div>`}
-    <div class="money-sec">المدفوعات (${pays.length})</div>
-    ${pays.length ? pays.map(x => `<div class="money-row" data-kind="pay" data-id="${esc(x.id)}">
+    <div class="money-sec">المدفوعات (${pays.length})${moneyBoss ? '' : ' — مدخلاتك اللي بانتظار التأكيد بس'}</div>
+    ${pays.length ? pays.map(x => `<div class="money-row" data-kind="pay" data-pay-status="${payStatus(x)}" data-id="${esc(x.id)}">
       <select class="mr-method" aria-label="طريقة الدفع">${methods.map(m => `<option ${String(x.method || 'كاش') === m ? 'selected' : ''}>${m}</option>`).join('')}${methods.indexOf(String(x.method || 'كاش')) < 0 ? `<option selected>${esc(x.method || 'كاش')}</option>` : ''}</select>
-      <span class="mr-date">${dmy(x.date)}</span>
+      <span class="mr-date">${dmy(x.date)}${isPendingPayment(x) ? '<br><span class="pill warn">بانتظار التأكيد</span>' : isRejectedPayment(x) ? '<br><span class="pill danger">مرفوض</span>' : ''}</span>
       <input class="mr-amt" type="number" step="1" min="0" inputmode="numeric" value="${esc(Number(x.amount) || 0)}" aria-label="قيمة الدفعة">
       <button class="icon-btn mr-del" type="button" data-act="moneyDel" aria-label="امسح الدفعة">${icon('trash', 15)}</button>
     </div>`).join('') : `<div class="empty-act">
-      <p class="muted small">مفيش مدفوعات لسه.</p>
+      <p class="muted small">${moneyBoss ? 'مفيش مدفوعات لسه.' : 'مفيش مدفوعات ليك مستنية التأكيد.'}</p>
       <button class="btn soft" type="button" data-act="addPayment" data-id="${esc(pid)}">+ دفعة</button>
     </div>`}
     <p class="hint" id="moneySum" style="margin-top:12px"></p>
-    <p class="hint">لو محتاج تغيّر الخدمة نفسها، امسح الزيارة من جدول الزيارات في الملف وضيفها من جديد — هنا بيتعدل المبلغ بس. علامة 🗑 على الدفعات والخصومات بتشيل السطر، والحفظ بيطبّق كل اللي في الشاشة.</p>
+    <p class="hint">${moneyBoss ? 'لو محتاج تغيّر الخدمة نفسها، امسح الزيارة من جدول الزيارات في الملف وضيفها من جديد — هنا بيتعدل المبلغ بس. علامة 🗑 على الدفعات والخصومات بتشيل السطر، والحفظ بيطبّق كل اللي في الشاشة.' : 'الحفظ بيطبّق تعديلك على دفعاتك اللي بانتظار التأكيد بس. سعر الزيارة والخصومات للدكتور.'}</p>
     <div class="modal-foot"><button class="btn" type="submit">حفظ التعديلات</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
   </form>`);
@@ -5212,7 +5353,7 @@ function checkoutModal(bid) {
     <p class="hint" style="margin-top:0">حساب المريض دلوقتي: ${pState}</p>
     <div class="ck-kind"><span class="pill ${isFollowup ? 'warn' : 'info'}">${isFollowup ? 'متابعة' : 'كشف جديد'}</span>
       <small class="muted">${kindNote}</small></div>
-    ${svcEditorHTML(items, disc, { noPrice: !canMoney })}
+    ${svcEditorHTML(items, disc, { noPrice: !canMoney, lockPrice: canMoney && (currentUser() || {}).role !== 'admin' })}
     ${canMoney ? `<div class="field-row">
       <label class="field"><span>دفع الآن</span>
         <input name="paid" type="number" step="1" min="0" value="${settled ? '' : (net || '')}" placeholder="0" data-act="ckPaid"></label>
@@ -5224,6 +5365,7 @@ function checkoutModal(bid) {
       <button type="button" class="btn ghost sm" data-act="ckNoPay">مدفعش حاجة</button>
     </div>
     ${checkoutSumHTML(net, settled ? 0 : net, settled, pbal, gross, disc)}` : `<p class="hint">الزيارة هتتسجل، والدفع والحساب بيتسجلوا من عند المدير.</p>`}
+    ${canMoney && (currentUser() || {}).role !== 'admin' ? `<p class="hint">الدفعة اللي هتتسجل من هنا بتستنى تأكيد الدكتور قبل ما تدخل حساب المريض.</p>` : ''}
     ${can('book') ? ckFollowupHTML(b.patientId) : ''}
     <div class="modal-foot"><button class="btn" type="submit">${settled && !net ? 'تم — سجّل الزيارة (مسدد)' : 'تم — سجّل الزيارة'}</button>
       <button class="btn ghost" type="button" data-act="closeModal">إلغاء</button></div>
@@ -6337,11 +6479,44 @@ const ACTIONS = {
   delVisit: (el) => deleteVisitModal(el.dataset.id),
   delVisitConfirm: (el) => deleteVisitNow(el.dataset.id, el.dataset.pays === '1'),
   addPayment: (el) => { if (needAccounts()) paymentModal(el.dataset.id); },
-  addDiscount: (el) => { if (needAccounts()) discountModal(el.dataset.id); },
-  editDiscount: (el) => { if (needAccounts()) discountModal(el.dataset.pid, el.dataset.id); },
-  delDiscount: (el) => { if (!needAccounts()) return; if (!confirm('تحذف الخصم ده؟')) return; delRec('discounts', el.dataset.id); render(); },
+  addDiscount: (el) => { if (!needAccounts()) return; if (((currentUser() || {}).role) !== 'admin') return toast('الخصومات للدكتور بس'); discountModal(el.dataset.id); },
+  editDiscount: (el) => { if (!needAccounts()) return; if (((currentUser() || {}).role) !== 'admin') return toast('الخصومات للدكتور بس'); discountModal(el.dataset.pid, el.dataset.id); },
+  delDiscount: (el) => { if (!needAccounts()) return; if (((currentUser() || {}).role) !== 'admin') return toast('الخصومات للدكتور بس'); if (!confirm('تحذف الخصم ده؟')) return; delRec('discounts', el.dataset.id); render(); },
   newPaymentQuick: () => { if (needAccounts()) paymentModal(null); },
-  delPayment: (el) => { if (!needAccounts()) return; if (!confirm('تحذف الدفعة دي؟')) return; delRec('payments', el.dataset.id); render(); },
+  delPayment: (el) => {
+    if (!needAccounts()) return;
+    // قرار الدكتور ٢/١: المساعد مايمسحش مدخل حد تاني، ولا مدخل اتأكد خلاص
+    const x = db.payments.find(y => y.id === el.dataset.id);
+    if (x && !payEditable(x)) return toast('الدفعة دي مش بتاعتك أو اتأكدت خلاص — المسح للدكتور');
+    if (!confirm('تحذف الدفعة دي؟')) return;
+    delRec('payments', el.dataset.id); render();
+  },
+  // ---------- «بانتظار تأكيد» (قرار الدكتور ٢/١) ----------
+  payConfirm: (el) => {
+    if (!needAccounts()) return;
+    const u = currentUser() || {};
+    if (u.role !== 'admin') return toast('تأكيد المدفوعات للدكتور بس');
+    const x = db.payments.find(y => y.id === el.dataset.id);
+    if (!x) return toast('مش لاقي الدفعة دي — حدّث الصفحة وجرّب تاني');
+    if (!isPendingPayment(x)) return toast('الدفعة دي مش مستنية تأكيد');
+    const amount = Number(x.amount) || 0;
+    patchRec('payments', x.id, { status: PAY_CONFIRMED, confirmedAt: new Date().toISOString(), confirmedBy: u.name || '', confirmedByUid: u.id || '' });
+    render();
+    toast('اتأكدت — ' + moneyTxt(amount) + ' دخلت في حساب المريض');
+  },
+  payReject: (el) => {
+    if (!needAccounts()) return;
+    const u = currentUser() || {};
+    if (u.role !== 'admin') return toast('رفض المدفوعات للدكتور بس');
+    const x = db.payments.find(y => y.id === el.dataset.id);
+    if (!x) return toast('مش لاقي الدفعة دي — حدّث الصفحة وجرّب تاني');
+    if (!isPendingPayment(x)) return toast('الدفعة دي مش مستنية تأكيد');
+    if (!confirm('ترفض الدفعة دي (' + moneyTxt(Number(x.amount) || 0) + ')؟ مش هتتحسب في أي رصيد، وهتفضل مسجّلة في الملف إنها مرفوضة.')) return;
+    patchRec('payments', x.id, { status: PAY_REJECTED, rejectedAt: new Date().toISOString(), rejectedBy: u.name || '', rejectedByUid: u.id || '' });
+    render();
+    toast('اترفضت — مش داخلة في أي حساب');
+  },
+  payEdit: (el) => { if (needAccounts()) payEditModal(el.dataset.id); },
   addFollowup: (el) => followupModal(el.dataset.id),
   editFollowup: (el) => followupModal(el.dataset.pid, el.dataset.id),
   // تحديد سريع للميعاد: بيحط التاريخ = النهاردة + المدة، ومفيش مدة تكرار بتتحفظ
@@ -7234,7 +7409,13 @@ const FORMS = {
     });
     // قفل الفلوس: من غير صلاحية الحسابات مفيش أي دفعة ولا خصم — الزيارة بس
     const paid = can('accounts') ? num(d.paid) : 0;
-    if (paid > 0) { addRec('payments', { id: uid('pay'), patientId: pid, amount: paid, date: d.date, method: d.method || 'كاش', note: 'مع الزيارة', visitId: vRec.id, by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() }); }
+    if (paid > 0) {
+      const vu = currentUser() || {};
+      const vrec = { id: uid('pay'), patientId: pid, amount: paid, date: d.date, method: d.method || 'كاش', note: 'مع الزيارة', visitId: vRec.id, by: vu.name || '', byUid: vu.id || '', createdAt: new Date().toISOString() };
+      // دفعة المساعد مع الزيارة مستنية تأكيد الدكتور برضه
+      if (vu.role !== 'admin') { vrec.status = PAY_PENDING; vrec.pendingAt = vrec.createdAt; }
+      addRec('payments', vrec);
+    }
     if (extraDisc > 0 && can('accounts')) addRec('discounts', { id: uid('dsc'), patientId: pid, amount: extraDisc, date: d.date, note: 'خصم على الحساب مع زيارة ' + dmy(d.date), createdAt: new Date().toISOString() });
     closeModal(); render(); toast(extraDisc > 0 ? 'الزيارة اتسجلت — وخصم ' + moneyTxt(extraDisc) + ' على الحساب' : 'الزيارة اتسجلت');
   },
@@ -7242,11 +7423,14 @@ const FORMS = {
   money: (form) => {
     const pid = form.dataset.id;
     const rows = Array.from(form.querySelectorAll('.money-row'));
-    let changed = 0;
+    let changed = 0, blockedPay = 0, blockedMoney = 0;
+    // سعر الزيارة والخصومات للدكتور بس (قرار الدكتور ٢/١ ٦:٠٥ م)
+    const bossMoney = (currentUser() || {}).role === 'admin';
     rows.forEach(r => {
       const id = r.dataset.id;
       const amt = num((r.querySelector('.mr-amt') || {}).value);
       if (r.dataset.kind === 'visit') {
+        if (!bossMoney) { blockedMoney++; return; }
         const v = db.visits.find(x => x.id === id);
         if (!v) return;
         const old = Number(v.price) || 0;
@@ -7272,6 +7456,7 @@ const FORMS = {
           changed++;
         }
       } else if (r.dataset.kind === 'disc') {
+        if (!bossMoney) { blockedMoney++; return; }
         const x = (db.discounts || []).find(y => y.id === id);
         if (!x) return;
         if (Math.abs(amt - (Number(x.amount) || 0)) > 0.001) {
@@ -7281,9 +7466,12 @@ const FORMS = {
       } else {
         const x = db.payments.find(y => y.id === id);
         if (!x) return;
+        // حارس «بانتظار التأكيد»: المساعد مايعدّلش مدخل غيره ولا مدخل اتأكد خلاص
+        if (!payEditable(x)) { blockedPay++; return; }
         const method = (r.querySelector('.mr-method') || {}).value || x.method || 'كاش';
         if (Math.abs(amt - (Number(x.amount) || 0)) > 0.001 || method !== x.method) {
-          patchRec('payments', id, { amount: amt, method: method });
+          const eu = currentUser() || {};
+          patchRec('payments', id, { amount: amt, method: method, editedAt: new Date().toISOString(), editedBy: eu.name || '' });
           changed++;
         }
       }
@@ -7292,8 +7480,11 @@ const FORMS = {
     const keepD = rows.filter(r => r.dataset.kind === 'disc').map(r => r.dataset.id);
     // الزيارة مابقتش بتتمسح من الشاشة دي خالص — كان ده بيسيب دفعة متعلقة بزيارة متمسوحة،
     // وكان بيمسح زيارة اتسجلت على تليفون تاني والت sheet مفتوح. حذف الزيارة له مسار واحد بس: جدول الزيارات.
-    const goneP = storedPayments().filter(x => x.patientId === pid && keepP.indexOf(x.id) < 0).map(x => x.id);
-    const goneD = (db.discounts || []).filter(x => x.patientId === pid && keepD.indexOf(x.id) < 0).map(x => x.id);
+    // **المسح بيتحسب على الدفعات اللي المساعد مسموح له بيها بس** (قرار الدكتور ٢/١):
+    // الشاشة للمساعد بتعرض مدخلاته هو اللي بانتظار التأكيد بس، فلو حسبنا الحذف على كل
+    // دفعات المريض، أي حفظ كان بيمسح كل مدفوعات حد تاني.
+    const goneP = storedPayments().filter(x => x.patientId === pid && payEditable(x) && keepP.indexOf(x.id) < 0).map(x => x.id);
+    const goneD = bossMoney ? (db.discounts || []).filter(x => x.patientId === pid && keepD.indexOf(x.id) < 0).map(x => x.id) : [];
     // المسح محتاج «الحسابات» + «المسح» زي ما القواعد بتطلب، وأزرار المسح في القوايم مخفية
     // من غير الصلاحية — فشيل السطر من الجدول هنا لازم يتبع نفس الشرط، ويقول السبب لو مش مسموح.
     const goneAll = goneP.length + goneD.length;
@@ -7307,14 +7498,20 @@ const FORMS = {
     const blockedNote = (!canDel && goneAll > 0)
       ? ' — ' + goneAll + ' سطر اتشال من الجدول وما اتمسحش (مش عندك صلاحية المسح)' : '';
     if (!changed && !removed) {
-      return toast(blockedNote
+      return toast(blockedMoney && !blockedPay
+        ? 'سعر الزيارة والخصومات للدكتور بس — انت بتعدّل دفعاتك اللي بانتظار التأكيد'
+        : blockedPay
+        ? 'في ' + blockedPay + ' دفعة مش بتاعتك أو اتأكدت خلاص — التعديل للدكتور'
+        : blockedNote
         ? 'مش عندك صلاحية المسح — ' + goneAll + ' سطر اتشال من الجدول وما اتمسحش'
         : 'مفيش حاجة اتغيرت');
     }
-    toast((changed ? 'اتعدل ' + changed + ' مبلغ' : '') + (changed && removed ? ' و' : '') + (removed ? 'اتمسح ' + removed + ' سطر' : '') + blockedNote);
+    toast((changed ? 'اتعدل ' + changed + ' مبلغ' : '') + (changed && removed ? ' و' : '') + (removed ? 'اتمسح ' + removed + ' سطر' : '') + blockedNote + (blockedPay ? ' — و' + blockedPay + ' دفعة مش بتاعتك ما اتلمستش' : ''));
   },
 
   discount: (form) => {
+    // الخصم بيلغي فلوس: قرار الدكتور ٢/١ ٦:٠٥ م إنه للدكتور بس
+    if (((currentUser() || {}).role) !== 'admin') return toast('الخصومات للدكتور بس');
     const pid = form.dataset.id, editId = form.dataset.edit;
     const d = formData(form);
     const badDisc = moneyProblem(d.amount, 'مبلغ الخصم');
@@ -7342,9 +7539,30 @@ const FORMS = {
     if (!form.dataset.nonce) form.dataset.nonce = uid('n');
     const payId = 'pay_' + form.dataset.nonce;
     if (db.payments.some(x => x.id === payId)) return toast('الدفعة دي اتسجلت خلاص');
-    addRec('payments', { id: payId, patientId: d.patientId, amount: num(d.amount), date: d.date, method: d.method || 'كاش', note: d.note || '', by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() });
-   
-    closeModal(); render(); toast('الدفعة اتسجلت');
+    const u = currentUser() || {};
+    const isBoss = u.role === 'admin';
+    const rec = { id: payId, patientId: d.patientId, amount: num(d.amount), date: d.date, method: d.method || 'كاش', note: d.note || '', by: u.name || '', byUid: u.id || '', createdAt: new Date().toISOString() };
+    // مدخل المساعد بيتسجل «بانتظار التأكيد» ومابيدخلش الأرصدة لحد ما الدكتور يأكد. مدخل الدكتور زي ما هو.
+    if (!isBoss) { rec.status = PAY_PENDING; rec.pendingAt = rec.createdAt; }
+    addRec('payments', rec);
+    closeModal(); render();
+    toast(isBoss ? 'الدفعة اتسجلت' : 'الدفعة اتسجلت — بانتظار تأكيد الدكتور');
+  },
+
+  payEdit: (form) => {
+    const x = db.payments.find(y => y.id === form.dataset.id);
+    if (!x) return toast('مش لاقي الدفعة دي — حدّث الصفحة وجرّب تاني');
+    if (!payEditable(x)) return toast('الدفعة دي مش بتاعتك أو اتأكدت خلاص — التعديل للدكتور');
+    const d = formData(form);
+    const bad = moneyProblem(d.amount, 'الدفعة');
+    if (bad) return toast(bad);
+    const u = currentUser() || {};
+    patchRec('payments', x.id, {
+      amount: Math.round(num(d.amount) * 100) / 100,
+      method: d.method || x.method || 'كاش',
+      editedAt: new Date().toISOString(), editedBy: u.name || ''
+    });
+    closeModal(); render(); toast('الدفعة اتعدلت');
   },
 
   checkout: (form) => {
@@ -7385,6 +7603,8 @@ const FORMS = {
     // مرة واحدة للحجز.
     const payId = 'pay_' + vRec.id;
     if (paid > 0) {
+      const u = currentUser() || {};
+      const isBoss = u.role === 'admin';
       const prior = db.payments.find(x => x.id === payId);
       const differs = prior && Math.abs(num(prior.amount) - paid) > 0.001;
       // **تحذير في السجل، مش منع** (قرار المراجع ١/١): جهازين خلصوا نفس الحجز بمبلغين
@@ -7399,10 +7619,17 @@ const FORMS = {
       // مبلغ مختلف = **تعديل على نفس المستند** (`patchRec`، مش `addRec`): `addRec` بيضيف
       // سطر جديد في المرآة، فالدفعة كانت هتتعد مرتين على الشاشة (٢٠٠ + ٣٠٠) وهي مستند
       // واحد في السحابة.
-      if (!prior) {
-        addRec('payments', { id: payId, patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', visitId: vRec.id, by: (currentUser() || {}).name || '', createdAt: new Date().toISOString() });
+      // **حارس «بانتظار التأكيد» (قرار الدكتور ٢/١)**: المساعد بيسجّل مستنية، ومابيلمسش
+      // مدخل حد تاني ولا مدخل الدكتور اتأكد خلاص.
+      const locked = prior && !payEditable(prior);
+      if (locked) {
+        toast('الدفعة اللي على الحجز ده مش بتاعتك أو اتأكدت خلاص — التعديل للدكتور');
+      } else if (!prior) {
+        const prec = { id: payId, patientId: b.patientId, amount: paid, date: b.date, method: d.method || 'كاش', note: 'حساب الحجز', visitId: vRec.id, by: u.name || '', byUid: u.id || '', createdAt: new Date().toISOString() };
+        if (!isBoss) { prec.status = PAY_PENDING; prec.pendingAt = prec.createdAt; }
+        addRec('payments', prec);
       } else if (differs) {
-        patchRec('payments', payId, { amount: paid, method: d.method || 'كاش', by: (currentUser() || {}).name || '' });
+        patchRec('payments', payId, { amount: paid, method: d.method || 'كاش', by: u.name || '', byUid: u.id || '', editedAt: new Date().toISOString(), editedBy: u.name || '' });
       }
     }
     // الجزء اللي فوق سعر الزيارة بيتسجل خصم على حساب المريض، عشان ينزل من اللي عليه فعلًا
@@ -7831,6 +8058,9 @@ function hookPingUrl(coll, id, secret) {
   } else {
     p.set('amount', rec.amount === undefined || rec.amount === null ? '' : String(rec.amount));
     p.set('method', String(rec.method || ''));
+    // **حالة الدفعة للـworker** (قرار الدكتور ٢/١): الإشعار لازم يقول «دفعة بانتظار تأكيدك»
+    // للمستنية، مش «دفعة» بمبلغ من غير توضيح. نفس الحقل اللي في المستند بالحرف.
+    p.set('st', payStatus(rec));
   }
   const base = String(db.settings.backupUrl || SCRIPT_URL || '').trim();
   return base + (base.indexOf('?') >= 0 ? '&' : '?') + p.toString();
