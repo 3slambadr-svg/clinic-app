@@ -179,7 +179,9 @@ service cloud.firestore {
 
       match /patients/{doc} {
         allow read: if can(cid, 'patients') || can(cid, 'accounts') || can(cid, 'book');
-        allow create: if can(cid, 'patients') || can(cid, 'book');
+        allow create: if (can(cid, 'patients') || can(cid, 'book'))
+          && (!request.resource.data.keys().hasAny(['dental'])
+              || can(cid, 'dentalEdit'));
         // **خريطة الأسنان وخطة العلاج بمفتاحها هي** (قرار الدكتور ١/١): بيانات
         // المريض العادية (اسم/تليفون/عنوان) زي ما هي لكل من عنده `patients`، لكن
         // لو الطلب فيه الحقل `dental` لازم مفتاح `dentalEdit` كمان — والأدمن دايمًا

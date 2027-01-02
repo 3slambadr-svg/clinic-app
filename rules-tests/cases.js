@@ -201,6 +201,9 @@ const groups = [
       { name: 'طلب فيه dental + الاسم مع بعض من غير المفتاح — يترفض كله', as: 'asstBook', expect: 'deny', write: 'clinics/main2/patients/pd-mixed', fields: { name: str('اسم متغيّر'), phone: str('01000000000'), dental: map({ teeth: map({ '18': str('filling') }) }) } },
       { name: 'أدمن يكتب dental من غير المفتاح — يتسمح (الأدمن دايمًا)', as: 'admin', expect: 'allow', write: 'clinics/main2/patients/pd-admin', fields: { name: str('مريض'), phone: str('01000000000'), dental: map({ teeth: map({ '18': str('crown') }) }) } },
       { name: 'مساعد عنده book بس يعدّل اسم المريض — يتسمح', as: 'asstBook', expect: 'allow', write: 'clinics/main2/patients/pd-book', fields: { name: str('اسم تاني'), phone: str('01000000000') } },
+      { name: 'book permission creates ordinary patient', as: 'asstBook', expect: 'allow', create: true, write: 'clinics/main2/patients/p-create-basic', fields: { name: str('Demo patient'), phone: str('01000000000') } },
+      { name: 'book permission cannot create patient with dental map', as: 'asstBook', expect: 'deny', create: true, write: 'clinics/main2/patients/p-create-dental-no', fields: { name: str('Demo patient'), phone: str('01000000000'), dental: map({ teeth: map({ '18': str('caries') }) }) } },
+      { name: 'dentalEdit permission can create patient with dental map', as: 'asstDental', expect: 'allow', create: true, write: 'clinics/main2/patients/p-create-dental-yes', fields: { name: str('Demo patient'), phone: str('01000000000'), dental: map({ teeth: map({ '18': str('caries') }) }) } },
     ]
   },
   {
