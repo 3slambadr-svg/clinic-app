@@ -2,32 +2,44 @@
 /**
  * اختبار فحص النسخ الاحتياطي على ملفات حقيقية، من غير Apps Script.
  *
- *   node tools/backup-audit-test.mjs /path/clinic-backup-NEW.json [/path/clinic-backup-OLD.json]
+ *   node tools/backup-audit-test.mjs <فولدر فيه نسخ حقيقية> [<فولدر تاني>]
  *
  * بيحمّل `telegram/backup-audit.gs` زي ما هو، ويحط مكان `DriveApp` و`Utilities`
- * و`UrlFetchApp` نسخ مزيفة، ويشغّل الفحص على الملفات الحقيقية + حالات مصنوعة
- * (ملف مقطوع، JSON بايظ، مانيفست غلط، فولدر فاضي).
+ * و`UrlFetchApp` نسخ مزيفة، ويشغّل الفحص على ملفات حقيقية + حالات مصنوعة
+ * (ملف مقطوع، JSON بايظ، مانيفست غلط، فولدرين شغالين، انخفاض في نص التاريخ).
  *
  * **مابيكتبش أي حاجة ومابيبعتش أي رسالة**: `UrlFetchApp` بيتسجل بس.
  */
 import fs from 'fs';
+import path from 'path';
 import vm from 'vm';
 import crypto from 'crypto';
+import zlib from 'zlib';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
-const GS = new URL('../telegram/backup-audit.gs', import.meta.url).pathname;
-const gs = fs.readFileSync(GS, 'utf8');
+const gs = fs.readFileSync(new URL('../telegram/backup-audit.gs', import.meta.url).pathname, 'utf8');
 const PROPS = { WK_URL: 'https://worker.example/alert', WK_KEY: 'k', TG_TOKEN: 't', TG_CHAT: 'c' };
+const H = 3600e3;
 
-function env(files, weekly) {
+function mkFile(name, ms, content, desc = '') {
+  return {
+    getName: () => name,
+    getLastUpdated: () => new Date(ms),
+    getDescription: () => desc,
+    getBlob: () => ({ getDataAsString: () => content })
+  };
+}
+
+function env(folderSpecs, weekly) {
   const sent = [];
-  const objs = files.map((f) => ({
-    getName: () => f.name,
-    getLastUpdated: () => new Date(f.ms),
-    getBlob: () => ({ getDataAsString: () => f.content })
-  }));
-  const folder = { getFiles: () => { let i = 0; return { hasNext: () => i < objs.length, next: () => objs[i++] }; } };
+  const folders = folderSpecs.map((spec) => {
+    const objs = spec.map((f) => mkFile(f.name, f.ms, f.content, f.desc || ''));
+    return {
+      getName: () => 'Clinic App Backups',
+      getFiles: () => { let i = 0; return { hasNext: () => i < objs.length, next: () => objs[i++] }; }
+    };
+  });
   const ctx = {
     require,
     console,
@@ -36,12 +48,15 @@ function env(files, weekly) {
       DigestAlgorithm: { SHA_256: 'SHA_256' },
       Charset: { UTF_8: 'UTF_8' },
       computeDigest: (a, text) => Array.from(new Uint8Array(crypto.createHash('sha256').update(text, 'utf8').digest())),
+      base64Decode: (t) => Array.from(Buffer.from(String(t), 'base64')),
+      newBlob: (bytes) => ({ getDataAsString: () => zlib.gunzipSync(Buffer.from(bytes)).toString('utf8') }),
+      ungzip: (blob) => blob,
       formatDate: () => (weekly ? '6' : '3')
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => PROPS[k] || null }) },
     DriveApp: {
-      getFoldersByName: () => { let done = false; return { hasNext: () => !done, next: () => { done = true; return folder; } }; },
-      getFolderById: () => folder
+      getFoldersByName: () => { let i = 0; return { hasNext: () => i < folders.length, next: () => folders[i++] }; },
+      getFolderById: () => folders[0]
     },
     UrlFetchApp: { fetch: (url, o) => { sent.push(o && o.payload ? JSON.parse(o.payload).text : url); return { getResponseCode: () => 200 }; } }
   };
@@ -49,99 +64,122 @@ function env(files, weekly) {
   return { ctx, sent };
 }
 
-function run(name, files, weekly = false) {
-  const { ctx, sent } = env(files, weekly);
+let fails = 0;
+function run(name, folderSpecs, weekly = false) {
+  const { ctx, sent } = env(folderSpecs, weekly);
   const box = vm.createContext(ctx);
   vm.runInContext(gs, box);
   const r = vm.runInContext('auditAll_()', box);
   vm.runInContext('baReport_(' + JSON.stringify(r) + ')', box);
-  const ok = r.problems.length ? 'FAIL' : 'PASS';
-  console.log('\n=== ' + name + ' → ' + ok + ' ===');
+  console.log('\n=== ' + name + ' ===');
   if (r.problems.length) r.problems.forEach((p) => console.log('  ✗ ' + p));
   if (r.notes.length) r.notes.forEach((n) => console.log('  · ' + n));
-  console.log('  newest=' + r.newest + ' total=' + r.total + ' ageH=' + r.ageHours + ' files=' + r.files);
+  console.log('  newest=' + r.newest + ' total=' + r.total + ' ageH=' + r.ageHours +
+    ' files=' + r.files + ' compared=' + r.compared + ' folders=' + r.folders);
+  console.log('  فولدرات: ' + JSON.stringify(r.folderInfo || []));
   console.log('  رسائل: ' + (sent.length ? sent.map((t) => t.split('\n')[0]).join(' | ') : 'مفيش'));
   return r;
 }
+function expect(name, cond, msg) { if (!cond) { console.log('  !! ' + name + ': ' + msg); fails++; } }
 
-const [newestPath, olderPath] = process.argv.slice(2);
-if (!newestPath) {
-  console.error('usage: node tools/backup-audit-test.mjs <newest.json> [older.json]');
+const dir = process.argv[2];
+const dir2 = process.argv[3];
+if (!dir) {
+  console.error('usage: node tools/backup-audit-test.mjs <dir-with-real-backups> [<dir2>]');
   process.exit(2);
 }
-const newest = fs.readFileSync(newestPath, 'utf8');
-const older = olderPath ? fs.readFileSync(olderPath, 'utf8') : null;
-const now = Date.now();
-let fails = 0;
-const t = (r) => { if (r.problems.length) fails++; };
 
-// ١) الواقع: أحدث نسخة حقيقية، شكل قديم (مفيش مانيفست) + رسالة «كله تمام» الأسبوعية
-t(run('أحدث نسخة حقيقية (شكل قديم) + أسبوعي', [{ name: 'clinic-backup-new.json', ms: now - 3600e3, content: newest }], true));
-
-// ٢) نفس النسخة مع سابقة حقيقية: المقارنة تشتغل ومفيش نقص
-if (older) {
-  const r2 = run('أحدث + سابقة حقيقية (مقارنة)', [
-    { name: 'clinic-backup-new.json', ms: now - 3600e3, content: newest },
-    { name: 'clinic-backup-old.json', ms: now - 48 * 3600e3, content: older }
-  ]);
-  if (r2.problems.length) fails++;   // التوقع: مفيش مشاكل
-
-  // ٣) العدّاد قلّ: القديمة بقت «أحدث» — لازم يمسكها
-  const r3 = run('العدّاد قلّ (حارس)', [
-    { name: 'clinic-backup-old.json', ms: now - 3600e3, content: older },
-    { name: 'clinic-backup-new.json', ms: now - 48 * 3600e3, content: newest }
-  ]);
-  if (!r3.problems.some((p) => p.includes('قلّ'))) { console.log('  !! الحارس مامسكش النقص'); fails++; }
+/** ملفات فولدر حقيقي، الأحدث الأول، وبوقت تعديل صناعي متسلسل كل ١٢ ساعة. */
+function realFolder(d, offsetMs = 0) {
+  const names = fs.readdirSync(d).filter((n) => /^clinic-backup-[\w.-]+\.json$/.test(n));
+  const mtPath = path.join(d, '_mtimes.json');
+  const mt = fs.existsSync(mtPath) ? JSON.parse(fs.readFileSync(mtPath, 'utf8')) : {};
+  const items = names.map((n) => ({
+    name: n,
+    ms: mt[n] ? Date.parse(mt[n]) - offsetMs : 0,
+    content: fs.readFileSync(path.join(d, n), 'utf8')
+  }));
+  if (!Object.keys(mt).length) items.forEach((f, i) => { f.ms = Date.now() - offsetMs - i * 12 * H; });
+  return items.sort((a, b) => b.ms - a.ms);
 }
 
-// ٤) ملف مقطوع + نسخة متأخرة
-{
-  const r = run('ملف مقطوع + نسخة متأخرة', [
-    { name: 'clinic-backup-40h.json', ms: now - 40 * 3600e3, content: newest },
-    { name: 'clinic-backup-x.json.partial', ms: now - 30 * 3600e3, content: '{"patients":[' }
-  ]);
-  if (!r.problems.some((p) => p.includes('مقطوع'))) { console.log('  !! مامسكش الملف المقطوع'); fails++; }
-  if (!r.problems.some((p) => p.includes('عمرها'))) { console.log('  !! مامسكش التأخير'); fails++; }
-}
+const A = realFolder(dir);
+console.log('ملفات حقيقية: ' + A.length + ' — ' + A.map((f) => f.name).join(', '));
 
-// ٥) JSON بايظ
-{
-  const r = run('JSON بايظ', [{ name: 'clinic-backup-bad.json', ms: now - 3600e3, content: '{"patients":[{"id":"x"' }]);
-  if (!r.problems.length) { console.log('  !! مامسكش الملف البايظ'); fails++; }
-}
+// ١) الواقع: آخر ٨ نسخ حقيقية في فولدر واحد → ٧ مقارنات، والمفروض مفيش مشاكل
+// **البيانات الحقيقية فيها انخفاض فعلي** (زيارة ناقصة في تاريخ ٣٠ ديسمبر)، فالتوقع
+// مش «مفيش مشاكل» — التوقع إن أي مشكلة تكون انخفاض عدّ في التاريخ، مش عيب في الفحص.
+const r1 = run('آخر ٨ نسخ حقيقية (٧ مقارنات)', [A], true);
+expect('حقيقي', r1.compared >= 5, 'عدد المقارنات قليل: ' + r1.compared);
+expect('حقيقي', r1.problems.every((p) => p.includes('قلّ')), 'مشاكل مش متعلقة بالانخفاض: ' + r1.problems.join(' / '));
+expect('حقيقي', !r1.problems.some((p) => p.includes('أحدث نسخة')), 'أحدث نسخة حقيقية اتقرت غلط');
 
-// ٦) مانيفست غلط (source مش server + عدد غلط + بصمة غلط)
-{
-  const r = run('مانيفست غلط', [{
-    name: 'clinic-backup-m.json', ms: now - 3600e3,
-    content: JSON.stringify({
-      manifest: { source: 'page', complete: true, totalDocs: 999, bodySha256: 'deadbeef', collections: { patients: { count: 500 } } },
-      data: { patients: [{ id: 'p1' }], bookings: [{ id: 'b1' }] },
-      createdAt: new Date().toISOString()
-    })
-  }]);
-  ['مش server', 'بصمة', 'عدد', 'إجمالي'].forEach((k) => {
-    if (!r.problems.some((p) => p.includes(k))) { console.log('  !! مامسكش: ' + k); fails++; }
+// ٢) فولدرين شغالين: التاني فيه نسخة حديثة → مشكلة
+const B2 = A.slice(0, 1).map((f) => ({ ...f, name: f.name.replace('.json', '-b.json') }));
+const r2 = run('فولدرين شغالين', [A, B2]);
+expect('فولدرين', r2.problems.some((p) => p.includes('فولدر')), 'مامسكش إن فيه فولدرين شغالين');
+
+// ٣) فولدر قديم (آخر نسخة من ٢٠ يوم) → ملاحظة مش مشكلة
+const B3 = A.slice(0, 1).map((f) => ({ ...f, name: f.name.replace('.json', '-old.json'), ms: Date.now() - 20 * 24 * H }));
+const r3 = run('فولدر قديم', [A, B3]);
+expect('فولدر قديم', !r3.problems.some((p) => p.includes('فولدر')), 'اعتبر الفولدر القديم مشكلة');
+expect('فولدر قديم', r3.notes.some((n) => n.includes('فولدر')), 'مفيش ملاحظة عن الفولدر القديم');
+
+// ٤) انخفاض في وسط التاريخ (مش أحدث نسخة) → لازم يتلقط
+const series = [];
+for (let i = 0; i < 8; i++) {
+  const patients = i === 4 ? 90 : 100;          // النسخة الخامسة من الآخر ناقصة ١٠
+  series.push({
+    name: 'clinic-backup-2026-12-0' + (8 - i) + '-1200.json',
+    ms: Date.now() - i * 12 * H,
+    content: JSON.stringify({ createdAt: '2026-12-01T00:00:00Z', patients: new Array(patients).fill(0).map((_, k) => ({ id: 'p' + k })), bookings: [{ id: 'b1' }] })
   });
 }
+const r4 = run('انخفاض في وسط التاريخ', [series]);
+expect('وسط التاريخ', r4.problems.some((p) => p.includes('قلّ')), 'مامسكش الانخفاض اللي في نص التاريخ');
 
-// ٧) مانيفست سليم
-{
-  const r = run('مانيفست سليم', [{
-    name: 'clinic-backup-ok.json', ms: now - 3600e3,
-    content: JSON.stringify({
-      manifest: { source: 'server', complete: true, totalDocs: 2, collections: { patients: { count: 1 }, bookings: { count: 1 } } },
-      data: { patients: [{ id: 'p1' }], bookings: [{ id: 'b1' }] },
-      createdAt: new Date().toISOString()
-    })
-  }]);
-  if (r.problems.length) { console.log('  !! سليم وطلع مشاكل'); fails++; }
-}
+// ٥) ملف مقطوع + نسخة متأخرة
+const r5 = run('ملف مقطوع + نسخة متأخرة', [A.map((f, i) => (i ? f : { ...f, ms: Date.now() - 40 * H })).concat([
+  { name: 'clinic-backup-x.json.partial', ms: Date.now() - 30 * H, content: '{"patients":[' }
+])]);
+expect('مقطوع', r5.problems.some((p) => p.includes('مقطوع')), 'مامسكش الملف المقطوع');
+expect('متأخرة', r5.problems.some((p) => p.includes('عمرها')), 'مامسكش التأخير');
 
-// ٨) فولدر فاضي
-{
-  const r = run('فولدر فاضي', []);
-  if (!r.problems.length) { console.log('  !! مامسكش الفولدر الفاضي'); fails++; }
+// ٦) JSON بايظ
+const r6 = run('JSON بايظ', [[{ name: 'clinic-backup-bad.json', ms: Date.now() - H, content: '{"patients":[{"id":"x"' }]]);
+expect('بايظ', r6.problems.length > 0, 'مامسكش الملف البايظ');
+
+// ٧) مانيفست غلط
+const r7 = run('مانيفست غلط', [[{
+  name: 'clinic-backup-m.json', ms: Date.now() - H,
+  content: JSON.stringify({
+    manifest: { source: 'page', complete: true, totalDocs: 999, bodySha256: 'deadbeef', collections: { patients: { count: 500 } } },
+    data: { patients: [{ id: 'p1' }], bookings: [{ id: 'b1' }] },
+    createdAt: new Date().toISOString()
+  })
+}]]);
+['مش server', 'بصمة', 'عدد', 'إجمالي'].forEach((k) => expect('مانيفست', r7.problems.some((p) => p.includes(k)), 'مامسكش: ' + k));
+
+// ٨) مانيفست سليم
+const r8 = run('مانيفست سليم', [[{
+  name: 'clinic-backup-ok.json', ms: Date.now() - H,
+  content: JSON.stringify({
+    manifest: { source: 'server', complete: true, totalDocs: 2, collections: { patients: { count: 1 }, bookings: { count: 1 } } },
+    data: { patients: [{ id: 'p1' }], bookings: [{ id: 'b1' }] },
+    createdAt: new Date().toISOString()
+  })
+}]]);
+expect('سليم', r8.problems.length === 0, 'سليم وطلع مشاكل: ' + r8.problems.join(' / '));
+
+// ٩) فولدر فاضي
+const r9 = run('فولدر فاضي', [[]]);
+expect('فاضي', r9.problems.length > 0, 'مامسكش الفولدر الفاضي');
+
+// ١٠) لو فيه فولدر تاني حقيقي
+if (dir2) {
+  const C = realFolder(dir2, 60 * 24 * H);
+  const r10 = run('فولدر تاني حقيقي (قديم)', [A, C]);
+  expect('تاني', r10.folders === 2, 'ماشافش الفولدرين');
 }
 
 console.log('\n===== النتيجة: ' + (fails ? fails + ' فشل' : 'كله عدّى') + ' =====');
