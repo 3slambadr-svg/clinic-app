@@ -26,6 +26,9 @@ const BA_HISTORY = 8;
 const BA_ACTIVE_DAYS = 2;
 /** سقف الملفات اللي بتتقرا في الفحص الواحد (الحماية من فولدر اتخم بشوية ملفات). */
 const BA_SCAN_MAX = 40;
+/** العلامة المائية: آخر ٦٠ حادثة اتقالت، عشان الحادثة الواحدة ماتتكررش كل يوم. */
+const BA_SEEN_KEY = 'BA_SEEN_V1';
+const BA_SEEN_MAX = 60;
 /** الخمسة اللي الحذف فيها soft delete — عددها مايقلّش أبداً. */
 const BA_SOFT = ['bookings', 'payments', 'patients', 'discounts', 'followups'];
 
@@ -56,12 +59,13 @@ function auditDryRun() {
  */
 function auditAll_() {
   const folders = baFolders_();
-  const problems = [];
+  const events = [];   // { key, text } — الـkey للعلامة المائية، فاضي = بيتقال كل مرة
   const notes = [];
+  const problems = events;  // توافق: أي حاجة بتضيف مشكلة بتضيف حدث
 
   if (folders.length === 0) {
-    problems.push('مفيش فولدر نسخ باسم «' + BA_FOLDER_NAME + '» — ولا نسخة واحدة بتتعمل');
-    return { problems: problems, notes: notes, weekly: baWeekly_(), newest: null, files: 0, folders: 0, folderInfo: [] };
+    events.push({ key: '', text: 'مفيش فولدر نسخ باسم «' + BA_FOLDER_NAME + '» — ولا نسخة واحدة بتتعمل' });
+    return { problems: events.map(function (e) { return e.text; }), events: events, notes: notes, weekly: baWeekly_(), newest: null, files: 0, folders: 0, folderInfo: [] };
   }
 
   // كل فولدر وملفاته (اسم + وقت التعديل بس — المحتوى بيتقرا لتحت)
@@ -83,9 +87,9 @@ function auditAll_() {
   const active = per.filter(function (p) { return p.newest && (p.newest.createdMs || p.newest.modifiedMs) >= activeCut; });
   if (per.length > 1) {
     if (active.length > 1) {
-      problems.push('النسخ بتتكتب في ' + active.length + ' فولدر بنفس الاسم: ' +
+      events.push({ key: '', text: 'النسخ بتتكتب في ' + active.length + ' فولدر بنفس الاسم: ' +
         active.map(function (p) { return p.name.slice(0, 8) + ' (أحدث ' + p.newest.name + ')'; }).join(' · ') +
-        ' — الاسترجاع من واحد مش هيشوف نسخ التاني');
+        ' — الاسترجاع من واحد مش هيشوف نسخ التاني' });
     } else {
       const dead = per.filter(function (p) { return p.newest && (p.newest.createdMs || p.newest.modifiedMs) < activeCut; });
       notes.push('فيه ' + per.length + ' فولدر بنفس الاسم؛ الشغّال: ' + (active[0] ? active[0].name.slice(0, 8) : 'مفيش') +
@@ -102,17 +106,18 @@ function auditAll_() {
   per.forEach(function (p) { p.partials.forEach(function (x) { partials.push(x); }); });
 
   if (partials.length) {
-    problems.push('فيه ' + partials.length + ' ملف مقطوع متروك (' + partials[0].name + ' من ' + baAge_(partials[0].modifiedMs) + ')');
+    events.push({ key: 'partial|' + partials[0].name, text: 'فيه ' + partials.length + ' ملف مقطوع متروك (' + partials[0].name + ' من ' + baAge_(partials[0].modifiedMs) + ')' });
   }
   if (!finals.length) {
-    problems.push('مفيش أي ملف نسخة نهائي في الفولدر');
-    return { problems: problems, notes: notes, weekly: baWeekly_(), newest: null, files: 0, folders: folders.length, folderInfo: baFolderInfo_(per) };
+    events.push({ key: '', text: 'مفيش أي ملف نسخة نهائي في الفولدر' });
+    return { problems: events.map(function (e) { return e.text; }), events: events, notes: notes, weekly: baWeekly_(), newest: null, files: 0, folders: folders.length, folderInfo: baFolderInfo_(per) };
   }
 
   const newest = finals[0];
   const ageH = (Date.now() - newest.modifiedMs) / 3600000;
   if (ageH > BA_STALE_HOURS) {
-    problems.push('أحدث نسخة اسمها ' + newest.name + ' وعمرها ' + Math.floor(ageH) + ' ساعة (الحد ' + BA_STALE_HOURS + ')');
+    // التأخير **حالة شغّالة** مش حادثة قديمة: بيتقال كل يوم لحد ما يتصلح.
+    events.push({ key: '', text: 'أحدث نسخة اسمها ' + newest.name + ' وعمرها ' + Math.floor(ageH) + ' ساعة (الحد ' + BA_STALE_HOURS + ')' });
   }
 
   // كل النسخ النهائية بتتقرا (بسقف) — عشان **الملف الفاضي** يتلقط في أي مكان،
@@ -127,14 +132,15 @@ function auditAll_() {
   // **نسخة بصفر سجلات = فخ استرجاع**، مش ملاحظة: اللي بيرجّعها بيمسح العيادة.
   parsed.forEach(function (p) {
     if (p.ok && p.total === 0) {
-      problems.push('نسخة فاضية (صفر سجلات): ' + p.entry.name + ' من ' + baAge_(p.entry.modifiedMs) + ' — فخ للاسترجاع');
+      // **كل ملف فاضي جديد = إنذار جديد.** العلامة بتخص الزوج، مش نوع المشكلة.
+      events.push({ key: 'empty|' + p.entry.name, text: 'نسخة فاضية (صفر سجلات): ' + p.entry.name + ' من ' + baAge_(p.entry.modifiedMs) + ' — فخ للاسترجاع' });
     }
   });
 
   const cur = parsed[0];
   if (!cur.ok) {
-    problems.push('أحدث نسخة مابتتقراش: ' + cur.error);
-    return { problems: problems, notes: notes, weekly: baWeekly_(), newest: newest.name, files: finals.length, folders: folders.length, folderInfo: baFolderInfo_(per) };
+    events.push({ key: 'unread|' + newest.name, text: 'أحدث نسخة مابتتقراش: ' + cur.error });
+    return { problems: events.map(function (e) { return e.text; }), events: events, notes: notes, weekly: baWeekly_(), newest: newest.name, files: finals.length, folders: folders.length, folderInfo: baFolderInfo_(per) };
   }
   if (!cur.manifest) {
     // **نسخة قديمة الشكل** — مفيش مانيفست. مش فشل: بنفحص اللي ينفع من المحتوى
@@ -166,7 +172,7 @@ function auditAll_() {
     const kOld = Object.keys(prev.counts).sort().join(',');
     const missing = Object.keys(prev.counts).filter(function (c) { return newer.counts[c] === undefined; });
     if (missing.length) {
-      problems.push('النسخة ناقصة مجموعات (' + missing.join(', ') + '): ' + newer.entry.name + ' ← ' + prev.entry.name);
+      events.push({ key: 'missing|' + prev.entry.name + '|' + newer.entry.name, text: 'النسخة ناقصة مجموعات (' + missing.join(', ') + '): ' + newer.entry.name + ' ← ' + prev.entry.name });
     }
     if (kNew !== kOld) {
       notes.push('اتخطت مقارنة ' + prev.entry.name + ' ← ' + newer.entry.name + ': شكل البيانات مختلف (مفاتيح مختلفة)');
@@ -178,18 +184,20 @@ function auditAll_() {
       if (was === undefined) return;
       const now = newer.counts[c];
       if (now < was) {
-        problems.push('عدد «' + c + '» قلّ: ' + was + ' → ' + now + ' (' + prev.entry.name + ' ← ' + newer.entry.name + ')' +
-          (BA_SOFT.indexOf(c) < 0 ? ' — ملاحظة: مش من الخمسة المحمية، ممكن يكون حذف مقصود' : ''));
+        events.push({ key: 'drop|' + prev.entry.name + '|' + newer.entry.name + '|' + c, text: 'عدد «' + c + '» قلّ: ' + was + ' → ' + now + ' (' + prev.entry.name + ' ← ' + newer.entry.name + ')' +
+          (BA_SOFT.indexOf(c) < 0 ? ' — ملاحظة: مش من الخمسة المحمية، ممكن يكون حذف مقصود' : '') });
       }
     });
     if (newer.total < prev.total) {
-      problems.push('إجمالي المستندات قلّ: ' + prev.total + ' → ' + newer.total + ' (' + prev.entry.name + ' ← ' + newer.entry.name + ')');
+      events.push({ key: 'total|' + prev.entry.name + '|' + newer.entry.name, text: 'إجمالي المستندات قلّ: ' + prev.total + ' → ' + newer.total + ' (' + prev.entry.name + ' ← ' + newer.entry.name + ')' });
     }
   }
   if (!compared) notes.push('مفيش نسخة سابقة صالحة للمقارنة');
 
+  const problemsText = events.map(function (e) { return e.text; });
   return {
-    problems: problems,
+    problems: problemsText,
+    events: events,
     notes: notes,
     zeroFiles: parsed.filter(function (p) { return p.ok && p.total === 0; }).map(function (p) { return p.entry.name; }),
     unreadable: parsed.filter(function (p) { return !p.ok; }).map(function (p) { return p.entry.name + ': ' + p.error; }),
@@ -207,31 +215,32 @@ function auditAll_() {
 /** فحص مانيفست نسخة واحدة مقابل محتواها. */
 function baManifestProblems_(p, problems) {
   const m = p.manifest;
+  const nm = p.entry ? p.entry.name : '';
   if (String(m.source || '') !== 'server') {
-    problems.push('مصدر النسخة «' + (m.source || 'مش مكتوب') + '» مش server (' + p.entry.name + ')');
+    problems.push({ key: 'man|' + nm + '|source', text: 'مصدر النسخة «' + (m.source || 'مش مكتوب') + '» مش server (' + nm + ')' });
   }
-  if (m.complete === false) problems.push('المانيفست بيقول إن النسخة مش كاملة (' + p.entry.name + ')');
+  if (m.complete === false) problems.push({ key: 'man|' + nm + '|complete', text: 'المانيفست بيقول إن النسخة مش كاملة (' + nm + ')' });
   if (m.bodySha256 && p.sha256 && String(m.bodySha256) !== String(p.sha256)) {
-    problems.push('بصمة المحتوى مش مطابقة (المانيفست ' + String(m.bodySha256).slice(0, 12) + ' · الملف ' + String(p.sha256).slice(0, 12) + ')');
+    problems.push({ key: 'man|' + nm + '|sha', text: 'بصمة المحتوى مش مطابقة (المانيفست ' + String(m.bodySha256).slice(0, 12) + ' · الملف ' + String(p.sha256).slice(0, 12) + ')' });
   }
   const mCols = (m.collections || {});
   Object.keys(mCols).forEach(function (c) {
     const want = Number(mCols[c] && mCols[c].count);
     const have = p.counts[c];
     if (isFinite(want) && have !== undefined && want !== have) {
-      problems.push('عدد «' + c + '» في المانيفست ' + want + ' وفي المحتوى ' + have + ' (' + p.entry.name + ')');
+      problems.push({ key: 'man|' + nm + '|' + c, text: 'عدد «' + c + '» في المانيفست ' + want + ' وفي المحتوى ' + have + ' (' + nm + ')' });
     }
   });
   const mTotal = Number(m.totalDocs);
   if (isFinite(mTotal) && mTotal !== p.total) {
-    problems.push('إجمالي المستندات في المانيفست ' + mTotal + ' وفي المحتوى ' + p.total + ' (' + p.entry.name + ')');
+    problems.push({ key: 'man|' + nm + '|total', text: 'إجمالي المستندات في المانيفست ' + mTotal + ' وفي المحتوى ' + p.total + ' (' + nm + ')' });
   }
 }
 
 /** فحص وصف الملف (اللي التطبيق بيكتبه): البصمة، وعدد المرآة، وعدد السيرفر. */
 function baDescProblems_(p, problems) {
   if (p.descSha && p.sha256 && p.descSha.length <= 16 && p.sha256.slice(0, p.descSha.length) !== p.descSha) {
-    problems.push('بصمة الملف مش مطابقة للوصف (الوصف ' + p.descSha + ' · الملف ' + p.sha256.slice(0, p.descSha.length) + ') — النسخة اتغيّرت بعد الرفع؟');
+    problems.push({ key: 'desc|' + p.entry.name + '|sha', text: 'بصمة الملف مش مطابقة للوصف (الوصف ' + p.descSha + ' · الملف ' + p.sha256.slice(0, p.descSha.length) + ') — النسخة اتغيّرت بعد الرفع؟' });
   }
   [['per', p.descPer, 'المرآة'], ['srv', p.descSrv, 'السيرفر']].forEach(function (t) {
     const map = t[1];
@@ -239,7 +248,7 @@ function baDescProblems_(p, problems) {
     Object.keys(map).forEach(function (c) {
       if (p.counts[c] === undefined) return;
       if (map[c] !== p.counts[c]) {
-        problems.push('عدد «' + c + '» في وصف الملف (' + t[2] + ') ' + map[c] + ' وفي المحتوى ' + p.counts[c] + ' (' + p.entry.name + ')');
+        problems.push({ key: 'desc|' + p.entry.name + '|' + c, text: 'عدد «' + c + '» في وصف الملف (' + t[2] + ') ' + map[c] + ' وفي المحتوى ' + p.counts[c] + ' (' + p.entry.name + ')' });
       }
     });
   });
@@ -366,26 +375,52 @@ function baList_(folder) {
 
 // ======================= الرسالة =======================
 function baReport_(r) {
-  const weekly = r.weekly;
-  if (!r.problems.length) {
-    // **«كله تمام» أسبوعيًا بس.** رسالة نجاح كل يوم بتخلّي الدكتور يتعوّد عليها،
-    // والرسالة اللي مش بتتقري هي نفسها مشكلة. السبت كفاية.
-    if (weekly) {
+  const events = r.events || (r.problems || []).map(function (t) { return { key: '', text: t }; });
+  const fresh = baFreshEvents_(events);
+  if (!fresh.length) {
+    // كل اللي اتلقى حادثة قديمة اتقالت خلاص — مفيش رسالة. ومفيش «كله تمام» أسبوعي
+    // وفيه مشاكل قايمة، لأن دي تبقى رسالة كدّابة.
+    if (!events.length && r.weekly) {
       baSend_('✅ النسخ الاحتياطي سليم',
         ['أحدث نسخة: ' + (r.newest || '—'),
          (r.total ? r.total + ' مستند' : ''),
          (r.files ? 'اتقارنت ' + (r.compared || 0) + ' نسخة ورا بعض' : ''),
          (r.folders > 1 ? 'فيه ' + r.folders + ' فولدر بنفس الاسم' : '')]
           .filter(Boolean).join(' · '));
-    } else {
-      Logger.log('الفحص تمام: ' + JSON.stringify({ newest: r.newest, total: r.total }));
+      return;
     }
+    Logger.log('مفيش جديد: ' + events.length + ' حادثة معروفة، ولا واحدة جديدة');
     return;
   }
-  const lines = r.problems.slice(0, 5);
-  if (r.problems.length > 5) lines.push('وكمان ' + (r.problems.length - 5) + ' ملاحظة');
+  const lines = fresh.slice(0, 5).map(function (e) { return e.text; });
+  if (fresh.length > 5) lines.push('وكمان ' + (fresh.length - 5) + ' ملاحظة');
   baSend_('⚠️ مشكلة في النسخ الاحتياطي', lines.join('\n'));
-  Logger.log('مشاكل: ' + JSON.stringify(r.problems));
+  Logger.log('مشاكل جديدة: ' + JSON.stringify(fresh.map(function (e) { return e.text; })));
+}
+
+/** الحوادث اللي لسه ماتقالتش — وبيحفظها بعد كده عشان ماتتكررش. */
+function baFreshEvents_(events) {
+  const seen = baSeen_();
+  const fresh = events.filter(function (e) { return !e.key || !seen.has(e.key); });
+  const newKeys = fresh.map(function (e) { return e.key; }).filter(Boolean);
+  if (newKeys.length) baMarkSeen_(seen, newKeys);
+  return fresh;
+}
+
+function baSeen_() {
+  try {
+    const raw = baProp_(BA_SEEN_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch (e) { return new Set(); }
+}
+
+function baMarkSeen_(seen, keys) {
+  keys.forEach(function (k) { seen.add(k); });
+  let arr = Array.from(seen);
+  // سقف: الأقدم بيتشال. الحوادث القديمة اللي خرجت من التاريخ مش مهمة بعد كده.
+  if (arr.length > BA_SEEN_MAX) arr = arr.slice(arr.length - BA_SEEN_MAX);
+  try { PropertiesService.getScriptProperties().setProperty(BA_SEEN_KEY, JSON.stringify(arr)); } catch (e) {}
 }
 
 function baSend_(title, body) {

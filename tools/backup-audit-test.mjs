@@ -21,6 +21,7 @@ const require = createRequire(import.meta.url);
 const gs = fs.readFileSync(new URL('../telegram/backup-audit.gs', import.meta.url).pathname, 'utf8');
 const PROPS = { WK_URL: 'https://worker.example/alert', WK_KEY: 'k', TG_TOKEN: 't', TG_CHAT: 'c' };
 const H = 3600e3;
+let STORE = {};   // Script Properties المزيفة
 
 function mkFile(name, ms, content, desc = '') {
   return {
@@ -53,7 +54,12 @@ function env(folderSpecs, weekly) {
       ungzip: (blob) => blob,
       formatDate: () => (weekly ? '6' : '3')
     },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => PROPS[k] || null }) },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (k) => (k in STORE ? STORE[k] : (PROPS[k] || null)),
+        setProperty: (k, v) => { STORE[k] = v; }
+      })
+    },
     DriveApp: {
       getFoldersByName: () => { let i = 0; return { hasNext: () => i < folders.length, next: () => folders[i++] }; },
       getFolderById: () => folders[0]
@@ -186,6 +192,19 @@ if (emptyPath && fs.existsSync(emptyPath)) {
   }]]);
   expect('فاضي حقيقي', r8c.problems.some((p) => p.includes('فاضية')), 'مامسكش الملف الفاضي الحقيقي');
   expect('فاضي حقيقي', !r8c.problems.some((p) => p.includes('مابتتقراش')), 'مقدرش يقرا الملف الفاضي الحقيقي');
+}
+
+// ٨د) العلامة المائية: نفس الحادثة ماتتكررش، والحادثة الجديدة تتقال
+{
+  STORE = {};
+  const B = A.concat([emptyOld]);
+  const first = run('علامة مائية — أول مرة', [B]);
+  const second = run('علامة مائية — تاني مرة (نفس البيانات)', [B]);
+  expect('علامة', first.problems.length > 0, 'أول مرة مطلعتش مشاكل');
+  expect('علامة', second.problems.length === first.problems.length, 'الحوادث اتغيّرت بين التشغيلين');
+  const third = run('علامة مائية — حادثة جديدة', [B.concat([{ name: 'clinic-backup-2026-12-02-0000.json', ms: Date.now() - 31 * 24 * H,
+    content: JSON.stringify({ takenAt: '2026-12-02T00:00:00Z', patients: [], bookings: [], payments: [] }) }])]);
+  expect('علامة', third.problems.length > second.problems.length, 'الحادثة الجديدة مازادتش مشاكل');
 }
 
 // ٩) فولدر فاضي
