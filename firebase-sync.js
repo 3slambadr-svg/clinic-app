@@ -425,6 +425,8 @@
     }
   }
   function setWriteErrorHandler(fn) { onWriteError = fn; }
+  /** المجموعات اللي تنبيهها بيمشي على مسار الدفع (worker + سقّاطة). */
+  const ALERT_COLLS = ['bookings', 'payments', 'patients', 'discounts', 'followups'];
   function clean(obj) {
     const o = Object.assign({}, obj);
     delete o.id;
@@ -436,22 +438,27 @@
    * في المزامنة التفاضلية (`whereGreaterThan("updatedAt", lastSync)`)، ومستند
    * اتكتب من غير الختم ده مش هيوصل للتليفون أبدًا.
    */
-  function stamped(data) {
+  function stamped(data, coll) {
     const o = Object.assign({}, data);
     o.updatedAt = new Date().toISOString();
+    // **`notified:false` على الأحداث اللي بتنبّه.** الـworker بيبعت ويعلّم `true`.
+    // لو النداء فشل (نت مقطوع، الـworker واقع)، السقّاطة في السكريبت بتلقط
+    // المستند لأنه لسه `false`. المستند اللي مالوش الحقل ده مابيرجعش في استعلام
+    // السقّاطة — وده المقصود: السجلات القديمة مابتفلّقش تلجرام عند أول تشغيل.
+    if (ALERT_COLLS.indexOf(coll) >= 0) o.notified = false;
     return o;
   }
   function write(coll, id, data) {
     if (!online) return Promise.resolve(false);
     pendAdd(coll, id);
-    return clinicDoc().collection(coll).doc(id).set(clean(stamped(data)), { merge: true })
+    return clinicDoc().collection(coll).doc(id).set(clean(stamped(data, coll)), { merge: true })
       .then(function () { pendDone(coll, id); return true; })
       .catch(function (e) { fail(e, coll, id, data); return false; });
   }
   function patch(coll, id, data) {
     if (!online) return Promise.resolve(false);
     pendAdd(coll, id);
-    return clinicDoc().collection(coll).doc(id).set(clean(stamped(data)), { merge: true })
+    return clinicDoc().collection(coll).doc(id).set(clean(stamped(data, coll)), { merge: true })
       .then(function () { pendDone(coll, id); return true; })
       .catch(function (e) { fail(e, coll, id, data); return false; });
   }

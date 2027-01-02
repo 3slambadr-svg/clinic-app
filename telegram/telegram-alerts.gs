@@ -723,6 +723,148 @@ function backfillUpdatedAt() {
   return report;
 }
 
+/**
+ * تبديل التريجر لوحده — من غير ما نلمس التوكن ولا الويب هوك (اللي بيعملهم `setup`).
+ * **بيشغّلها الدكتور بإيده من المحرر.** بتمسح تريجر `tick` القديم وتعمل واحد كل ١٥
+ * دقيقة. لو فيه أكتر من تريجر قديم، كلهم بيتمسحوا.
+ */
+function installTrigger15() {
+  const before = ScriptApp.getProjectTriggers().map(function (t) {
+    return t.getHandlerFunction() + '@' + (t.getTriggerSource() === ScriptApp.TriggerSource.CLOCK ? 'clock' : 'other');
+  });
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'tick') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('tick').timeBased().everyMinutes(EVERY_MIN).create();
+  Logger.log('تريجرات قبل: ' + JSON.stringify(before) + ' — بعد: tick كل ' + EVERY_MIN + ' دقيقة');
+  return { before: before, everyMinutes: EVERY_MIN };
+}
+
+// ======================= شبكة أمان الدفع (١/١) =======================
+/**
+ * الـworker بيبعت التنبيه في نفس لحظة الكتابة (٠٫٣ ثانية). الدورة دي بتلقط اللي
+ * الـworker مابعتهوش: نت مقطوع على التليفون، نداء فشل، أو كتابة من الويب لسه
+ * مالهاش نداء.
+ *
+ * **الاستعلام:** `notified == false`. المستند اللي مالوش الحقل ده **مابيرجعش**
+ * (فايرستور مابيطابقش «مش موجود» مع `false`) — وده المطلوب: المستندات القديمة
+ * مابتتفلّقش تلجرام مرة واحدة عند أول تشغيل.
+ *
+ * **الثمن:** ٥ استعلامات كل دورة، الفاضي منها = قراية واحدة. مع دورة كل ١٥ دقيقة:
+ * ٥ × ٩٦ = ٤٨٠ قراءة/يوم، ودورة الـpoll ٧ استعلامات × ٩٦ = ٦٧٢.
+ */
+const SWEEP_COLLS = ['bookings', 'payments', 'patients', 'discounts', 'followups'];
+
+/**
+ * سماح للكتابة الطازة. الـworker بياخد أقل من ثانية، والطابور الأوفلاين ممكن
+ * ياخد دقايق. ٣ دقايق: أقل من دورة (١٥) فمفيش تأخير حقيقي، وأكتر من كفاية
+ * للـworker — يعني مفيش تنبيه مكرر من نداء لسه في الطريق.
+ */
+const SWEEP_GRACE_MS = 3 * 60 * 1000;
+
+function sweepUnnotified_() {
+  let sent = 0;
+  SWEEP_COLLS.forEach(function (coll) {
+    let docs = [];
+    try { docs = unnotifiedDocs_(coll); } catch (e) { noteError_('سقّاطة ' + coll, e); return; }
+    docs.forEach(function (doc) {
+      const id = String(doc.name).split('/').pop();
+      const at = Date.parse(doc.updateTime);
+      if (isFinite(at) && Date.now() - at < SWEEP_GRACE_MS) return;   // الـworker لسه في الطريق
+      const key = 'sweep:' + coll + ':' + id + ':' + doc.updateTime;
+      // **تلجرام نجح والتعليم فشل:** المستند بيرجع `false` تاني. المفتاح ده بيمنع
+      // إعادة الإرسال، وبنحاول نعلّم بس. مفتاحه فيه `updateTime` فلو المستند
+      // اتعدّل، دي رسالة جديدة ومفتاح جديد.
+      if (seenHas_(key)) { try { markNotified_(doc); } catch (e) {} return; }
+      const d = { id: id, f: doc.fields || {} };
+      const msg = buildFor_(coll, d);
+      if (!msg) { try { markNotified_(doc); } catch (e) {} return; }   // مش حدث يستاهل تنبيه
+      try { tg_(msg); } catch (e) { noteError_('سقّاطة ' + coll + '/' + id, e); return; }  // يفضل false للدورة الجاية
+      seenAdd_(key);
+      try { markNotified_(doc); } catch (e) { noteError_('تعليم ' + coll + '/' + id, e); }
+      sent++;
+    });
+  });
+  return sent;
+}
+
+/** المستندات اللي عليها `notified == false` صراحةً، الأقدم الأول. */
+function unnotifiedDocs_(coll) {
+  const rows = fsFetch_(fsBase_() + ':runQuery', {
+    structuredQuery: {
+      from: [{ collectionId: coll }],
+      where: {
+        fieldFilter: {
+          field: { fieldPath: 'notified' },
+          op: 'EQUAL',
+          value: { booleanValue: false }
+        }
+      },
+      limit: 50
+    }
+  });
+  return (rows || [])
+    .filter(function (r) { return r.document; })
+    .map(function (r) { return r.document; })
+    .sort(function (a, b) { return String(a.updateTime).localeCompare(String(b.updateTime)); });
+}
+
+/**
+ * التعليم بشرط `updateTime` — قارن-ثم-اكتب.
+ *
+ * ليه: بين ما قرينا المستند وبين ما نعلّم، ممكن يكون اتعدّل (دفعة اتصلحت، مريض
+ * اتغيّر). تعليم أعمى معناه إن التعديل الجديد بيتعلّم «اتبعت» وهو مابعتش — إشعار
+ * ضايع في صمت. 409 = حد كتب قبلك، فنسيبها للدورة الجاية.
+ */
+function markNotified_(doc) {
+  const url = 'https://firestore.googleapis.com/v1/' + doc.name +
+    '?updateMask.fieldPaths=notified' +
+    '&currentDocument.updateTime=' + encodeURIComponent(doc.updateTime);
+  const res = UrlFetchApp.fetch(url, {
+    method: 'patch',
+    contentType: 'application/json',
+    muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+    payload: JSON.stringify({ fields: { notified: { booleanValue: true } } })
+  });
+  const code = res.getResponseCode();
+  if (code === 409) return false;
+  if (code >= 300) throw new Error('تعليم (' + code + '): ' + res.getContentText().slice(0, 150));
+  return true;
+}
+
+/**
+ * رسالة المستند حسب المجموعة.
+ *
+ * **الحجز المترحّل مش حجز جديد:** `rollCount > 0` معناه الحجز اتنقل، والرسالة
+ * لازم تقول كده — علم واحد (`notified`) بيمثّل الحدثين، والفرق في الحقل.
+ */
+function buildFor_(coll, d) {
+  if (coll === 'bookings') {
+    return Number(fv_(d.f, 'rollCount') || 0) > 0 ? buildRolledBooking_(d) : buildBooking_(d);
+  }
+  if (coll === 'payments') return buildPayment_(d);
+  if (coll === 'patients') return buildPatient_(d);
+  if (coll === 'discounts') return buildDiscount_(d);
+  if (coll === 'followups') return buildRolledFollowUp_(d);
+  return '';
+}
+
+function buildRolledBooking_(d) {
+  const name = String(fv_(d.f, 'patientName') || patientName_(fv_(d.f, 'patientId')) || 'حجز من غير اسم');
+  const parts = [esc_(name)];
+  if (fv_(d.f, 'time')) parts.push(time12_(fv_(d.f, 'time')));
+  if (fv_(d.f, 'date')) parts.push(dayNum_(fv_(d.f, 'date')));
+  return line_('حجز اتحوّل للنهاردة', parts, 'من غير غياب ومن غير فلوس');
+}
+
+function buildRolledFollowUp_(d) {
+  const name = String(fv_(d.f, 'patientName') || patientName_(fv_(d.f, 'patientId')) || 'متابعة من غير اسم');
+  const parts = [esc_(name)];
+  if (fv_(d.f, 'date')) parts.push(dayNum_(fv_(d.f, 'date')));
+  return line_('متابعة اتحوّلت للنهاردة', parts, 'من غير غياب ومن غير فلوس');
+}
+
 // ======================= الأعطال =======================
 function noteError_(what, e) {
   const msg = String((e && e.message) || e).slice(0, 300);
@@ -741,8 +883,15 @@ function noteError_(what, e) {
 
 // ======================= الدورة =======================
 function tick() {
+  // قفل: دورة متداخلة (تريجر + POST من الويب في نفس اللحظة) بتقرا نفس الأحداث
+  // وتبعت نفس الرسالة مرتين. اللي مش لاقي القفل بيسيب الدورة — اللي بعدها
+  // بتلقط كل حاجة لأن العلامات مابتتقدمش غير لما الشغل يخلص.
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return;
   try {
     pollEvents_();
+    // شبكة الأمان: اللي الـworker مابعتهوش (نت مقطوع، نداء فشل، ويب مابعتش).
+    try { sweepUnnotified_(); } catch (e) { noteError_('السقّاطة', e); }
     backupTick_();
     runScheduled_();
     // الترحيل من السيرفر (١/١): بينادي كل دورة، والعلامة (`rollover/state`) بتخليه
@@ -753,6 +902,8 @@ function tick() {
     pSet_('failCount', '0');
   } catch (e) {
     noteError_('الدورة', e);
+  } finally {
+    lock.releaseLock();
   }
 }
 
@@ -880,7 +1031,10 @@ function rollFields_(date, origDate, rollFrom, rollCount, at) {
     rollCount: { integerValue: String(rollCount) },
     rolledAt: { stringValue: at },
     updatedBy: { stringValue: 'server' },
-    updatedAt: { stringValue: at }
+    updatedAt: { stringValue: at },
+    // الترحيل حدث لازم يتنبّه: الحجز/المتابعة اللي اتنقلت للنهاردة الختم ده هو
+    // اللي بيخلي السقّاطة تلقطها لو الـPOST مابعتهاش.
+    notified: { booleanValue: false }
   };
 }
 
