@@ -188,7 +188,8 @@ service cloud.firestore {
         // معاه. الطلب اللي فيه `dental` وأي حقل تاني بيتطلب له المفتاح برضه، ومن
         // غيره بيترفض كله (مش بيتجاهل الحقل ويمشي).
         //
-        // `create` مالمتوسش بالقصد: المستند مش موجود، فمفيش `diff` يتقري عليه.
+        // `create` بيتحقق من نفس الحقل على `request.resource.data` (مفيش `diff` —
+        // المستند مش موجود)، فمريض جديد فيه `dental` من غير المفتاح بيترفض.
         allow update: if (can(cid, 'patients') || can(cid, 'book'))
           && ( !request.resource.data.diff(resource.data).affectedKeys().hasAny(['dental'])
                || can(cid, 'dentalEdit') );
