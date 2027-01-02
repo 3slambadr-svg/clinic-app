@@ -196,3 +196,43 @@ export async function sweep(env) {
   }
   return { swept: sent, pending: rows.length };
 }
+
+/**
+ * مسار `/alert` اللي التطبيق والصفحة بينادوه بعد كل كتابة.
+ *
+ * الخطوات: نقرا المستند (قراية واحدة) → نبعت تلجرام → نعلّم `notified:true`
+ * بشرط `updateTime` اللي قريناه. لو حد كتب أحدث بينهم، الـPATCH بياخد 409،
+ * والمستند بيفضل `false` — الدورة الجاية في السكريبت تبعت التعديل الأحدث.
+ * مفيش تعليم من غير إرسال، ومفيش إرسال من غير تعليم (وإلا التنبيه يتكرر).
+ */
+export async function handleAlert(env, body, telegram) {
+  const mark = body && body.mark;
+  const text = body && body.text;
+  if (!text) return { ok: false, error: 'empty' };
+
+  let doc = null;
+  if (mark && mark.coll && mark.id) {
+    const token = await accessToken(env);
+    const res = await fetch(
+      `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/${CLINIC}/${mark.coll}/${mark.id}`,
+      { headers: { Authorization: 'Bearer ' + token } }
+    );
+    if (res.ok) doc = await res.json();   // فيه updateTime
+  }
+
+  await telegram(text);   // بيرمي لو تلجرام رفض
+
+  if (doc) {
+    const token = await accessToken(env);
+    await fetch(
+      `https://firestore.googleapis.com/v1/${doc.name}?updateMask.fieldPaths=notified&currentDocument.updateTime=` +
+        encodeURIComponent(doc.updateTime),
+      {
+        method: 'PATCH',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: { notified: { booleanValue: true } } })
+      }
+    );
+  }
+  return { ok: true };
+}

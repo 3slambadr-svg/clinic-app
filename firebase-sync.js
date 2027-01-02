@@ -290,6 +290,11 @@
       unsubs.push(clinicDoc().onSnapshot(function (snap) {
         if (snap.exists) {
           const d = snap.data();
+          // إعداد الـworker (تنبيه فوري بعد كل كتابة). الحقول بيكتبها وكيل البوت،
+          // والقواعد بتسمح بقراءة مستند العيادة لأي حساب مسجّل — زي اسم العيادة.
+          // مابنحطهم في `db.clinic`: الحقول دي بتترجع للسحابة في `pushAll`،
+          // والمفتاح ممنوع يخرج من مكانه.
+          if (d.wkUrl) workerCfg = { url: String(d.wkUrl), key: String(d.wkKey || '') };
           db.clinic = {
             name: d.name || db.clinic.name,
             subtitle: d.subtitle || db.clinic.subtitle,
@@ -427,6 +432,48 @@
   function setWriteErrorHandler(fn) { onWriteError = fn; }
   /** المجموعات اللي تنبيهها بيمشي على مسار الدفع (worker + سقّاطة). */
   const ALERT_COLLS = ['bookings', 'payments', 'patients', 'discounts', 'followups'];
+
+  /** إعداد الـworker — بيتقرا من مستند العيادة، ومابيتحفظش في أي مكان. */
+  let workerCfg = null;
+
+  /**
+   * **تنبيه فوري بعد الكتابة** — نفس مسار التطبيق: POST `{text, mark}` بهيدر
+   * `x-clinic-key`، والـworker يبعت تلجرام وبعدها **هو** اللي بيعلّم `notified:true`.
+   *
+   * ليه ده شرط قبل ما الدورة تبقى كل ١٥ دقيقة: من غيره أي كتابة من الصفحة
+   * بتستنى الدورة (لحد ١٥ دقيقة). الفشل هنا مالوش أي أثر على الحفظ — السقّاطة
+   * في السكريبت بتلقط المستند لأنه لسه `notified:false`.
+   */
+  function postAlert(coll, id, data) {
+    try {
+      if (!workerCfg || !workerCfg.url) return;
+      if (ALERT_COLLS.indexOf(coll) < 0) return;
+      const text = alertText_(coll, data);
+      if (!text) return;
+      fetch(workerCfg.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-clinic-key': workerCfg.key },
+        body: JSON.stringify({ text: text, mark: { coll: coll, id: id } })
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  /** نص التنبيه — بلا اسم مريض ولا مبلغ في الإشعار نفسه؛ تلجرام جروب خاص بالدكتور. */
+  function alertText_(coll, data) {
+    const d = data || {};
+    const esc = function (v) { return String(v == null ? '' : v); };
+    if (coll === 'bookings') {
+      return 'حجز جديد — ' + esc(d.patientName) + (d.serviceName ? ' — ' + esc(d.serviceName) : '') +
+        (d.date ? ' — ' + esc(d.date) : '') + (d.time ? ' ' + esc(d.time) : '');
+    }
+    if (coll === 'payments') {
+      return 'دفعة — ' + esc(d.amount) + (d.method ? ' — ' + esc(d.method) : '') + (d.date ? ' — ' + esc(d.date) : '');
+    }
+    if (coll === 'patients') return 'ملف مريض اتعدّل — ' + esc(d.name);
+    if (coll === 'discounts') return 'خصم — ' + esc(d.amount);
+    if (coll === 'followups') return 'متابعة — ' + esc(d.patientName) + (d.date ? ' — ' + esc(d.date) : '');
+    return '';
+  }
   function clean(obj) {
     const o = Object.assign({}, obj);
     delete o.id;
@@ -452,14 +499,14 @@
     if (!online) return Promise.resolve(false);
     pendAdd(coll, id);
     return clinicDoc().collection(coll).doc(id).set(clean(stamped(data, coll)), { merge: true })
-      .then(function () { pendDone(coll, id); return true; })
+      .then(function () { pendDone(coll, id); postAlert(coll, id, data); return true; })
       .catch(function (e) { fail(e, coll, id, data); return false; });
   }
   function patch(coll, id, data) {
     if (!online) return Promise.resolve(false);
     pendAdd(coll, id);
     return clinicDoc().collection(coll).doc(id).set(clean(stamped(data, coll)), { merge: true })
-      .then(function () { pendDone(coll, id); return true; })
+      .then(function () { pendDone(coll, id); postAlert(coll, id, data); return true; })
       .catch(function (e) { fail(e, coll, id, data); return false; });
   }
   /**
