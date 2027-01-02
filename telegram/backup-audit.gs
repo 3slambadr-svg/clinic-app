@@ -22,8 +22,8 @@ const BA_FILE_RE = /^clinic-backup-[\w.-]+\.json$/;
 const BA_WEEKLY_DOW = '6';
 /** كام نسخة نقراها في التاريخ = `BA_HISTORY - 1` مقارنة. ٨ نسخ = ٧ مقارنات. */
 const BA_HISTORY = 8;
-/** فولدر فيه نسخة أحدث من كده = بيتكتب فيه دلوقتي. */
-const BA_ACTIVE_DAYS = 7;
+/** فولدر فيه نسخة **اتعملت** خلال المدة دي = بيتكتب فيه دلوقتي. */
+const BA_ACTIVE_DAYS = 2;
 /** سقف الملفات اللي بتتقرا في الفحص الواحد (الحماية من فولدر اتخم بشوية ملفات). */
 const BA_SCAN_MAX = 40;
 /** الخمسة اللي الحذف فيها soft delete — عددها مايقلّش أبداً. */
@@ -45,7 +45,7 @@ function auditDryRun() {
   Logger.log(JSON.stringify({
     newest: r.newest, total: r.total, ageHours: r.ageHours, files: r.files,
     compared: r.compared, folders: r.folders, folderInfo: r.folderInfo,
-    problems: r.problems, notes: r.notes
+    problems: r.problems, notes: r.notes, zeroFiles: r.zeroFiles, unreadable: r.unreadable
   }, null, 2));
   return r.problems.length ? 'فيه مشاكل: ' + r.problems.length : 'تمام';
 }
@@ -78,14 +78,16 @@ function auditAll_() {
 
   // **فولدرين بيتكتب فيهم = أخطر حالة**: الاسترجاع من واحد مش شايف نص النسخ.
   const activeCut = Date.now() - BA_ACTIVE_DAYS * 86400000;
-  const active = per.filter(function (p) { return p.newest && p.newest.modifiedMs >= activeCut; });
+  // **وقت الإنشاء مش التعديل:** ملف قديم اتلمس (وصف/نقل) بيبان «حديث» بالتعديل
+  // وهو مش نسخة جديدة. اللي بيثبت إن الفولدر شغّال هو ملف اتعمل فيه من قريب.
+  const active = per.filter(function (p) { return p.newest && (p.newest.createdMs || p.newest.modifiedMs) >= activeCut; });
   if (per.length > 1) {
     if (active.length > 1) {
       problems.push('النسخ بتتكتب في ' + active.length + ' فولدر بنفس الاسم: ' +
         active.map(function (p) { return p.name.slice(0, 8) + ' (أحدث ' + p.newest.name + ')'; }).join(' · ') +
         ' — الاسترجاع من واحد مش هيشوف نسخ التاني');
     } else {
-      const dead = per.filter(function (p) { return p.newest && p.newest.modifiedMs < activeCut; });
+      const dead = per.filter(function (p) { return p.newest && (p.newest.createdMs || p.newest.modifiedMs) < activeCut; });
       notes.push('فيه ' + per.length + ' فولدر بنفس الاسم؛ الشغّال: ' + (active[0] ? active[0].name.slice(0, 8) : 'مفيش') +
         (dead.length ? ' · فولدر قديم فيه ' + dead[0].finals.length + ' نسخة، أقدمها ' + dead[0].newest.name : ''));
     }
@@ -162,6 +164,10 @@ function auditAll_() {
     // (واحد فيهم بيحفظ مجموعات التاني لأ)، فمقارنة الاتنين بتطلع فروق وهمية.
     const kNew = Object.keys(newer.counts).sort().join(',');
     const kOld = Object.keys(prev.counts).sort().join(',');
+    const missing = Object.keys(prev.counts).filter(function (c) { return newer.counts[c] === undefined; });
+    if (missing.length) {
+      problems.push('النسخة ناقصة مجموعات (' + missing.join(', ') + '): ' + newer.entry.name + ' ← ' + prev.entry.name);
+    }
     if (kNew !== kOld) {
       notes.push('اتخطت مقارنة ' + prev.entry.name + ' ← ' + newer.entry.name + ': شكل البيانات مختلف (مفاتيح مختلفة)');
       continue;
@@ -185,6 +191,8 @@ function auditAll_() {
   return {
     problems: problems,
     notes: notes,
+    zeroFiles: parsed.filter(function (p) { return p.ok && p.total === 0; }).map(function (p) { return p.entry.name; }),
+    unreadable: parsed.filter(function (p) { return !p.ok; }).map(function (p) { return p.entry.name + ': ' + p.error; }),
     weekly: baWeekly_(),
     newest: newest.name,
     ageHours: Math.round(ageH),
@@ -273,7 +281,7 @@ function baParse_(entry) {
     try { data = JSON.parse(decoders[i](text)); lastErr = ''; break; }
     catch (e) { lastErr = e.message; }
   }
-  if (!data) { out.error = 'مش JSON صالح' + (enc ? ' (enc=' + enc + ')' : ''); return out; }
+  if (!data) { out.error = 'مش JSON صالح' + (enc ? ' (enc=' + enc + ')' : '') + (lastErr ? ' — ' + lastErr : ''); return out; }
   if (typeof data !== 'object') { out.error = 'المحتوى مش كائن'; return out; }
 
   // العدادات من الوصف (التطبيق بيكتبها): `per=` من المرآة و`srv=` من السيرفر.
@@ -299,7 +307,9 @@ function baParse_(entry) {
 
 /** فك ضغط `gzip+b64` (نفس اللي الصفحة والسكربت بيكتبوه). */
 function baGunzip_(text) {
-  return Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(String(text).replace(/\s+/g, '')))).getDataAsString();
+  const bytes = Utilities.base64Decode(String(text).replace(/\s+/g, ''));
+  // نوع المحتوى مكتوب صراحة: `ungzip` بيرفض blob من غير نوع في بعض الحالات.
+  return Utilities.ungzip(Utilities.newBlob(bytes, 'application/x-gzip', 'backup.gz')).getDataAsString();
 }
 
 /** `per=patients:101,bookings:91` → { patients: 101, ... } */
@@ -347,7 +357,9 @@ function baList_(folder) {
   const it = folder.getFiles();
   while (it.hasNext()) {
     const f = it.next();
-    out.push({ name: f.getName(), modifiedMs: f.getLastUpdated().getTime(), file: f });
+    let createdMs = 0;
+    try { createdMs = f.getDateCreated().getTime(); } catch (e) { createdMs = 0; }
+    out.push({ name: f.getName(), modifiedMs: f.getLastUpdated().getTime(), createdMs: createdMs, file: f });
   }
   return out;
 }
