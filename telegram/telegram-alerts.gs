@@ -187,6 +187,18 @@ function fsList_(coll, cap) {
   return out;
 }
 
+/**
+ * مفتاح تكرار **مختصر**. الخزن في Script Properties محدود بـ٩ كيلو للقيمة،
+ * والمفاتيح الطويلة (نوع + معرّف + تاريخ) كانت بتاكل الحد ده في أقل من ١٨٠ حدث.
+ * بناخد بصمة ١٢ حرف — التصادم مستحيل عمليًا على أعداد العيادة.
+ */
+function seenKey_(key) {
+  try {
+    const d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, key);
+    return Utilities.base64EncodeWebSafe(d).slice(0, 12);
+  } catch (e) { return String(key).slice(0, 24); }
+}
+
 /** قيمة حقل من مستند REST، مهما كان نوعه. */
 function fv_(f, key) {
   const v = f ? f[key] : null;
@@ -415,6 +427,74 @@ function build_(kind, d) {
   return '';
 }
 
+/**
+ * **مسح المتأخر (١/١):** المؤشر كان بيمشي على `createdAt` **بتاع الجهاز اللي سجّل**،
+ * فأي حدث اتسجل أوفلاين واترفع متأخر بعد ما حدث أحدث منه اتعالج كان **مايوصلش
+ * خالص** — المؤشر عدّاه وهو لسه في الطابور.
+ *
+ * الحل: بعد المسح العادي، استعلام تاني لنفس المجموعة بيسأل عن اللي **أقدم من
+ * العلامة** وفي آخر `LATE_WINDOW_MS`. عادةً فاضي (قراية واحدة)، ولما يوصل حدث
+ * متأخر بيتلقط مرة واحدة بس لأن مفتاح التكرار ثابت (`kind:id:value`).
+ */
+const LATE_WINDOW_MS = 3 * 3600 * 1000;
+
+function pollLate_(s, found, mark) {
+  if (!mark) return;
+  const now = Date.now();
+  const fromValue = s.numeric
+    ? { integerValue: String(now - LATE_WINDOW_MS) }
+    : { stringValue: new Date(now - LATE_WINDOW_MS).toISOString() };
+  const toValue = s.numeric ? { integerValue: String(Number(mark)) } : { stringValue: String(mark) };
+  let docs = [];
+  try {
+    docs = fsQueryRange_(s.coll, s.field, fromValue, toValue, 50);
+  } catch (e) { noteError_('متأخر ' + s.kind, e); return; }
+  docs.forEach(function (d) {
+    const raw = fv_(d.f, s.field);
+    if (raw === '' || raw == null) return;
+    const v = String(raw);
+    const key = seenKey_(s.kind + ':' + d.id + ':' + v);
+    if (seenHas_(key)) return;
+    seenAdd_(key);
+    if (s.kind === 'rollb' || s.kind === 'rollf') {
+      if (Number(fv_(d.f, 'rollCount') || 0) <= 0) return;
+      found.rolls.push(s.kind === 'rollb' ? 'booking' : 'followup');
+      return;
+    }
+    const msg = build_(s.kind, d);
+    if (msg) found.messages.push(msg);
+  });
+}
+
+/** استعلام مدى على نفس الحقل (أكبر من وأصغر من) — للـ«متأخر» بس. */
+function fsQueryRange_(coll, field, fromValue, toValue, limit) {
+  const body = {
+    parent: 'projects/' + PROJECT_ID + '/databases/(default)/documents/' + CLINIC,
+    structuredQuery: {
+      from: [{ collectionId: coll }],
+      where: {
+        compositeFilter: {
+          op: 'AND',
+          filters: [
+            { fieldFilter: { field: { fieldPath: field }, op: 'GREATER_THAN', value: fromValue } },
+            { fieldFilter: { field: { fieldPath: field }, op: 'LESS_THAN', value: toValue } }
+          ]
+        }
+      },
+      orderBy: [{ field: { fieldPath: field }, direction: 'ASCENDING' }],
+      limit: limit || 50
+    }
+  };
+  const rows = fsFetch_(fsBase_() + '/' + CLINIC + ':runQuery', body) || [];
+  const out = [];
+  for (let i = 0; i < rows.length; i++) {
+    const d = rows[i].document;
+    if (!d) continue;
+    out.push({ id: String(d.name).split('/').pop(), f: d.fields || {}, u: d.updateTime || '' });
+  }
+  return out;
+}
+
 function pollStream_(s, found) {
   const markKey = 'mark:' + s.kind;
   const mark = pGet_(markKey);
@@ -434,7 +514,7 @@ function pollStream_(s, found) {
     if (raw === '' || raw == null) return;
     const v = String(raw);
     if (s.numeric ? Number(v) > Number(max) : v > max) max = v;
-    const key = s.kind + ':' + d.id + ':' + v;
+    const key = seenKey_(s.kind + ':' + d.id + ':' + v);
     if (seenHas_(key)) return;
     seenAdd_(key);
     if (s.kind === 'rollb' || s.kind === 'rollf') {
@@ -446,6 +526,8 @@ function pollStream_(s, found) {
     if (msg) found.messages.push(msg);
   });
   if (String(max) !== String(mark)) pSet_(markKey, String(max));
+  // وبعد المؤشر: اللي وصل متأخر (رفع أوفلاين) وعدّاه المؤشر.
+  pollLate_(s, found, mark);
 }
 
 function pollEvents_() {
@@ -663,6 +745,34 @@ function heartbeat_() {
   tg_(line_('السكريبت شغال', ['آخر دورة ناجحة: ' + esc_(last)]));
 }
 
+/**
+ * **سطر حالة التنبيهات** — مرة واحدة في اليوم مع أول دورة بعد ٢:٤٥ م.
+ *
+ * الفكرة (قرار الدكتور ١/١): «مفيش رسالة» نفسها لازم تبقى معناها حاجة. لو السطر
+ * ده ماجاش، يبقى السكريبت نفسه ميت — مش إن مفيش أحداث. وبيعرض لكل جهاز مسجّل
+ * آخر ظهور، فالتوكن الميت بيبان قبل ما الدكتور يكتشف إن التنبيهات واقفة.
+ *
+ * **ممنوع أي اسم مريض أو مبلغ هنا** — ده سطر تشخيص: عدد أجهزة + تواريخ.
+ */
+function statusLine_() {
+  if (!onceToday_('status')) return;
+  let devices = [];
+  try { devices = fsList_('devices', 100); } catch (e) { noteError_('سطر الحالة', e); }
+  const now = Date.now();
+  const parts = [];
+  let stale = 0;
+  devices.forEach(function (d) {
+    const seen = String(fv_(d.f, 'lastSeen') || '');
+    const at = seen ? Date.parse(seen) : NaN;
+    const days = isFinite(at) ? Math.floor((now - at) / 86400000) : -1;
+    if (days >= 3 || days < 0) stale++;
+  });
+  parts.push(count_(devices.length, 'جهاز واحد', 'جهازين', 'أجهزة', 'جهاز') + ' مسجّل');
+  if (stale) parts.push(stale + ' منهم مابيتكلمش من ٣ أيام — التوكن غالبًا ميت');
+  try { tg_(line_('التنبيهات شغالة', parts, 'السطر ده بييجي مرة كل يوم — لو ماجاش يبقى السكريبت واقف')); }
+  catch (e) { noteError_('سطر الحالة', e); }
+}
+
 function runScheduled_() {
   const now = new Date();
   const hour = Number(Utilities.formatDate(now, TZ, 'H'));
@@ -690,6 +800,8 @@ function runScheduled_() {
     backupWatch_();
   }
   if (hour === HEARTBEAT_HOUR) heartbeat_();
+  // سطر الحالة: أول دورة بعد ٢:٤٥ م (بداية نافذة الشغل).
+  if (hour === 14 && Number(Utilities.formatDate(now, TZ, 'm')) >= 45) statusLine_();
 }
 
 // ======================= ترحيل لمرة واحدة (١/١) =======================
@@ -771,7 +883,7 @@ function sweepUnnotified_() {
       const id = String(doc.name).split('/').pop();
       const at = Date.parse(doc.updateTime);
       if (isFinite(at) && Date.now() - at < SWEEP_GRACE_MS) return;   // الـworker لسه في الطريق
-      const key = 'sweep:' + coll + ':' + id + ':' + doc.updateTime;
+      const key = seenKey_('sweep:' + coll + ':' + id + ':' + doc.updateTime);
       // **تلجرام نجح والتعليم فشل:** المستند بيرجع `false` تاني. المفتاح ده بيمنع
       // إعادة الإرسال، وبنحاول نعلّم بس. مفتاحه فيه `updateTime` فلو المستند
       // اتعدّل، دي رسالة جديدة ومفتاح جديد.
@@ -882,6 +994,25 @@ function noteError_(what, e) {
 }
 
 // ======================= الدورة =======================
+/**
+ * **نافذة الشغل: ٢:٤٥ م → ١٢:١٥ ص.** برّاها الدورة مابتقراش أي حاجة.
+ *
+ * السبب: حصة Apps Script المجانية ٩٠ دقيقة تشغيل في اليوم على حساب المستخدم،
+ * ومتشاركة مع تلجرام والنسخ. تشغيل كل دقيقة = ٣٫٧٥ ثانية لكل تشغيل — أي استعلام
+ * بطيء أو إعادة محاولة بتاكل الحصة وتوقف التنبيهات ليل نهار.
+ */
+const ACTIVE_FROM_MIN = 14 * 60 + 45;   // ٢:٤٥ م
+const ACTIVE_TO_MIN = 15;               // ١٢:١٥ ص
+/** ساعات بتشتغل مهما كان: النبض (٩)، متابعات الظهر (١٢)، تقارير الليل (٢١). */
+const ALWAYS_HOURS = [9, 12, 21];
+
+function inActiveWindow_(now) {
+  const h = Number(Utilities.formatDate(now, TZ, 'H'));
+  const m = Number(Utilities.formatDate(now, TZ, 'm'));
+  const mins = h * 60 + m;
+  return mins >= ACTIVE_FROM_MIN || mins <= ACTIVE_TO_MIN;
+}
+
 function tick() {
   // قفل: دورة متداخلة (تريجر + POST من الويب في نفس اللحظة) بتقرا نفس الأحداث
   // وتبعت نفس الرسالة مرتين. اللي مش لاقي القفل بيسيب الدورة — اللي بعدها
@@ -889,10 +1020,20 @@ function tick() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return;
   try {
+    // النسخ كل ١٢ ساعة مابيتعلقش بنافذة الشغل: لو حبسناه، نسخة الليل تتأجل للصبح.
+    try { backupTick_(); } catch (e) { noteError_('النسخة', e); }
+
+    const nowHour = Number(Utilities.formatDate(new Date(), TZ, 'H'));
+    if (!inActiveWindow_(new Date()) && ALWAYS_HOURS.indexOf(nowHour) < 0) {
+      // بره النافذة: مفيش استعلام واحد. العلامة بتتكتب عشان «السكريبت عايش» تفضل صح.
+      pSet_('lastOk', Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm'));
+      pSet_('failCount', '0');
+      return;
+    }
+
     pollEvents_();
     // شبكة الأمان: اللي الـworker مابعتهوش (نت مقطوع، نداء فشل، ويب مابعتش).
     try { sweepUnnotified_(); } catch (e) { noteError_('السقّاطة', e); }
-    backupTick_();
     runScheduled_();
     // الترحيل من السيرفر (١/١): بينادي كل دورة، والعلامة (`rollover/state`) بتخليه
     // مرة واحدة في اليوم. الفشل هنا مايقفش الدورة: التنبيهات والنسخ أهم من الترحيل،
