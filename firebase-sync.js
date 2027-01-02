@@ -240,7 +240,28 @@
     return (!money && BRIEF_OF[coll]) ? BRIEF_OF[coll] : coll;
   }
 
+  let syncArgs = null;
+  let visWired = false;
+  function stopSync() {
+    unsubs.forEach(function (f) { try { f(); } catch (e) {} });
+    unsubs = [];
+  }
+  /**
+   * **الاشتراك للتاب الظاهر بس.** تبويب مخفي بيقفل الاشتراكات، وأول ما يرجع
+   * بيفتحها. كل فتحة = قراية لكل مستند في النتيجة (٦٤١ على المجموعات الكاملة).
+   */
+  function wireVisibility() {
+    if (visWired) return;
+    visWired = true;
+    document.addEventListener('visibilitychange', function () {
+      if (!syncArgs) return;
+      if (document.visibilityState === 'hidden') stopSync();
+      else startSync(syncArgs.db, syncArgs.render, syncArgs.opts);
+    });
+  }
   function startSync(db, render, opts) {
+    syncArgs = { db: db, render: render, opts: opts };
+    wireVisibility();
     // opts.money = هل الحساب عنده صلاحية «الحسابات»؟ لو لأ، مجموعات الفلوس ما تتطلبش.
     const money = !(opts && opts.money === false);
     activeColls = money ? COLLS.slice() : COLLS.filter(function (c) { return MONEY_COLLS.indexOf(c) < 0; });
@@ -302,6 +323,9 @@
             const v = d.data();
             v.id = d.id;
             return v;
+          }).filter(function (v) {
+            // المستند الممسوح ناعمًا مابيتعرضش.
+            return v.deleted !== true;
           });
           // **عدّاد القراءات**: أول snapshot = كل مستندات المجموعة، وبعده = اللي اتغيّر بس.
           try {
@@ -407,30 +431,50 @@
     Object.keys(o).forEach(function (k) { if (o[k] === undefined) delete o[k]; });
     return o;
   }
+  /**
+   * ختم التعديل. **كل كتابة من الصفحة بتحط `updatedAt`** — التطبيق بيعتمد عليه
+   * في المزامنة التفاضلية (`whereGreaterThan("updatedAt", lastSync)`)، ومستند
+   * اتكتب من غير الختم ده مش هيوصل للتليفون أبدًا.
+   */
+  function stamped(data) {
+    const o = Object.assign({}, data);
+    o.updatedAt = new Date().toISOString();
+    return o;
+  }
   function write(coll, id, data) {
     if (!online) return Promise.resolve(false);
     pendAdd(coll, id);
-    return clinicDoc().collection(coll).doc(id).set(clean(data), { merge: true })
+    return clinicDoc().collection(coll).doc(id).set(clean(stamped(data)), { merge: true })
       .then(function () { pendDone(coll, id); return true; })
       .catch(function (e) { fail(e, coll, id, data); return false; });
   }
   function patch(coll, id, data) {
     if (!online) return Promise.resolve(false);
     pendAdd(coll, id);
-    return clinicDoc().collection(coll).doc(id).set(clean(data), { merge: true })
+    return clinicDoc().collection(coll).doc(id).set(clean(stamped(data)), { merge: true })
       .then(function () { pendDone(coll, id); return true; })
       .catch(function (e) { fail(e, coll, id, data); return false; });
   }
+  /**
+   * **حذف ناعم.** المستند مابيتشالش، بيتعلّم `deleted:true` + `updatedAt`.
+   *
+   * المزامنة التفاضلية بتبعت اللي اتغيّر بس؛ المستند الممسوح نهائيًا مابيبعتش
+   * أي حاجة، فالصف بيفضل على التليفون للأبد. الختم هو اللي بيوصّل خبر المسح.
+   */
+  function tombstone(coll, id) {
+    return clinicDoc().collection(coll).doc(id)
+      .set({ deleted: true, updatedAt: new Date().toISOString() }, { merge: true });
+  }
   function remove(coll, id) {
     if (!online) return Promise.resolve(false);
-    return clinicDoc().collection(coll).doc(id).delete()
+    return tombstone(coll, id)
       .then(function () { return true; })
       .catch(function (e) { fail(e); return false; });
   }
   // نسخة بترجّع نتيجة، عشان نتأكد إن الحذف وصل للسحابة فعلًا
   function removeAsync(coll, id) {
     if (!online) return Promise.resolve(false);
-    return clinicDoc().collection(coll).doc(id).delete()
+    return tombstone(coll, id)
       .then(function () { return true; })
       .catch(function (e) { lastError = e.message; return false; });
   }
@@ -484,6 +528,7 @@
     COLLS.forEach(function (c) {
       (db[c] || []).forEach(function (item) {
         if (!item.id) return;
+        if (item.deleted === true) return;   // الممسوح ناعمًا مايترجعش للسحابة
         batch.set(clinicDoc().collection(c).doc(item.id), clean(item), { merge: true });
       });
     });

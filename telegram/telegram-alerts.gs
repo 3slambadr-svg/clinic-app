@@ -22,7 +22,8 @@ const TZ = 'Africa/Cairo';
 // كل دقيقة: أسرع رد (التأخير لحد دقيقة). المسار الفوري بقى عن طريق الويب (doGet)، والمؤقت شبكة أمان.
 // حصة التشغيل 90 دقيقة في اليوم، وقياس الدورة الحقيقي في سجل التنفيذ.
 // التنبيه الفوري بيجي من الويب (doGet) لحظة الحدث، والمؤقت بيمسك التذكيرات وأي حدث فات.
-const EVERY_MIN = 1;
+const EVERY_MIN = 15;   // ١/١: التنبيه بقى من الـPOST والـcron، والدورة كل دقيقة
+                        // كانت ٨ قراءات × ١٤٤٠ = ١١,٥٢٠ في اليوم.
 
 const MAX_PER_RUN = 10;        // أقصى عدد رسائل في الدورة الواحدة (الباقي في اللي بعدها)
 const LOOKBACK_SEC = 120;      // هامش أمان على العلامة، والتكرار بيتفلتر بالمعرّف
@@ -689,6 +690,37 @@ function runScheduled_() {
     backupWatch_();
   }
   if (hour === HEARTBEAT_HOUR) heartbeat_();
+}
+
+// ======================= ترحيل لمرة واحدة (١/١) =======================
+/**
+ * **يشتغل مرة واحدة، وبإيد الدكتور.** بيملّي `updatedAt` على كل مستند قديم.
+ *
+ * المزامنة التفاضلية في التطبيق بتبحث `updatedAt > lastSync`، والمستند اللي
+ * مالوش الحقل ده مستحيل يظهر في أي نتيجة — يعني ٦٤١ مستند كانوا هيختفوا من
+ * التليفون بعد التحديث.
+ *
+ * **التكلفة مرة واحدة:** ~٦٤١ قراية (لازم نعرف المعرّفات) + لحد ٦٤١ كتابة.
+ * مابيتشغّلش تلقائيًا ومفيش له تريجر.
+ */
+function backfillUpdatedAt() {
+  const at = new Date().toISOString();
+  const report = {};
+  BK_COLLS.forEach(function (c) {
+    let n = 0, skipped = 0;
+    try {
+      fsList_(c, MAX_SCAN).forEach(function (d) {
+        if (fv_(d.f, 'updatedAt')) { skipped++; return; }
+        try {
+          fsWrite_(CLINIC + '/' + c + '/' + d.id, { updatedAt: { stringValue: at } }, 'PATCH');
+          n++;
+        } catch (e) { noteError_('ترحيل ' + c + '/' + d.id, e); }
+      });
+    } catch (e) { noteError_('ترحيل ' + c, e); }
+    report[c] = n + ' (متخطى ' + skipped + ')';
+  });
+  Logger.log('backfill updatedAt: ' + JSON.stringify(report));
+  return report;
 }
 
 // ======================= الأعطال =======================
